@@ -1058,13 +1058,13 @@ def p_mort_cles():
     P3 = Pose(); P3.L = dict(P2.L)                      # au sol, sur le dos (rebond)
     P3.L['bassin'] = E(x=-86, y=6, z=6); P3.L['colonne'] = E(x=-2); P3.L['torse'] = E(x=-4, y=5); P3.L['cou'] = E(x=6); P3.L['tete'] = E(x=-4, y=12, z=20)
     P3.L['machoire'] = E(x=30)
-    jambe(P3, 'g', 98, 44, 20, 8, -86); jambe(P3, 'd', 90, 14, 25, 18, -86)
+    jambe(P3, 'g', 96, 14, 20, 8, -86); jambe(P3, 'd', 90, 6, 25, 18, -86)
     bras(P3, 'g', (0.88, 0.4, -0.06), (0.6, 0.78, -0.06), (0.4, 0.9, -0.1), -10, 0, -10)
     bras(P3, 'd', (0.92, 0.2, -0.05), (0.85, 0.5, -0.06), (0.7, 0.7, -0.1), -10, 0, -10)
     P3.dep = P1.dep + np.array([0, 560, -2000.0])
     P4 = Pose(); P4.L = dict(P3.L)                      # immobile
     P4.L['cou'] = E(x=-6); P4.L['tete'] = E(x=-14, y=14, z=38)
-    jambe(P4, 'g', 104, 48, 25, 10, -86); jambe(P4, 'd', 91, 6, 30, 20, -86)
+    jambe(P4, 'g', 93, 10, 25, 10, -86); jambe(P4, 'd', 89, 3, 30, 20, -86)
     P4.dep = P3.dep.copy()
     return [(0.0, P0, 'doux'), (0.18, P1, 'doux'), (0.52, P2, 'chute'), (0.72, P3, 'chute'), (0.82, P3, 'doux'), (1.0, P4, 'doux')]
 

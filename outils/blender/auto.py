@@ -74,13 +74,13 @@ def lisse_courbe(pts, sigma):
     return T, z
 
 C_TOP = lisse_courbe([(-2.15, 0.66), (-2.12, 0.76), (-2.04, 0.83), (-1.8, 0.875), (-1.2, 0.925), (TW0, 0.945),
-                      (TW1 - 0.06, 1.44), (TW1 + 0.05, 1.475), (0.45, 1.485), (TR0 - 0.05, 1.465),
+                      (TW1 - 0.06, 1.40), (TW1 + 0.05, 1.435), (0.45, 1.445), (TR0 - 0.05, 1.425),
                       (TR1, 1.03), (1.62, 1.01), (2.02, 1.005), (2.10, 0.97), (2.15, 0.84)], 0.035)
 C_BELT = lisse_courbe([(-2.15, 0.62), (-2.10, 0.73), (-2.0, 0.80), (-1.7, 0.845), (TW0, 0.885), (0.9, 0.925),
                        (1.9, 0.955), (2.08, 0.93), (2.15, 0.80)], 0.03)
 C_BOT = lisse_courbe([(-2.15, 0.40), (-2.08, 0.31), (-1.85, 0.25), (-1.5, 0.215), (1.5, 0.215), (1.85, 0.26),
                       (2.08, 0.33), (2.15, 0.42)], 0.03)
-ROOF_H = 1.485
+ROOF_H = 1.445
 
 def prof(C, t):
     return float(np.interp(t, C[0], C[1]))
@@ -229,12 +229,19 @@ def bosses(ob, liste):
                 v.co += dirn * (-prof_ * w)
 BOSSES = [((0.80, -2.0, 0.62), 0.22, 0.06, (0.6, -0.8, 0)),      # coin avant droit enfoncé
           ((-0.92, 0.70, 0.55), 0.20, 0.035, (1, 0, 0)),         # portière arrière gauche
-          ((0.20, 0.35, 1.50), 0.30, 0.05, (0, 0, 1)),           # toit écrasé par une chute
+          ((0.20, 0.35, 1.46), 0.30, 0.05, (0, 0, 1)),           # toit écrasé par une chute
           ((-0.55, 1.95, 1.00), 0.16, 0.03, (0, 0, 1)),          # coffre
           ((0.0, 2.15, 0.55), 0.25, 0.04, (0, 1, 0))]            # arrière
 if BRULEE:
     BOSSES += [((0.0, 0.3, 1.52), 0.55, 0.10, (0, 0, 1)), ((0.0, -1.4, 0.95), 0.4, 0.05, (0, 0, 1))]
 bosses(carro, BOSSES)
+if BRULEE:   # tôle tordue par la chaleur : toit qui s'affaisse, panneaux gondolés
+    from mathutils import noise as mnoise
+    for v in carro.data.vertices:
+        c = v.co
+        sag = 0.07 * max(0.0, (c.z - 1.0) / 0.45) * max(0.0, 1 - (c.y / 1.3) ** 2)
+        d = mnoise.noise_vector(c * 2.2) * 0.022 + mnoise.noise_vector(c * 6.0) * 0.006
+        v.co = Vector((c.x + d.x * (abs(c.x) / W0), c.y + d.y * 0.3, c.z - sag + d.z * 0.5))
 
 # ---------------------------------------------------------------- 4. passages de roue (booléens)
 def cylindre(nom, r, x0, x1, y, z, seg=28):
@@ -265,10 +272,12 @@ for c in coupeurs: bpy.data.objects.remove(c)
 me = carro.data
 sa = me.attributes['sorte']
 for p in me.polygons:
-    cc = p.center
+    cc = p.center; nn = p.normal
     for sy in (-1, 1):
-        d = math.hypot(cc.y - sy * ROUE_Y, cc.z - PNEU_Z - 0.03)
-        if abs(d - ARC_R) < 0.012 and abs(cc.x) > 0.45 or (abs(cc.x) > 0.49 and abs(cc.x) < 0.51 and d < ARC_R):
+        d = math.hypot(cc.y - sy * ROUE_Y, cc.z - PNEU_Z - 0.02)
+        tunnel = abs(d - ARC_R) < 0.006 and abs(nn.x) < 0.2 and abs(cc.x) > 0.48
+        fond = abs(abs(cc.x) - 0.50) < 0.004 and abs(nn.x) > 0.95 and d < ARC_R + 0.01
+        if tunnel or fond:
             p.material_index = M_PIECE; sa.data[p.index].value = SORTES['dessous']
 note('passages de roue : %d faces' % len(me.polygons))
 
@@ -387,8 +396,8 @@ PIECES_CARRO, PIECES = [carro, porte], []
 for sx in (-1, 1):
     a, b = (0.44, 0.80) if sx > 0 else (-0.80, -0.44)
     PIECES.append(plaque_conforme('phare', a, b, 0.665, 0.80, True, 0.012, 6, 3, mat=M_PHARE))
-    a, b = (0.50, 0.84) if sx > 0 else (-0.84, -0.50)
-    PIECES.append(plaque_conforme('feu', a, b, 0.80, 0.93, False, 0.01, 6, 3, mat=M_PHARE))
+    a, b = (0.44, 0.86) if sx > 0 else (-0.86, -0.44)
+    PIECES.append(plaque_conforme('feu', a, b, 0.76, 0.93, False, 0.01, 6, 3, mat=M_PHARE))
 PIECES.append(plaque_conforme('calandre', -0.40, 0.40, 0.60, 0.78, True, 0.008, 6, 2, sorte=SORTES['calandre']))
 PIECES.append(plaque_conforme('plaque_av', -0.25, 0.25, 0.40, 0.52, True, 0.045, 2, 1, sorte=SORTES['plaque']))
 PIECES.append(plaque_conforme('plaque_ar', -0.25, 0.25, 0.70, 0.82, False, 0.01, 2, 1, sorte=SORTES['plaque']))
@@ -734,7 +743,7 @@ def mat_carrosserie(mat):
     bas_porte = N.mul(N.ligne(Z, 0.33, 0.004), N.entre(Y, -0.93, TD2), N.lisse(AX, 0.7, 0.8))
     joint = N.m('MINIMUM', N.add(jp, capot, bas_porte), 1.0)
     # rouille : par le bas, autour des passages, le long des joints, et des plaques au hasard
-    r = N.add(N.mul(nm, 0.75), N.mul(nb, 0.55), N.mul(bas, 0.42), N.mul(arcs, 0.45), N.mul(joint, 0.25), N.mul(dessus, 0.06), -1.22)
+    r = N.add(N.mul(nm, 0.75), N.mul(nb, 0.55), N.mul(bas, 0.42), N.mul(arcs, 0.45), N.mul(joint, 0.25), N.mul(dessus, 0.06), -1.05)
     if BRULEE: r = N.add(r, 0.35)
     rouille = N.lisse(r, 0.0, 0.06)
     rouille_bord = N.mul(N.lisse(r, -0.05, 0.0), N.inv(rouille))   # auréole brune sous la peinture
@@ -857,8 +866,8 @@ def mat_vitres(mat):
         anneau = N.inv(N.lisse(d, 0.0, 0.05))
         f = N.mul(zone_, N.m('MAXIMUM', rayons, N.mul(cellules, N.inv(N.lisse(d, 0.0, ray * 0.55)))))
         fel = N.m('MAXIMUM', fel, N.m('MAXIMUM', f, anneau)) if not isinstance(fel, float) else N.m('MAXIMUM', f, anneau)
-    sale = N.lisse(N.add(N.mul(nb, 0.8), N.mul(nm, 0.3), N.mul(N.inv(N.lisse(Z, 0.95, 1.25)), 0.35), -0.55), 0.0, 0.4)
-    col = N.mix(sale, srgb('#141a1c'), srgb('#7a7260'))
+    sale = N.mul(N.lisse(N.add(N.mul(nb, 0.8), N.mul(nm, 0.3), N.mul(N.inv(N.lisse(Z, 0.95, 1.25)), 0.35), -0.75), 0.0, 0.4), 0.7)
+    col = N.mix(sale, srgb('#0d1214'), srgb('#6a6455'))
     col = N.mix(fel, col, srgb('#c8ccc8'))
     alpha = N.m('MINIMUM', N.add(0.32, N.mul(sale, 0.55), N.mul(fel, 0.6)), 1.0)
     rg = N.add(0.05, N.mul(sale, 0.6), N.mul(fel, 0.3))
@@ -939,7 +948,7 @@ def cuire_tout():
             N.n.active = IMGS[mat.name]['_nodes'][p]
             for nd in IMGS[mat.name]['_nodes'].values(): nd.select = False
             IMGS[mat.name]['_nodes'][p].select = True
-        scene.cycles.samples = 1 if typ == 'EMIT' else (2 if typ == 'NORMAL' else 24)
+        scene.cycles.samples = 1 if typ == 'EMIT' else (2 if typ == 'NORMAL' else 6)
         kw = dict(type=typ, margin=8, use_clear=True)
         if typ == 'NORMAL': kw['normal_space'] = 'TANGENT'
         if typ == 'AO': scene.world.light_settings.distance = 0.35
@@ -1015,7 +1024,7 @@ loin.location.x = 0
 note('niveau éloigné : %d triangles' % len(loin.data.polygons))
 
 # les attributs de calcul ne vont pas dans le GLB
-for ob in (tout, loin):
+for ob in ((tout, loin) if not FORME else ()):
     for nom in ('sorte', 'rangee', 'cote', 'p0', 'lp'):
         a = ob.data.attributes.get(nom)
         if a: ob.data.attributes.remove(a)
@@ -1025,7 +1034,7 @@ if not FORME:
     for o in list(bpy.context.selected_objects): o.select_set(False)
     tout.select_set(True); loin.select_set(True); bpy.context.view_layer.objects.active = tout
     bpy.ops.export_scene.gltf(filepath=SORTIE, export_format='GLB', use_selection=True,
-                              export_image_format='AUTO', export_jpeg_quality=88, export_image_quality=88,
+                              export_image_format='JPEG', export_jpeg_quality=88, export_image_quality=88,
                               export_yup=True, export_apply=False, export_attributes=False)
     note('GLB écrit : %s (%.2f Mo), %d + %d triangles' % (SORTIE, os.path.getsize(SORTIE) / 1e6, len(tout.data.polygons), len(loin.data.polygons)))
 loin.hide_render = True
@@ -1039,7 +1048,7 @@ if APERCUS:
     bg.inputs[0].default_value = (0.32, 0.36, 0.42, 1); bg.inputs[1].default_value = 0.55
     if not w.node_tree.nodes.get('World Output'):
         wo = w.node_tree.nodes.new('ShaderNodeOutputWorld'); w.node_tree.links.new(bg.outputs[0], wo.inputs[0])
-    sd = bpy.data.lights.new('soleil', 'SUN'); sd.energy = 3.2; sd.color = (1.0, 0.82, 0.62); sd.angle = math.radians(3)
+    sd = bpy.data.lights.new('soleil', 'SUN'); sd.energy = 2.2; sd.color = (1.0, 0.82, 0.62); sd.angle = math.radians(3)
     so = bpy.data.objects.new('soleil', sd); scene.collection.objects.link(so); so.rotation_euler = (math.radians(58), 0, math.radians(-35))
     ld = bpy.data.lights.new('rempl', 'AREA'); ld.energy = 400; ld.size = 6; ld.color = (0.75, 0.85, 1.0)
     lo = bpy.data.objects.new('rempl', ld); scene.collection.objects.link(lo); lo.location = (-5, -4, 5)

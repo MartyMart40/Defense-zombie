@@ -123,6 +123,20 @@ function hmTexVitre(){
   }));
 }
 
+// Gouttes sur la vitre (pluie, orage) : petites lentilles claires et quelques coulures, peu au centre
+function hmTexGouttes(){
+  return hmTex(hmCanvas(512, 256, (g, w, h) => {
+    for (let i = 0; i < 420; i++){
+      const x = hmRnd() * w, y = hmRnd() * h, k = Math.hypot((x / w - .5) / .5, (y / h - .45) / .5);
+      if (hmRnd() > k * k * 1.2) continue;
+      const r = 1.5 + hmRnd() * 4.5, gr = g.createRadialGradient(x - r * .3, y - r * .3, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(.5, 'rgba(190,210,230,.16)'); gr.addColorStop(.85, 'rgba(40,50,60,.28)'); gr.addColorStop(1, 'rgba(40,50,60,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill();
+      if (r > 4.5 && hmRnd() < .5){ g.strokeStyle = 'rgba(200,220,240,.18)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (hmRnd() - .5) * 4, y + 10 + hmRnd() * 40); g.stroke(); }
+    }
+  }), 1, 1);
+}
+
 /* ---------- Reflet d'ambiance (si js/87 n'en donne pas) ---------- */
 function hmEnv(){
   const sc = new THREE.Scene(), sg = new THREE.SphereGeometry(10, 32, 16), col = [], p = sg.attributes.position;
@@ -291,6 +305,8 @@ function hmHabitacle(M){
   // Vitre : saletés et rayures
   const vt = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .95), hmMat({ map:hmTexVitre(), transparent:true, opacity:.3, blending:THREE.AdditiveBlending, depthWrite:false }, THREE.MeshBasicMaterial));
   vt.position.set(0, -.12, -1.0); hbRoot.add(vt); HM.neufs.push(vt); HM.vitre = vt;
+  const gt = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .95), hmMat({ map:hmTexGouttes(), transparent:true, opacity:0, depthWrite:false }, THREE.MeshBasicMaterial));
+  gt.position.set(0, -.12, -.998); gt.visible = false; hbRoot.add(gt); HM.neufs.push(gt); HM.gouttes = gt; HM.pluie = 0;
 }
 // Écrans des côtés et des coins : une texture redessinée au plus 8 fois par seconde
 function hmAfficheurs(){
@@ -415,7 +431,7 @@ function hmLiberer(){
   });
   HM.mats.forEach(m => m.dispose()); HM.texs.forEach(t => t.dispose()); (HM.squelettes || []).forEach(k => { if (k.dispose) k.dispose(); });
   if (HM.envRT) HM.envRT.dispose();
-  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null, socX:null });
+  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null, gouttes:null, socX:null });
 }
 // Reflet d'ambiance : celui de js/87 (vmScene.environment) s'il existe, sinon le mien
 function hmEnvSuivre(){
@@ -444,6 +460,11 @@ function hmImage(dt){
   HM.chaudMat.emissiveIntensity = Math.pow(HM.chaud, 2) * 2.2;
   HM.ecranL.intensity = HMX.lumiere.ecran * (.9 + .1 * Math.sin(t * 30));
   HM.cle.intensity = HMX.lumiere.cle * (1 + (typeof flashT === 'number' && flashT > 0 ? .25 : 0));
+  // pluie sur la vitre (WEATHERS et AMB de js/22) : les gouttes glissent lentement
+  const Wt = typeof WEATHERS === 'object' && typeof AMB === 'object' ? WEATHERS[AMB.weather] : null;
+  HM.pluie += (Math.min(1, Wt && Wt.rain ? Wt.rain : 0) - HM.pluie) * Math.min(1, dt * .5);
+  HM.gouttes.visible = HM.pluie > .01; HM.gouttes.material.opacity = HM.pluie * .9;
+  if (HM.gouttes.visible) HM.gouttes.material.map.offset.y = (HM.gouttes.material.map.offset.y + dt * .012 * HM.pluie) % 1;
   HM.ecrT -= dt; if (HM.ecrT <= 0){ HM.ecrT = .12; hmDessinerAff(); }
   if (typeof hmMainsImage === 'function') hmMainsImage(dt, HM);
 }

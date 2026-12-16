@@ -81,7 +81,7 @@ void main(){
   float heat = vExt.x, seed = vExt.y * 17.0, age = vExt.z;
   if (f < .5){                       // feu : lobes qui bouillonnent, du blanc au rouge sombre
     float n = rf(p * 1.6 + vec2(seed, seed * .7) + vec2(0.0, -age * 2.5));
-    float dens = 1.0 - smoothstep(.35, 1.0, d + (n - .5) * .95);
+    float dens = (1.0 - smoothstep(.35, 1.0, d + (n - .5) * .95)) * (1.0 - smoothstep(.55, 1.0, d));
     if (dens < .01) discard;
     float t = clamp(dens * (.45 + n * .9) * heat, 0.0, 1.0);
     vec3 c = mix(vec3(.35, .05, .01), col, smoothstep(.05, .45, t));
@@ -94,7 +94,7 @@ void main(){
   } else if (f < 1.5){               // fumée en volume : bruit, ombre propre, soleil, lueur du feu dedans
     vec2 q = p * 1.25 + vec2(seed, -seed * .6);
     float n = rf(q + vec2(age * .35, -age * .8)), n2 = rf(q * 2.3 + vec2(-age * .5, 0.0));
-    float dens = (1.0 - smoothstep(.3, 1.0, d + (n - .5) * .85)) * (.65 + .6 * n2);
+    float dens = (1.0 - smoothstep(.3, 1.0, d + (n - .5) * .85)) * (.65 + .6 * n2) * (1.0 - smoothstep(.5, 1.0, d));
     if (dens < .01) discard;
     vec3 N = normalize(vec3(vScr * 1.1 + (vec2(n2, n) - .5) * 1.4, .55));
     float lit = clamp(dot(N, uSol), 0.0, 1.0);

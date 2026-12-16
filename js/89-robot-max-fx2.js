@@ -9,7 +9,7 @@
 //   Air : poussière en suspens dans la lumière autour du robot, cendres, papiers soulevés au passage, autos qui brûlent
 //     (feu et colonne de fumée noire) : deux ou trois par rue, choisies sans hasard.
 
-const RX2_REGL = { poussieres: 220, papiers: 18, autos: 3, vapeur: .06, yeuxNuit: .55 };
+const RX2_REGL = { poussieres: 220, papiers: 18, autos: 3, vapeur: .09, yeuxNuit: .55 };
 const RX2 = { mats: new Map(), poses: [], ombres: [], corps: [], caches: [], monde: null, autos: [], papiers: null, air: null, vapT: 0, nuit: 0, linear: -1 };
 
 /* ---------- Zombies : matériaux physiques ---------- */
@@ -177,7 +177,7 @@ function rx2Vapeur(dt){
     if (z.dead || !z.g || !z.g.visible) continue;
     const sc = z.g.scale.y || 1; if (sc < 1.9 && !z.boss && !z.mr) continue;
     const p = z.g.position, h = (z.aimY != null ? z.aimY : 1.1) * 1.6 * Math.max(1, sc);
-    rxP(p.x + rxH(-.4, .4) * sc, p.y + h, p.z + rxH(-.2, .3) * sc, rxH(-.3, .3), rxH(1, 2), rxH(-.2, .2), rxH(1.5, 2.6), 0, .2 * sc, rxH(.8, 1.3) * sc, RXF_FUMEE, 0, RXC.vapeur, RXC.grisC, .38, 0, .8, .4, 0, false, 0);
+    rxP(p.x + rxH(-.4, .4) * sc, p.y + h, p.z + rxH(-.2, .3) * sc, rxH(-.3, .3), rxH(1, 2), rxH(-.2, .2), rxH(1.5, 2.6), 0, .2 * sc, rxH(.8, 1.3) * sc, RXF_FUMEE, 0, RXC.vapeur, RXC.grisC, .22, 0, .8, .4, 0, false, 0);
   }
 }
 

@@ -155,12 +155,19 @@
         sh.uniforms.uSoleilVue = U.soleilVue; sh.uniforms.uSoleilCoul = U.soleilCoul;
         // normales tournées vers l'extérieur du houppier : on garde la même des deux côtés de la carte
         sh.fragmentShader = 'uniform vec3 uSoleilVue;\nuniform vec3 uSoleilCoul;\n' + sh.fragmentShader
+          // carte vue par la tranche : elle s'efface (normale géométrique tirée des dérivées écran)
+          .replace('#include <alphatest_fragment>',
+            '{ vec3 nG = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));\n' +
+            '  diffuseColor.a *= smoothstep(0.06, 0.32, abs(dot(nG, normalize(vViewPosition)))); }\n#include <alphatest_fragment>')
           .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal = normal * faceDirection;', ''))
+          // feuillage et plans éloignés : presque pas de reflet (sinon un soleil rasant les blanchit)
+          .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular *= 0.2; reflectedLight.indirectSpecular *= 0.4;\n#include <aomap_fragment>')
           .replace('#include <tonemapping_fragment>',
             '{ float tr = pow(max(dot(normalize(-vViewPosition), uSoleilVue), 0.0), 8.0);\n' +
             '  gl_FragColor.rgb += diffuseColor.rgb * uSoleilCoul * tr; }\n#include <tonemapping_fragment>');
       }
     };
+    if (feuillage && !profondeur) mat.extensions = Object.assign(mat.extensions || {}, { derivatives: true });
     mat.customProgramCacheKey = function () { return (feuillage ? 'f' : 'b') + (profondeur ? 'p' : 'c'); };
   }
 

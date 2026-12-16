@@ -644,6 +644,7 @@ def rendre_case(nom, case, vue, Wm):
     p = os.path.join(TMP, 'loin-%s-%s.png' % (nom, vue)); scene.render.filepath = p
     bpy.ops.render.render(write_still=True)
     im = np.asarray(Image.open(p).convert('RGBA'), float) / 255.0
+    im[:2, :, 3] = 0; im[-2:, :, 3] = 0; im[:, :2, 3] = 0; im[:, -2:, 3] = 0   # bord vide : rien ne bave d'une case à l'autre
     ATLAS[r0:r0 + h, c0:c0 + w] = im
     note('image éloignée', nom, vue)
 
@@ -668,7 +669,7 @@ for s in (2, 6, 18):
     num = gaussian(cp, s, channel_axis=-1); den = gaussian(a, s)
     rem = np.where(plein[..., None], rem, np.where((den > 1e-4)[..., None], num / np.maximum(den, 1e-4)[..., None], rem))
     plein = plein | (den > 1e-3)
-rem = np.clip(rem * 1.45, 0, 1)   # l'image éloignée est relue sous la lumière du jeu : on rend l'albédo, pas l'éclairage du rendu
+rem = np.clip(rem * 1.3, 0, 1)   # l'image éloignée est relue sous la lumière du jeu : on rend l'albédo, pas l'éclairage du rendu
 P_LOIN = sauver('loin_couleur', np.dstack([rem, np.clip(a * 1.2, 0, 1)]), True)
 materiau('loin', P_LOIN, None, None, '#ffffff', True, 0.85)
 materiau('loin_feuilles', P_LOIN, None, None, TEINTE_FEUILLES, True, 0.75)
@@ -678,7 +679,7 @@ def plans_croises(nom, mat, nu, nv, tronc=None):
     cf, cs, Wm = CASES[nom]; B = Bati()
     for case, axe in ((cf, np.array([1.0, 0, 0])), (cs, np.array([0, 1.0, 0]))):
         c0, r0, w, h = case; Hm = Wm * h / w
-        u0, u1 = c0 / 1024, (c0 + w) / 1024; v1, v0 = 1 - r0 / 1024, 1 - (r0 + h) / 1024
+        u0, u1 = (c0 + 1) / 1024, (c0 + w - 1) / 1024; v1, v0 = 1 - (r0 + 1) / 1024, 1 - (r0 + h - 1) / 1024
         V, UV, NN, F = [], [], [], []
         for i in range(nv + 1):
             for j in range(nu + 1):

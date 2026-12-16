@@ -109,6 +109,10 @@
     ETAT.materiaux = [];
     titan.traverse(function (o) { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (ETAT.materiaux.indexOf(m.name) < 0) ETAT.materiaux.push(m.name); }); });
     ETAT.couronne = !!couronne; ETAT.coeur = !!coeurRep;
+    titan.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(titan), tl = new THREE.Vector3(); bb.getSize(tl);
+    ETAT.taille = [+tl.x.toFixed(2), +tl.y.toFixed(2), +tl.z.toFixed(2)];
+    if (coeurRep) { const v = new THREE.Vector3(); coeurRep.getWorldPosition(v); ETAT.coeurPos = [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)]; }
     ETAT.charge = true;
     if (Q.has('sans-couronne') && couronne) couronne.visible = false;
     if (Q.has('fige')) { const p = Q.get('fige').split(':'); figer(p[0], parseFloat(p[1] || '0')); }

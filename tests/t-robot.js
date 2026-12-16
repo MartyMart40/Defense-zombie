@@ -167,9 +167,11 @@
       var z = __t.placer('walker', M.x, -5.5 + 9); z.speed = 2.5; var b0 = S.bar, z0 = z.g.position.z;
       for (var t = 0; t < 30 * 8; t++) visuals(1 / 30);
       o.zr = z.g.position.z < z0 - 3; o.tourne = Math.abs(z.g.rotation.y - Math.PI) < .01; o.st = z.st; o.coups = b0 - S.bar;
-      // En avançant, ceux qui attaquent de face restent devant
+      // En avançant, ceux qui attaquent de face restent devant (sans les chocs du dossier 145 : avec eux, un marcheur devant est écrasé, voir t-robot-choc.js)
+      var rc = typeof __rc === 'object' ? __rc.RC_REGL : null; if (rc) rc.on = false;
       clearZombies(); __game.setAim(0, -.2); var f = __t.placer('walker', M.x, -10); f.st = 'attack'; var fz = f.g.position.z;
       M.mv.f = 1; for (var q = 0; q < 30; q++) visuals(1 / 30); M.mv.f = 0; o.devant = f.g.position.z < -5.5 && Math.abs(f.g.position.z - fz) < 1;
+      if (rc) rc.on = true;
       return o;
     });
     J(function(){ __mech.mechQuit(); });

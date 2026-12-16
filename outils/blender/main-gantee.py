@@ -1,5 +1,5 @@
 # Main droite gantée pour Dernier toit, bâtie par script avec Blender (module bpy).
-# Lancer :  <python avec bpy> outils/blender/main-gantee.py [--sans-apercus] [--apercus DOSSIER]
+# Lancer :  <python avec bpy et scikit-image> outils/blender/main-gantee.py [--apercus DOSSIER]
 # Écrit modeles/main-gantee.glb (maillage, squelette, poids, textures, 2 animations).
 # Méthode : champ de distance (SDF) en numpy, surface par marching cubes (scikit-image),
 # maillage fin pour la cuisson, maillage léger décimé pour le jeu, textures cuites avec Cycles.
@@ -16,8 +16,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 DEPOT = os.path.normpath(os.path.join(ICI, '..', '..'))
 SORTIE = os.path.join(DEPOT, 'modeles', 'main-gantee.glb')
 ARGS = sys.argv[1:]
-APERCUS = None if '--sans-apercus' in ARGS else (
-    ARGS[ARGS.index('--apercus') + 1] if '--apercus' in ARGS else os.path.join(DEPOT, 'modeles', 'apercus'))
+APERCUS = ARGS[ARGS.index('--apercus') + 1] if '--apercus' in ARGS else None   # aperçus rendus seulement sur demande
 VOXEL = 0.7          # mm, maillage fin
 TRIS_JEU = 16000     # triangles visés pour le maillage du jeu
 TEX = 1024

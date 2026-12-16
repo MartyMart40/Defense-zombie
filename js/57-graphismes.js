@@ -24,6 +24,9 @@ const styleHDPref = () => STY.pref === 'hd' || STY.pref === 'ultra'; // ce que l
 // Haute définition et Ultra pour de vrai : seulement sur le toit (dans le robot, la rue reste en Amélioré ; RTS : rien)
 const styleHD = () => styleHDPref() && !Jeu.actif(); // Ultra part de la Haute définition (js/61)
 const styleUltra = () => STY.pref === 'ultra' && !Jeu.actif();
+// Robot au maximum (dossiers 133 à 135, ordi seulement) : le choix « Ultra », une fois dans le robot. Le prédicat est le contrat
+// commun des fichiers 87 (image et rue), 88 (habitacle) et 89 (monstres et effets) : hors de lui, rien ne change.
+const styleRobotMax = () => STY.pref === 'ultra' && !isTouch && styleRobot();
 const styleHDMajSur = () => { if (typeof styleHDMaj === 'function') styleHDMaj(); }; // js/58-graphismes-hd.js
 const styleToit = () => styleOn() && !Jeu.actif();
 const styleRobot = () => { const m = Jeu.actif(); return !!m && m === Jeu.modes.robot; };
@@ -384,4 +387,4 @@ function styleSuivant(){ let n = STYLES[(STYLES.indexOf(STY.pref) + 1) % STYLES.
 })();
 
 // Accès pour les tests automatiques
-window.__style = { STY, STYLE_TEX_LEGER, styleLegerAppliquer, styleLegerRetirer, STYLES, styleOn, styleHD, styleHDPref, styleUltra, styleToit, styleRobot, styleRTS, styleIci, styleTexte, styleSuivant, styleSoleilPlacer, styleSet, styleRendu, styleTex, styleMonde };
+window.__style = { STY, STYLE_TEX_LEGER, styleLegerAppliquer, styleLegerRetirer, STYLES, styleOn, styleHD, styleHDPref, styleUltra, styleRobotMax, styleToit, styleRobot, styleRTS, styleIci, styleTexte, styleSuivant, styleSoleilPlacer, styleSet, styleRendu, styleTex, styleMonde };

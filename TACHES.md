@@ -7,6 +7,9 @@ Les 10 dernières tâches faites sont ici ; les plus anciennes sont dans `docs/h
 
 | # | Tâche | Statut | Note |
 |---|-------|--------|------|
+| 133 | Robot au maximum (demande de Martin, test sur son ordi de jeu) : image et rue. Le style Ultra devient vrai dans le robot : matériaux physiques, lumière HDR, ombres douces, rue mouillée, rayons, effets d’image (js/87-robot-max.js) | En cours | Sous-agent, lancé le 2026-12-16 |
+| 134 | Robot au maximum : habitacle, bras, mains, manettes, écrans et vitre détaillés (js/88-robot-habitacle-max.js) | En cours | Sous-agent, lancé le 2026-12-16 |
+| 135 | Robot au maximum : zombies, monstres, tirs et explosions vus de l’habitacle (js/89-robot-max-fx.js) | En cours | Sous-agent, lancé le 2026-12-16. Trois dossiers sur le même mode à la demande de Martin : fichiers séparés, contrat `styleRobotMax()` |
 
 ## À faire
 

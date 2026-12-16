@@ -187,7 +187,7 @@ def rxyz(rx=0.0, ry=0.0, rz=0.0):
 # ================================================================ BÉLIER
 def def_belier():
     D = dict(nom='belier', voxel=0.028, lo=(-2.25, -0.04, -2.55), hi=(2.25, 4.95, 3.75), tris=8000,
-             cage=0.07, ao=0.35, lisse=2)
+             cage=0.07, ao=0.6, lisse=2)
     S = (1, -1); NS = {1: 'G', -1: 'D'}
     OS = [('racine', (0, 0, 0), (0, 0, 0.6), (0, 1, 0), None),
           ('bassin', (0, 2.35, -1.3), (0, 2.6, -0.2), (0, 1, 0), 'racine'),
@@ -343,7 +343,7 @@ def def_belier():
     D['tags'] = {
         'peau':  dict(c1='#3b342e', c2='#5a4c40', c3='#2a2420', ech=9, rg=0.72, met=0, relief=0.006, motif='ecailles', ech2=26),
         'chair': dict(c1='#2a0d0b', c2='#4a1712', c3='#160505', ech=14, rg=0.45, met=0, relief=0.004, motif='veines'),
-        'os':    dict(c1='#7d715b', c2='#b0a283', c3='#4d4334', ech=7, rg=0.6, met=0, relief=0.006, motif='fissures'),
+        'os':    dict(c1='#685c48', c2='#94866a', c3='#3e3428', ech=7, rg=0.6, met=0, relief=0.006, motif='fissures'),
         'corne': dict(c1='#1d1a17', c2='#3e362d', c3='#55493a', ech=5, rg=0.5, met=0, relief=0.008, motif='anneau', freq=90),
         'metal': dict(c1='#3a3b3d', c2='#5c5d5f', c3='#6b3a1d', ech=11, rg=0.48, met=1, relief=0.003, motif='rouille'),
         'bosse': dict(c1='#7a2a14', c2='#d0682a', c3='#ffb050', ech=10, rg=0.38, met=0, relief=0.006, motif='veines'),
@@ -412,7 +412,352 @@ def def_belier():
                  ('dos', (-5.5, 7.0, -7.5), (0, 2.5, 0), 38)]
     return D
 
-DEFS = {'belier': def_belier}
+# ================================================================ GRAPPIN
+def def_grappin():
+    D = dict(nom='grappin', voxel=0.0075, lo=(-0.86, -0.02, -0.52), hi=(0.86, 1.62, 1.3), tris=7000,
+             cage=0.022, ao=0.16, lisse=2, sigma_poids=0.012)
+    S = (1, -1); NS = {1: 'G', -1: 'D'}
+    OS = [('racine', (0, 0, 0), (0, 0, 0.3), (0, 1, 0), None),
+          ('bassin', (0, 0.82, -0.18), (0, 0.98, -0.09), (0, 0, 1), 'racine'),
+          ('ventre', (0, 0.98, -0.09), (0, 1.16, 0.03), (0, 0, 1), 'bassin'),
+          ('thorax', (0, 1.16, 0.03), (0, 1.33, 0.19), (0, 0, 1), 'ventre'),
+          ('cou', (0, 1.33, 0.19), (0, 1.41, 0.37), (0, 1, 0), 'thorax'),
+          ('tete', (0, 1.41, 0.37), (0, 1.43, 0.64), (0, 1, 0), 'cou'),
+          ('machoire', (0, 1.37, 0.42), (0, 1.3, 0.62), (0, 1, 0), 'tete')]
+    for s in S:
+        n = NS[s]
+        OS += [('bras_' + n, (s * 0.2, 1.3, 0.15), (s * 0.5, 1.02, 0.55), (0, 1, 0), 'thorax'),
+               ('avbras_' + n, (s * 0.5, 1.02, 0.55), (s * 0.62, 0.56, 0.9), (0, 1, 0), 'bras_' + n),
+               ('main_' + n, (s * 0.62, 0.56, 0.9), (s * 0.66, 0.3, 1.14), (0, 1, 0), 'avbras_' + n),
+               ('cuisse_' + n, (s * 0.13, 0.82, -0.2), (s * 0.24, 0.55, 0.12), (0, 0, 1), 'bassin'),
+               ('tibia_' + n, (s * 0.24, 0.55, 0.12), (s * 0.22, 0.22, -0.22), (0, 0, 1), 'cuisse_' + n),
+               ('pied_' + n, (s * 0.22, 0.22, -0.22), (s * 0.22, 0.03, 0.0), (0, 0, 1), 'tibia_' + n)]
+    COL = ('chaine', [('bassin', (0, 0.86, -0.16)), ('ventre', (0, 1.06, -0.04)), ('thorax', (0, 1.25, 0.1)), ('cou', (0, 1.37, 0.28))], 0.07)
+    EP = lambda t: np.array([0, 0.85 + 0.5 * t, -0.2 + 0.42 * t]) + np.array([0, 0, -0.06]) * math.sin(math.pi * t)   # ligne du dos
+
+    def build(c):
+        peau = c.sous()
+        peau.u(ellipsoide((0, 0.86, -0.19), (0.15, 0.11, 0.12)), 0, 'peau', 'bassin')
+        peau.u(capsule((0, 0.88, -0.16), (0, 1.13, 0.0), 0.095, 0.11, (0, 0, 1), 0.8), 0.05, 'peau', COL)
+        peau.u(ellipsoide((0, 1.23, 0.0), (0.135, 0.14, 0.115)), 0.05, 'peau', COL)
+        for s in S:
+            n = NS[s]
+            peau.u(ellipsoide((s * 0.17, 1.3, 0.1), (0.1, 0.075, 0.11)), 0.04, 'peau', 'thorax')
+            # bras démesurés, os et tendons
+            peau.u(capsule((s * 0.2, 1.3, 0.15), (s * 0.5, 1.02, 0.55), 0.05, 0.034), 0.03, 'peau', 'bras_' + n)
+            peau.u(ellipsoide((s * 0.3, 1.21, 0.29), (0.05, 0.05, 0.11), rot((1, 0, 0), 40)), 0.03, 'peau', 'bras_' + n)
+            peau.u(ellipsoide((s * 0.5, 1.02, 0.55), (0.045, 0.05, 0.045)), 0.025, 'peau', 'avbras_' + n)
+            peau.u(capsule((s * 0.5, 1.02, 0.55), (s * 0.62, 0.56, 0.9), 0.04, 0.028), 0.025, 'peau', 'avbras_' + n)
+            peau.u(ellipsoide((s * 0.54, 0.86, 0.67), (0.04, 0.09, 0.04), rot((1, 0, 0), 35)), 0.02, 'peau', 'avbras_' + n)
+            peau.u(ellipsoide((s * 0.62, 0.55, 0.9), (0.045, 0.04, 0.05)), 0.02, 'peau', 'main_' + n)
+            # pattes repliées, pied griffu
+            peau.u(capsule((s * 0.13, 0.82, -0.2), (s * 0.24, 0.55, 0.12), 0.065, 0.042), 0.03, 'peau', 'cuisse_' + n)
+            peau.u(ellipsoide((s * 0.18, 0.72, -0.07), (0.06, 0.1, 0.07), rot((1, 0, 0), -40)), 0.03, 'peau', 'cuisse_' + n)
+            peau.u(capsule((s * 0.24, 0.55, 0.12), (s * 0.22, 0.22, -0.22), 0.04, 0.028), 0.02, 'peau', 'tibia_' + n)
+            peau.u(capsule((s * 0.22, 0.22, -0.22), (s * 0.22, 0.04, -0.02), 0.03, 0.026), 0.02, 'peau', 'pied_' + n)
+        # cou, crâne allongé, mâchoires
+        peau.u(capsule((0, 1.32, 0.17), (0, 1.41, 0.38), 0.055, 0.05), 0.03, 'peau', ('chaine', [('thorax', (0, 1.3, 0.15)), ('cou', (0, 1.37, 0.28)), ('tete', (0, 1.42, 0.42))], 0.05))
+        peau.u(ellipsoide((0, 1.46, 0.45), (0.085, 0.09, 0.13)), 0.03, 'peau', 'tete')
+        peau.u(capsule((0, 1.43, 0.48), (0, 1.385, 0.66), 0.06, 0.035, (0, 1, 0), 0.75), 0.03, 'peau', 'tete')
+        peau.u(capsule((0, 1.35, 0.44), (0, 1.315, 0.63), 0.04, 0.026, (0, 1, 0), 0.7), 0.015, 'peau', 'machoire')
+        rides = lambda P: 0.003 * bruit(P, 30) - 0.004 * np.abs(bruit(P, 9))
+        c.fusion(peau, 0, rides)
+        # bouche ouverte : fond sombre, dents en aiguilles
+        c.sub(ellipsoide((0, 1.36, 0.6), (0.045, 0.018, 0.09)), 0.01, 'chair')
+        c.u(ellipsoide((0, 1.37, 0.52), (0.04, 0.025, 0.06)), 0.01, 'chair', 'tete')
+        for i, x in enumerate(np.linspace(-0.032, 0.032, 5)):
+            z0 = 0.6 - 2.5 * x * x
+            c.u(capsule((x, 1.385, z0), (x, 1.352, z0 + 0.008), 0.007, 0.002), 0.003, 'os', 'tete')
+            c.u(capsule((x * 0.9, 1.33, z0 - 0.01), (x * 0.9, 1.36, z0 - 0.004), 0.006, 0.002), 0.003, 'os', 'machoire')
+        # yeux enfoncés qui luisent
+        for s in S:
+            c.sub(ellipsoide((s * 0.045, 1.47, 0.56), (0.03, 0.018, 0.03)), 0.01, 'chair')
+            c.u(ellipsoide((s * 0.045, 1.468, 0.548), (0.018, 0.012, 0.018)), 0.003, 'yeux', 'tete')
+            c.u(capsule((s * 0.02, 1.49, 0.57), (s * 0.075, 1.485, 0.53), 0.012, 0.008), 0.012, 'peau', 'tete')
+        # colonne en relief, épines du dos
+        for i, t in enumerate(np.linspace(0.02, 0.98, 13)):
+            p0 = EP(t) + np.array([0, 0.0, 0]); dn = nrm(np.array([0, -0.42, 0.5]))
+            back = p0 + np.array([0, 0.035, -0.09]) * (1 - 0.3 * t)
+            c.u(ellipsoide(back, (0.028, 0.02, 0.022)), 0.015, 'os', COL)
+            if i % 3 == 1:
+                c.u(capsule(back, back + np.array([0, 0.07, -0.1]), 0.016, 0.002), 0.008, 'os', COL)
+        # cage thoracique ouverte : la peau du devant manque, les côtes font le tour et s'écartent au milieu
+        c.sub(ellipsoide((0, 1.19, 0.11), (0.125, 0.13, 0.09)), 0.02, 'chair')
+        c.u(ellipsoide((0, 1.19, -0.01), (0.1, 0.11, 0.07)), 0.02, 'chair', 'thorax', rel=lambda P: 0.006 * bruit(P, 40))
+        for s in S:
+            for k in range(6):
+                y = 1.1 + 0.04 * k; ou = 1 + 0.1 * math.sin(k * 1.7)
+                pts = [(s * 0.15 * ou * math.sin(ph), y - 0.035 * ph / math.pi, 0.005 * k - 0.125 * math.cos(ph)) for ph in np.linspace(0.2, 2.6, 6)]
+                pts.append((s * (0.09 + 0.02 * (k % 2)), y - 0.05, 0.19))
+                c.u(courbe(pts, [0.014, 0.015, 0.015, 0.014, 0.012, 0.01, 0.003], 0.005), 0.008, 'os', 'thorax')
+        # crochets : trois griffes par main, recourbées vers la paume
+        for s in S:
+            n = NS[s]
+            w = np.array([s * 0.62, 0.56, 0.9]); dv = nrm(np.array([s * 0.12, -0.46, 0.35]))
+            sd = nrm(np.cross(dv, (0, 0, 1)))
+            cu = np.array([0, 0.25, -1.0]); cu = nrm(cu - dv * (cu @ dv))
+            for j, e in enumerate((-1, 0, 1)):
+                b0 = w + dv * 0.035 + sd * e * 0.04
+                Rk = 0.15 + 0.03 * (e == 0)
+                pts = [b0 + Rk * (math.sin(a_) * dv + (1 - math.cos(a_)) * cu) + sd * e * 0.06 * (a_ / 2.4) for a_ in np.linspace(0, 2.4, 8)]
+                c.u(courbe(pts, [0.026, 0.024, 0.021, 0.017, 0.013, 0.009, 0.005, 0.0015], 0.005), 0.012, 'corne', 'main_' + n)
+            # griffes des pieds
+            for e in (-1, 0, 1):
+                f0 = np.array([s * 0.22 + e * 0.025, 0.035, -0.02])
+                c.u(courbe([f0, f0 + np.array([e * 0.02, -0.005, 0.07]), f0 + np.array([e * 0.03, -0.02, 0.12])], [0.016, 0.01, 0.002], 0.004), 0.006, 'corne', 'pied_' + n)
+            c.u(capsule((s * 0.22, 0.2, -0.24), (s * 0.22, 0.24, -0.32), 0.012, 0.003), 0.006, 'corne', 'tibia_' + n)
+    D['build'] = build
+    D['OS'] = OS
+    D['tags'] = {
+        'peau':  dict(c1='#6e6227', c2='#a8963e', c3='#4a3f1c', ech=30, rg=0.55, met=0, relief=0.0015, motif='ecailles', ech2=90),
+        'chair': dict(c1='#2a0c0a', c2='#5a1a14', c3='#7a3020', ech=40, rg=0.3, met=0, relief=0.0015, motif='veines'),
+        'os':    dict(c1='#8a7f62', c2='#c2b58e', c3='#5a4e38', ech=25, rg=0.5, met=0, relief=0.0015, motif='fissures'),
+        'corne': dict(c1='#141210', c2='#2e2822', c3='#4a3e30', ech=30, rg=0.35, met=0, relief=0.001, motif='anneau', freq=40),
+        'yeux':  dict(c1='#e8e040', c2='#fff8a0', c3='#ffffff', ech=30, rg=0.25, met=0, relief=0.0, motif=None),
+    }
+    D['emissifs'] = {'yeux': 3.0}
+    D['matieres'] = {'peau': 'grappin_peau', 'chair': 'grappin_peau', 'os': 'grappin_peau', 'corne': 'grappin_peau', 'yeux': 'grappin_yeux'}
+    D['boue'] = 0.25
+
+    def rampe(f):
+        # 14 images (0,58 s), en boucle : il court plié, en s'aidant des bras
+        ph = 2 * math.pi * f / 14
+        p = {'racine': dict(t=(0, -0.12 + 0.04 * abs(math.sin(ph)), 0.05)), 'bassin': dict(r=rxyz(22)), 'ventre': dict(r=rxyz(10 + 4 * math.sin(ph))),
+             'thorax': dict(r=rxyz(8)), 'cou': dict(r=rxyz(-30)), 'tete': dict(r=rxyz(-8, 8 * math.sin(ph))), 'machoire': dict(r=rxyz(12))}
+        for n, lag in (('G', 0), ('D', math.pi)):
+            a = ph + lag
+            p['bras_' + n] = dict(r=rxyz(10 - 40 * math.sin(a)))
+            p['avbras_' + n] = dict(r=rxyz(-10 + 20 * max(math.cos(a), 0)))
+            p['main_' + n] = dict(r=rxyz(10 * math.sin(a)))
+            b = a + math.pi
+            p['cuisse_' + n] = dict(r=rxyz(-25 - 30 * math.sin(b)))
+            p['tibia_' + n] = dict(r=rxyz(10 + 25 * max(math.cos(b), 0)))
+            p['pied_' + n] = dict(r=rxyz(10 * math.sin(b)))
+        return p
+    def saute(f):
+        # 18 images (0,75 s), une fois : il se ramasse, détend tout, vole bras ouverts vers la vitre
+        k1 = sstep(0, 5, f); k2 = sstep(5, 9, f); k3 = sstep(9, 18, f)
+        acc = k1 * (1 - k2)
+        p = {'racine': dict(t=(0, -0.22 * acc + 0.25 * k2, 0.1 * k2)), 'bassin': dict(r=rxyz(30 * acc - 25 * k2 + 10 * k3)),
+             'ventre': dict(r=rxyz(10 * acc - 10 * k2)), 'thorax': dict(r=rxyz(10 * acc - 15 * k2 + 10 * k3)),
+             'cou': dict(r=rxyz(-25 * acc + 10 * k2)), 'tete': dict(r=rxyz(-10 * k2)), 'machoire': dict(r=rxyz(10 + 25 * k3))}
+        for n, s in (('G', 1), ('D', -1)):
+            p['bras_' + n] = dict(r=rxyz(20 * acc - 75 * k2 + 10 * k3, s * 10 * k3, -s * 25 * k3))
+            p['avbras_' + n] = dict(r=rxyz(-20 * acc + 30 * k2 - 20 * k3))
+            p['main_' + n] = dict(r=rxyz(-20 * k2 + 30 * k3))
+            p['cuisse_' + n] = dict(r=rxyz(-45 * acc + 55 * k2 - 10 * k3))
+            p['tibia_' + n] = dict(r=rxyz(45 * acc - 50 * k2 + 30 * k3))
+            p['pied_' + n] = dict(r=rxyz(-25 * acc + 40 * k2))
+        return p
+    def accroche(f):
+        # 12 images (0,5 s), en boucle : plaqué sur la vitre, bras écartés, crochets plantés, secoué, il ronge
+        ph = 2 * math.pi * f / 12
+        p = {'racine': dict(t=(0.015 * math.sin(3 * ph), 0.25 + 0.01 * math.sin(2 * ph), 0.12)),
+             'bassin': dict(r=rxyz(-15, 0, 4 * math.sin(2 * ph))), 'ventre': dict(r=rxyz(-5 + 3 * math.sin(ph))),
+             'thorax': dict(r=rxyz(-5, 3 * math.sin(3 * ph), 3 * math.sin(2 * ph + 1))),
+             'cou': dict(r=rxyz(10 + 6 * math.sin(2 * ph))), 'tete': dict(r=rxyz(10, 6 * math.sin(3 * ph), 8 * math.sin(2 * ph))),
+             'machoire': dict(r=rxyz(10 + 25 * max(math.sin(2 * ph), 0)))}
+        for n, s in (('G', 1), ('D', -1)):
+            p['bras_' + n] = dict(r=rxyz(-55 + 4 * math.sin(2 * ph + s), 0, -s * 35))
+            p['avbras_' + n] = dict(r=rxyz(-35 + 5 * math.sin(2 * ph)))
+            p['main_' + n] = dict(r=rxyz(35))
+            p['cuisse_' + n] = dict(r=rxyz(-70, 0, -s * 15)); p['tibia_' + n] = dict(r=rxyz(60)); p['pied_' + n] = dict(r=rxyz(-30 + 8 * math.sin(2 * ph + s)))
+        return p
+    def lache(f):
+        # 14 images (0,58 s), une fois : les crochets lâchent, bras ouverts, il bascule en arrière
+        k = sstep(0, 14, f); k1 = sstep(0, 5, f)
+        p = accroche(0)
+        p['racine'] = dict(t=(0, 0.25 * (1 - k), 0.12 - 0.4 * k), r=rxyz(-60 * k))
+        for n, s in (('G', 1), ('D', -1)):
+            p['bras_' + n] = dict(r=rxyz(-55 - 50 * k1, 0, -s * (35 + 45 * k1)))
+            p['avbras_' + n] = dict(r=rxyz(-35 + 40 * k1))
+            p['main_' + n] = dict(r=rxyz(35 - 50 * k1))
+            p['cuisse_' + n] = dict(r=rxyz(-70 + 50 * k, 0, -s * 15)); p['tibia_' + n] = dict(r=rxyz(60 - 30 * k))
+        p['machoire'] = dict(r=rxyz(35 * k1))
+        return p
+    def mort(f):
+        # 28 images (1,17 s), une fois : les genoux lâchent, il tombe sur le ventre, bras en croix
+        k1 = sstep(0, 8, f); k2 = sstep(6, 22, f); k3 = sstep(20, 28, f)
+        p = {'racine': dict(t=(0, -0.2 * k1 - 0.62 * k2, 0.25 * k2), r=rxyz(70 * k2 + 8 * k3, 0, 10 * k2)),
+             'bassin': dict(r=rxyz(-20 * k2)), 'thorax': dict(r=rxyz(-10 * k1)), 'cou': dict(r=rxyz(-30 * k1 + 20 * k2)),
+             'tete': dict(r=rxyz(0, 30 * k3, 20 * k3)), 'machoire': dict(r=rxyz(30 * k2))}
+        for n, s in (('G', 1), ('D', -1)):
+            p['bras_' + n] = dict(r=rxyz(-30 * k1 - 40 * k2, 0, -s * 40 * k2))
+            p['avbras_' + n] = dict(r=rxyz(20 * k2)); p['main_' + n] = dict(r=rxyz(30 * k2))
+            p['cuisse_' + n] = dict(r=rxyz(-40 * k1 + 70 * k2)); p['tibia_' + n] = dict(r=rxyz(50 * k1 - 30 * k2)); p['pied_' + n] = dict(r=rxyz(-20 * k1 + 30 * k2))
+        return p
+    D['anims'] = [('rampe', rampe, 14, True), ('saute', saute, 18, False), ('accroche', accroche, 12, True), ('lache', lache, 14, False), ('mort', mort, 28, False)]
+    D['vues'] = [('face', (0.9, 1.3, 3.4), (0, 0.85, 0.3), 40), ('profil', (-3.4, 1.1, 0.4), (0, 0.8, 0.3), 40)]
+    return D
+
+def surface_rayon(build, o, d, tmax=5.0, pas=0.02):
+    """Premier point de la surface en partant de l'intérieur (o) vers l'extérieur (d)."""
+    t = np.arange(0, tmax, pas, dtype=np.float32); P = np.asarray(o, np.float32) + t[:, None] * nrm(d).astype(np.float32)
+    c = Champ(P); build(c); i = int(np.argmax(c.d > 0)); return P[i]
+
+# ================================================================ MORTIER VIVANT
+def def_mortier():
+    D = dict(nom='mortier', voxel=0.04, lo=(-3.3, -0.05, -3.1), hi=(3.3, 8.6, 3.2), tris=8500,
+             cage=0.09, ao=0.8, lisse=2)
+    S = (1, -1); NS = {1: 'G', -1: 'D'}
+    AXE_B = np.array([0, 4.9, -0.85]); AXE_H = np.array([0, 7.05, -1.45])     # axe de la bosse et du cratère (penché vers l'arrière)
+    OS = [('racine', (0, 0, 0), (0, 0, 0.8), (0, 1, 0), None),
+          ('corps', (0, 1.4, 0), (0, 3.4, 0), (0, 0, 1), 'racine'),
+          ('ventre', (0, 2.4, 0.2), (0, 3.4, 0.2), (0, 0, 1), 'corps'),
+          ('dos', (0, 3.4, -0.15), tuple(AXE_B), (0, 0, 1), 'corps'),
+          ('cratere', tuple(AXE_B), tuple(AXE_H), (0, 0, 1), 'dos'),
+          ('tete', (0, 3.9, 1.2), (0, 4.3, 2.1), (0, 1, 0), 'corps'),
+          ('machoire', (0, 3.7, 1.4), (0, 3.55, 2.2), (0, 1, 0), 'tete'),
+          ('gorge', (0, 2.95, 1.7), (0, 2.95, 2.9), (0, 1, 0), 'corps')]
+    PATTES = []
+    for s in S:
+        for nom, ang in (('avant', 38), ('milieu', 90), ('arriere', 142)):
+            a_ = math.radians(ang); dx, dz = s * math.sin(a_), math.cos(a_)
+            hanche = np.array([1.55 * dx, 1.45, 1.45 * dz]); genou = np.array([2.15 * dx, 0.9, 2.0 * dz]); pied = np.array([2.3 * dx, 0.05, 2.15 * dz])
+            n = nom + '_' + NS[s]
+            PATTES.append((n, hanche, genou, pied, dx, dz))
+            OS += [('cuisse_' + n, tuple(hanche), tuple(genou), (0, 1, 0), 'corps'), ('pied_' + n, tuple(genou), tuple(pied), (dx, 0, dz), 'cuisse_' + n)]
+    CORPS = ('chaine', [('ventre', (0, 2.6, 0.3)), ('dos', (0, 4.4, -0.3)), ('cratere', (0, 6.6, -0.65))], 0.9)
+
+    def corps(c):
+        c.u(ellipsoide((0, 2.5, 0.1), (2.55, 2.15, 2.45)), 0, 'peau', CORPS)
+        c.u(ellipsoide((0, 1.55, 0.4), (2.3, 1.25, 2.1)), 0.5, 'peau', 'ventre')
+        c.u(bosse_dos(), 1.0, 'peau', CORPS)
+    def bosse_dos():
+        return capsule((0, 3.6, -0.5), tuple(AXE_H - nrm(AXE_H - AXE_B) * 0.6), 2.2, 1.3, (0, 0, 1), 1.0)
+    TOPS = {}
+
+    def build(c):
+        peau = c.sous()
+        corps(peau)
+        for n, h, g, p, dx, dz in PATTES:
+            peau.u(capsule(h, g, 0.62, 0.5), 0.35, 'peau', 'cuisse_' + n)
+            peau.u(capsule(g, p + np.array([0, 0.25, 0]), 0.5, 0.48), 0.15, 'peau', 'pied_' + n)
+        # front bas et lourd, arcade, gueule large
+        peau.u(ellipsoide((0, 4.15, 1.65), (1.35, 0.7, 0.95)), 0.4, 'peau', 'tete')
+        peau.u(ellipsoide((0, 3.6, 1.75), (1.05, 0.38, 0.55)), 0.25, 'peau', 'machoire')
+        plis = lambda P: 0.05 * bruit(P, 0.9) + 0.02 * bruit(P, 3.0) - 0.03 * np.abs(bruit(P, 1.6))
+        c.fusion(peau, 0, plis)
+        # bourrelets du ventre (plis horizontaux)
+        for i, y in enumerate((1.3, 1.75, 2.2)):
+            c.u(perso(lambda P, y=y: ellipsoide((0, y, 0.45), (1.95 - 0.1 * i, 0.16, 1.85 - 0.1 * i)).f(P), (-2.2, y - 0.3, -1.6), (2.2, y + 0.3, 2.5)), 0.25, 'peau', 'ventre')
+        # sac de la gorge (gonfle avant le tir)
+        c.u(ellipsoide((0, 2.95, 2.3), (1.0, 0.75, 0.62)), 0.3, 'gorge', 'gorge', rel=lambda P: 0.04 * bruit(P, 3))
+        # gueule : fente large, dents
+        c.sub(ellipsoide((0, 3.85, 2.25), (0.95, 0.09, 0.5)), 0.08, 'chair')
+        c.u(ellipsoide((0, 3.85, 1.95), (0.9, 0.12, 0.25)), 0.05, 'chair', 'tete')
+        for i, x in enumerate(np.linspace(-0.75, 0.75, 11)):
+            z0 = 2.2 - 0.45 * (x / 0.85) ** 2
+            c.u(capsule((x, 4.0, z0), (x, 3.76, z0 + 0.05), 0.085, 0.012), 0.03, 'os', 'tete')
+            c.u(capsule((x * 0.95, 3.7, z0 - 0.05), (x * 0.95, 3.84, z0 - 0.02), 0.05, 0.01), 0.03, 'os', 'machoire')
+        # yeux : trois paires, petites et luisantes, sous l'arcade
+        for s in S:
+            for j, (ex, ey, er) in enumerate(((0.32, 4.42, 0.13), (0.62, 4.5, 0.1), (0.86, 4.32, 0.08))):
+                pe = surface_rayon(lambda cc: (corps(cc), cc.u(ellipsoide((0, 4.15, 1.65), (1.35, 0.7, 0.95)), 0.4)), (s * ex, ey, 1.2), (0, 0, 1))
+                c.sub(ellipsoide(pe, (er * 1.3, er * 1.0, er * 1.2)), 0.04, 'chair')
+                c.u(ellipsoide(pe - np.array([0, 0, er * 0.5]), (er, er * 0.8, er)), 0.01, 'yeux', 'tete')
+        for s in S:
+            c.u(capsule((s * 0.05, 4.68, 2.35), (s * 1.15, 4.82, 1.75), 0.24, 0.2, (0, 1, 0), 0.7), 0.15, 'os', 'tete', rel=lambda P: 0.025 * bruit(P, 4))
+            for j, t_ in enumerate((0.3, 0.65, 0.95)):
+                b_ = np.array([s * (0.05 + 1.1 * t_), 4.75 + 0.14 * t_, 2.35 - 0.6 * t_])
+                c.u(capsule(b_, b_ + np.array([s * 0.15, 0.4 - 0.08 * j, -0.25]), 0.12, 0.015), 0.06, 'os', 'tete')
+        # cratère sur le dos : bord en plaques d'os, gorge creuse qui luit
+        ax = nrm(AXE_H - AXE_B); top = AXE_H + ax * 0.1
+        def bord(P):
+            q = P - top; h_ = q @ ax; r_ = np.linalg.norm(q - h_[:, None] * ax, axis=1)
+            return np.sqrt((r_ - 1.15) ** 2 + (h_ / 0.8) ** 2) * 0.8 - 0.42
+        c.u(perso(bord, top - 1.6, top + 1.6), 0.35, 'os', 'cratere', rel=lambda P: 0.05 * np.maximum(bruit(P, 2.2), 0) + 0.02 * bruit(P, 6))
+        c.sub(capsule(top + ax * 1.0, top - ax * 1.1, 0.85, 0.65), 0.2, 'cratere')
+        c.u(ellipsoide(top - ax * 1.15, (0.9, 0.45, 0.9)), 0.15, 'cratere', 'cratere', rel=lambda P: 0.08 * bruit(P, 4))
+        # carapace d'os sur le dos de la bosse, en anneaux séparés par des sillons
+        bo = bosse_dos(); ax2 = nrm(AXE_H - AXE_B)
+        def carapace(P):
+            d = bo.f(P) - 0.16
+            q = P - np.array([0, 3.5, -0.45]); h_ = q @ ax2
+            arr = q - h_[:, None] * ax2
+            dos_ = -(arr @ nrm(np.array([0, 0.25, -1.0])) + 0.25 * np.linalg.norm(arr, axis=1) - 0.2)   # moitié arrière et côtés
+            sillon = np.abs(((h_ + 0.2) % 0.95) - 0.475) - 0.43
+            return smax(smax(np.abs(d + 0.08) - 0.12, dos_, 0.25), sillon, 0.06)
+        c.u(perso(carapace, (-2.3, 2.6, -3.2), (2.3, 7.6, 1.2)), 0.12, 'os', CORPS, rel=lambda P: 0.03 * bruit(P, 3.0) + 0.02 * np.abs(bruit(P, 7)))
+        for k, h_ in enumerate((0.75, 1.7, 2.65)):
+            for i, a_ in enumerate(np.radians((-60, 0, 60)) if k < 2 else np.radians((-40, 40))):
+                dv = np.array([math.sin(a_), 0.2, -math.cos(a_)])
+                o = np.array([0, 3.5, -0.45]) + ax2 * (h_ + 0.25)
+                p0 = surface_rayon(corps, o, dv)
+                c.u(capsule(p0 - nrm(dv) * 0.1, p0 + nrm(dv + np.array([0, 0.6, 0])) * (0.8 - 0.15 * k), 0.18, 0.02), 0.1, 'os', CORPS)
+        # pustules qui luisent faiblement sur les flancs
+        g = np.random.default_rng(5)
+        for i in range(22):
+            a_ = g.uniform(0, 2 * math.pi); yy = g.uniform(1.6, 4.2)
+            if math.cos(a_) > 0.7 and yy > 3.0: continue
+            p0 = surface_rayon(corps, (0, yy, 0.2), (math.sin(a_), 0, math.cos(a_)))
+            r_ = g.uniform(0.1, 0.22)
+            c.u(ellipsoide(p0 - nrm(p0 - np.array([0, yy, 0.2])) * r_ * 0.4, (r_, r_, r_)), 0.1, 'pustule', CORPS)
+        # pattes : coussinets, griffes ; racines plantées dans le sol
+        for n, h, g_, p, dx, dz in PATTES:
+            d2 = nrm(np.array([dx, 0, dz])); sd = np.array([-dz, 0, dx])
+            c.u(ellipsoide(p + np.array([0, 0.2, 0]), (0.58, 0.24, 0.58)), 0.12, 'peau', 'pied_' + n)
+            for e in (-1, 0, 1):
+                b0 = p + d2 * 0.45 + sd * e * 0.28 + np.array([0, 0.15, 0])
+                c.u(courbe([b0, b0 + d2 * 0.22 + np.array([0, -0.05, 0]), b0 + d2 * 0.36 + np.array([0, -0.15, 0])], [0.13, 0.08, 0.02], 0.02), 0.04, 'corne', 'pied_' + n)
+        for i in range(9):
+            a_ = 2 * math.pi * (i + 0.5) / 9
+            d2 = np.array([math.sin(a_), 0, math.cos(a_)])
+            pts = [np.array([0, 1.0, 0.3]) + d2 * 1.7, d2 * 2.3 + np.array([0, 0.45, 0.3]), d2 * 2.9 + np.array([0, 0.08, 0.3]), d2 * 3.15 + np.array([0, -0.06, 0.3])]
+            c.u(courbe(pts, [0.2, 0.15, 0.08, 0.03], 0.05), 0.1, 'racine', 'racine' if False else 'corps')
+    D['build'] = build
+    D['OS'] = OS
+    D['tags'] = {
+        'peau':    dict(c1='#3e2a3c', c2='#64445e', c3='#2a1a28', ech=5, rg=0.62, met=0, relief=0.006, motif='ecailles', ech2=14),
+        'chair':   dict(c1='#2a0c10', c2='#4a1820', c3='#120406', ech=8, rg=0.4, met=0, relief=0.004, motif='veines'),
+        'os':      dict(c1='#6a5f50', c2='#9a8c76', c3='#3e352a', ech=4, rg=0.6, met=0, relief=0.008, motif='fissures'),
+        'corne':   dict(c1='#16110f', c2='#302620', c3='#45392c', ech=6, rg=0.45, met=0, relief=0.006, motif='anneau', freq=30),
+        'racine':  dict(c1='#2a1f1a', c2='#46352a', c3='#1a1310', ech=6, rg=0.8, met=0, relief=0.006, motif='veines'),
+        'gorge':   dict(c1='#5a2638', c2='#844058', c3='#ff8a30', ech=6, rg=0.35, met=0, relief=0.005, motif='veines'),
+        'pustule': dict(c1='#6a3a4a', c2='#9a5a6a', c3='#ffb060', ech=10, rg=0.3, met=0, relief=0.003, motif='veines'),
+        'cratere': dict(c1='#ff6a10', c2='#ffc040', c3='#fff0a0', ech=4, rg=0.4, met=0, relief=0.01, motif='veines'),
+        'yeux':    dict(c1='#ffb020', c2='#ffe080', c3='#ffffff', ech=10, rg=0.25, met=0, relief=0.0, motif=None),
+    }
+    D['emissifs'] = {'cratere': 1.0, 'yeux': 1.0, 'gorge': 1.0}
+    D['matieres'] = {'peau': 'mortier_peau', 'chair': 'mortier_peau', 'os': 'mortier_peau', 'corne': 'mortier_peau', 'racine': 'mortier_peau',
+                     'pustule': 'mortier_peau', 'gorge': 'mortier_gorge', 'cratere': 'mortier_cratere', 'yeux': 'mortier_yeux'}
+    D['boue'] = 1.0
+
+    def repos(f):
+        # 2 s, en boucle : il respire, le cratère palpite
+        ph = 2 * math.pi * f / 48
+        return {'ventre': dict(s=(1 + 0.03 * math.sin(ph), 1 - 0.02 * math.sin(ph), 1 + 0.03 * math.sin(ph))),
+                'corps': dict(r=rxyz(1.5 * math.sin(ph), 0, 1.0 * math.sin(ph * 0.5))),
+                'dos': dict(r=rxyz(-2 * math.sin(ph))), 'cratere': dict(s=1 + 0.04 * math.sin(2 * ph)),
+                'gorge': dict(s=1 + 0.05 * math.sin(ph + 1)), 'machoire': dict(r=rxyz(3 + 3 * math.sin(ph)))}
+    def gonfle(f):
+        # 0,6 s, une fois (comme le jeu : il se gonfle 0,6 s avant le tir)
+        k = sstep(0, 14, f)
+        return {'ventre': dict(s=(1 + 0.12 * k, 1 - 0.08 * k, 1 + 0.12 * k)), 'corps': dict(t=(0, -0.1 * k, 0)),
+                'dos': dict(r=rxyz(-10 * k)), 'cratere': dict(r=rxyz(-6 * k), s=1 + 0.15 * k),
+                'gorge': dict(s=(1 + 0.55 * k, 1 + 0.6 * k, 1 + 0.45 * k)), 'machoire': dict(r=rxyz(3 - 3 * k)), 'tete': dict(r=rxyz(-6 * k))}
+    def crache(f):
+        # 0,5 s, une fois : contraction brutale, recul du cratère, la gorge se vide
+        k1 = sstep(0, 3, f); k2 = sstep(3, 12, f)
+        g_ = 1 - k1
+        return {'ventre': dict(s=(1.12 - 0.2 * k1 + 0.08 * k2, 0.92 + 0.12 * k1 - 0.04 * k2, 1.12 - 0.2 * k1 + 0.08 * k2)),
+                'corps': dict(t=(0, -0.1 - 0.25 * k1 + 0.35 * k2, 0)),
+                'dos': dict(r=rxyz(-10 + 22 * k1 - 12 * k2)), 'cratere': dict(r=rxyz(-6 + 14 * k1 - 8 * k2), s=1.15 - 0.35 * k1 + 0.2 * k2),
+                'gorge': dict(s=(1 + 0.55 * g_, 1 + 0.6 * g_, 1 + 0.45 * g_)), 'machoire': dict(r=rxyz(12 * k1 * (1 - k2))), 'tete': dict(r=rxyz(-6 + 10 * k1 - 4 * k2))}
+    def mort(f):
+        # 2 s, une fois : il se dégonfle, la bosse s'affaisse sur le côté, le cratère s'éteint (le jeu baisse la lueur)
+        k1 = sstep(0, 14, f); k2 = sstep(8, 44, f)
+        p = {'ventre': dict(s=(1 + 0.12 * k2, 1 - 0.38 * k2, 1 + 0.1 * k2)), 'corps': dict(t=(0, -0.75 * k2, 0), r=rxyz(8 * k1 - 4 * k2, 0, 6 * k2)),
+             'dos': dict(r=rxyz(18 * k2, 0, 28 * k2), s=(1, 1 - 0.15 * k2, 1)), 'cratere': dict(r=rxyz(15 * k2, 0, 15 * k2), s=1 - 0.25 * k2),
+             'gorge': dict(s=1 - 0.3 * k2), 'machoire': dict(r=rxyz(25 * k1)), 'tete': dict(r=rxyz(15 * k2))}
+        for n, h, g_, p_, dx, dz in PATTES:
+            p['cuisse_' + n] = dict(r=rot(np.cross((0, 1, 0), (dx, 0, dz)), -25 * k2))
+        return p
+    D['anims'] = [('repos', repos, 48, True), ('gonfle', gonfle, 14, False), ('crache', crache, 12, False), ('mort', mort, 48, False)]
+    D['vues'] = [('face', (3.0, 5.0, 15.0), (0, 3.8, 0), 38), ('dos', (-8.0, 12.0, -10.0), (0, 4.5, 0), 38)]
+    return D
+
+DEFS = {'belier': def_belier, 'grappin': def_grappin, 'mortier': def_mortier}
 if os.path.exists(os.path.join(ICI, 'monstres_defs.py')):
     exec(open(os.path.join(ICI, 'monstres_defs.py'), encoding='utf-8').read())
 D = DEFS[QUOI]()
@@ -467,7 +812,7 @@ TAGS = list(D['tags'].keys())
 if '--forme' in ARGS:
     # Essai rapide de la forme : maillage brut coloré par matière, sans cuisson ni squelette
     c = Champ(V, True); D['build'](c)
-    dm = np.stack([c.tags.get(t, np.full(c.n, 1e3, np.float32)) for t in TAGS], 1)
+    dm = np.abs(np.stack([c.tags.get(t, np.full(c.n, 1e3, np.float32)) for t in TAGS], 1))
     j = np.argmin(dm, 1)
     pal = np.array([srgb_l(D['tags'][t]['c2']) for t in TAGS])
     ob = objet_maillage(NOM + '_forme', V, F)
@@ -502,7 +847,7 @@ def poids_tags(Pg, sigma):
     out = {t: np.zeros(len(Pg), np.float32) for t in TAGS}; ex = {}
     for i0 in range(0, len(Pg), 200000):
         c = Champ(Pg[i0:i0 + 200000], True); D['build'](c)
-        dm = np.stack([c.tags.get(t, np.full(c.n, 1e3, np.float32)) for t in TAGS], 1)
+        dm = np.abs(np.stack([c.tags.get(t, np.full(c.n, 1e3, np.float32)) for t in TAGS], 1))
         w = np.exp(-(dm - dm.min(1, keepdims=True)) / sigma); w /= w.sum(1, keepdims=True)
         for j, t in enumerate(TAGS): out[t][i0:i0 + 200000] = w[:, j]
         for nom, (dv, vv) in c.extra.items():
@@ -515,7 +860,20 @@ for t in TAGS:
 for nom, v in EX.items():
     a = haut.data.attributes.new(nom, 'FLOAT', 'POINT'); a.data.foreach_set('value', v)
 a = haut.data.attributes.new('haut', 'FLOAT', 'POINT'); a.data.foreach_set('value', Vh[:, 1].astype(np.float32))
-note('matières du maillage fin')
+# occlusion ambiante tirée du champ (au lieu d'une cuisson AO, trop lente sur un seul fil)
+Nb = np.empty(len(haut.data.vertices) * 3, np.float32); haut.data.vertices.foreach_get('normal', Nb)
+Ng = Nb.reshape(-1, 3) @ CGB
+AOD = D['ao']; occ = np.zeros(len(Vh), np.float32); tw = 0.0
+for i, hh in enumerate((0.08, 0.2, 0.4, 0.7, 1.0)):
+    h_ = hh * AOD; w_ = 0.75 ** i; tw += w_
+    Pq = Vh + Ng * h_
+    dq = np.empty(len(Pq), np.float32)
+    for i0 in range(0, len(Pq), 300000):
+        c = Champ(Pq[i0:i0 + 300000]); D['build'](c); dq[i0:i0 + 300000] = c.d
+    occ += w_ * np.clip((h_ - dq) / h_, 0, 1)
+AOv = np.clip(1 - 1.3 * occ / tw, 0, 1).astype(np.float32)
+a = haut.data.attributes.new('ao', 'FLOAT', 'POINT'); a.data.foreach_set('value', AOv)
+note('matières et occlusion du maillage fin')
 
 # ---------------------------------------------------------------- 3. matières du maillage du jeu (par face) et dépliage UV
 Vg = sommets_jeu(bas)
@@ -530,7 +888,7 @@ nf = len(bas.data.polygons)
 fv = np.empty(nf * 3, np.int32); bas.data.polygons.foreach_get('vertices', fv); fv = fv.reshape(-1, 3)
 Wf = Wv[fv].mean(1)                       # poids moyens par face
 Wm = np.zeros((nf, len(MATS)))
-for j in range(len(TAGS)): Wm[:, tag_mat[j]] += Wf[:, j]
+for j in range(len(TAGS)): Wm[:, tag_mat[j]] += Wf[:, j] * (4.0 if TAGS[j] in D.get('emissifs', {}) else 1.0)
 fmat = np.argmax(Wm, 1).astype(np.int32)
 actif(bas)
 bpy.ops.object.mode_set(mode='EDIT')
@@ -650,6 +1008,9 @@ for t in TAGS:
 boue = N.m('MULTIPLY', N.m('SUBTRACT', 1.0, N.lisse(Hy, 0.0, D.get('boue', 0.8))), N.lisse(N.bruit(Pos, 4.0, 4), 0.3, 0.55))
 col = N.mix(N.m('MULTIPLY', boue, 0.85), col, srgb('#3a2e22'))
 rg = N.mixf(boue, rg, 0.9)
+aoN = N.attr('ao')
+cav = N.n.new('ShaderNodeVectorMath'); cav.operation = 'SCALE'; N.l.new(col, cav.inputs[0]); N.l.new(N.m('ADD', 0.4, N.m('MULTIPLY', aoN, 0.6)), cav.inputs['Scale'])
+col = cav.outputs[0]
 EMIS_TAGS = list(D.get('emissifs', {}).keys())
 bump = N.n.new('ShaderNodeBump'); bump.inputs['Distance'].default_value = 1.0; bump.inputs['Strength'].default_value = 1.0
 N.l.new(h, bump.inputs['Height'])
@@ -713,13 +1074,6 @@ scene.world = bpy.data.worlds.new('monde')
 cuire('EMIT', 'col', 2)
 cuire('EMIT', 'orm', 2)
 cuire('NORMAL', 'NORMAL', 2)
-scene.world.light_settings.distance = D['ao']
-cuire('AO', 'AO', 10)
-px = np.empty(TEX * TEX * 4, np.float32); IM['col'].pixels.foreach_get(px)
-ao = np.empty(TEX * TEX * 4, np.float32); IM['ao'].pixels.foreach_get(ao)
-f = 0.55 + 0.45 * ao[0::4]
-for c_ in range(3): px[c_::4] *= f
-IM['col'].pixels.foreach_set(px)
 for G_, TN_ in TNS: G_.n.remove(TN_['ao'])
 bpy.data.images.remove(IM['ao'])
 for k in ('col', 'orm', 'nrm'):

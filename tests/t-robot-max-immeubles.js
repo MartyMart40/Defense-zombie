@@ -23,7 +23,7 @@
     egal(lire('__rmxi.RMXI.etat'), 'pret', 'modeles/immeubles.glb chargé et analysé');
     ok(lire('Object.keys(__rmxi.RMXI.tpl).length') >= 18, 'Les 18 modules : ' + lire('Object.keys(__rmxi.RMXI.tpl).join(" ")'));
   });
-  const pret = () => { exiger(); if (lire('__styleHD.HD.pret === true && __rmxi.RMXI.etat === "pret"') !== true) ignorer('Haute définition ou modèle pas prêts'); };
+  const pret = () => { exiger(); if (lire('__rmxi.RMXI_REGL.on') !== true) ignorer('Immeubles coupés (RMXI_REGL.on)'); if (lire('__styleHD.HD.pret === true && __rmxi.RMXI.etat === "pret"') !== true) ignorer('Haute définition ou modèle pas prêts'); };
 
   test('Immeubles du robot au maximum : seulement en maximum, maisons et immeubles, aucun tirage, rien n\'est une cible', () => {
     pret(); reset();

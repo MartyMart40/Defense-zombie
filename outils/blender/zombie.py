@@ -145,6 +145,13 @@ def zone_cotes(P):
     r = np.sqrt((q ** 2).sum(1))
     return (1 - sstep(0.75, 1.0, r)) * sstep(-20, -60, P[:, 1])
 
+def cheveux(P):
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    zone = sstep(1688, 1715, z + 0.25 * np.maximum(0, y + 20)) * sstep(-62, -40, y) * (1 - sstep(70, 82, np.abs(x)) * sstep(1700, 1690, z))
+    zone = zone * (1 - sstep(60, 95, y) * sstep(1700, 1660, z))
+    plaques = sstep(0.38, 0.55, bruit(P, 22, 81) * 0.7 + bruit(P, 9, 83) * 0.3)
+    return zone * plaques
+
 def anatomie(P):
     """Le corps nu : rend les distances par région (pour les poids) et quelques infos."""
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
@@ -207,7 +214,7 @@ def anatomie(P):
     tete = smax(tete, -ellip(P, (0, -108, 1652), (11, 8, 8)), 3)
     tete = smax(tete, -ellip(P, (6, -106, 1668), (6, 8, 11)), 3)
     # bouche sans lèvres : creux devant les dents et gorge sombre derrière
-    tete = smax(tete, -ellip(P, (0, -112, 1597), (30, 17, 16)), 4)
+    tete = smax(tete, -ellip(P, (0, -112, 1596), (24, 17, 18)), 4)
     tete = smax(tete, -ellip(P, (0, -88, 1598), (21, 14, 8)), 3)
     # oreilles (la droite déchirée)
     oreilles = np.full(len(P), 1e3, np.float32)
@@ -219,6 +226,9 @@ def anatomie(P):
         oreilles = np.minimum(oreilles, o)
     tete = smin(tete, oreilles, 5)
     # plaie à la tempe (creux)
+    # cheveux clairsemés : une fine couche de 2 mm, par plaques
+    R['cheveux'] = cheveux(P)
+    tete = tete - 2.2 * R['cheveux']
     R['tete_sans_yeux'] = tete
     yeux = np.minimum(sphere(P, (30, -68, 1683), 10.5), sphere(P, (-30, -68, 1683), 10.5))
     dents_h = np.full(len(P), 1e3, np.float32); dents_b = dents_h.copy()
@@ -277,9 +287,9 @@ def anatomie(P):
         R['jambe%+d' % s] = smin(cu, ti, 14)
         R['cuisse%+d' % s] = cu; R['tibia%+d' % s] = ti
         # chaussure (pied dedans)
-        talon = np.array([s * 104, 62, 44.0]); bout = np.array([s * 112, -150, 36.0])
-        ch = rcone(P, talon, bout, (0, 0, 1), 44, 42, 0.86)[0]
-        ch = smin(ch, rcone(P, A + np.array([0, 4, 30.0]), A + np.array([0, -10, -20.0]), (0, -1, 0), 44, 46, 0.9)[0], 14)
+        talon = np.array([s * 104, 58, 40.0]); bout = np.array([s * 110, -142, 32.0])
+        ch = rcone(P, talon, bout, (0, 0, 1), 38, 35, 0.82)[0]
+        ch = smin(ch, rcone(P, A + np.array([0, 4, 34.0]), A + np.array([0, -10, -20.0]), (0, -1, 0), 39, 42, 0.9)[0], 14)
         ch = smax(ch, -z, 3)
         semelle = smax(ch - 4.5, slab(z, 0, 17), 1.5)
         R['chaussure%+d' % s] = smin(ch, semelle, 2)
@@ -306,7 +316,8 @@ def champ(P, complet=False):
     corps = creux_plaies(P, corps)
     # --- chemise
     plis = (fbm(P, 70, 2, 3) - 0.5) * 7.0
-    base_ch = smin(R['tronc_lisse'], smin(R['hb+1'], R['hb-1'], 1), 30)
+    base_ch = smin(R['tronc_lisse'], ellip(P, (0, 24, 1110), (134, 92, 200)), 50)
+    base_ch = smin(base_ch, smin(R['hb+1'], R['hb-1'], 1), 30)
     base_ch = smin(base_ch, R['cou'] + 6, 18)
     chem = base_ch - (7.0 + 6.0 * sstep(1110, 990, z)) + plis
     # manches : gauche longue déchirée à mi-avant-bras, droite arrachée en haut du bras
@@ -340,12 +351,12 @@ def champ(P, complet=False):
     chem = smax(chem, coupe, 2.0)
     # --- pantalon
     pl2 = (fbm(P, 55, 2, 41) - 0.5) * 8.0
-    hanches = ellip(P, (0, 22, 980), (140, 92, 100))
-    pant = smin(smin(hanches, R['tronc_lisse'], 20), smin(R['jambe+1'], R['jambe-1'], 1), 40) - 9.0 + pl2
+    hanches = ellip(P, (0, 22, 985), (132, 88, 96))
+    pant = smin(smin(hanches, R['tronc_lisse'], 20), smin(R['jambe+1'], R['jambe-1'], 1), 40) - 7.5 + pl2
     jambes_l = []
     for s, C in COTES:
-        jl = rcone(P, C['H'], C['K'], (0, -1, 0), 78, 56, 0.95)[0]
-        jl = smin(jl, rcone(P, C['K'], C['A'], (0, -1, 0), 56, 50, 0.95)[0], 20) + pl2
+        jl = rcone(P, C['H'], C['K'], (0, -1, 0), 68, 51, 0.95)[0]
+        jl = smin(jl, rcone(P, C['K'], C['A'], (0, -1, 0), 51, 46, 0.95)[0], 20) + pl2
         jambes_l.append(jl)
     pant = smin(pant, np.minimum(*jambes_l), 20)
     db = bruit(P, 16, 43)
@@ -525,7 +536,7 @@ def attributs(P):
     # sang de la bouche : menton, cou, devant de la chemise
     trainee = sstep(0.48, 0.72, bruit(P * np.array([1, 0.2, 0.04], np.float32), 13, 67))
     bouche = (1 - sstep(60, 110, np.abs(x))) * (1 - sstep(-40, 0, y)) * (z < 1600) * np.exp(-np.maximum(0, 1592 - z) / 260)
-    bouche = bouche * np.maximum(trainee, 1 - sstep(20, 60, 1600 - z))
+    bouche = bouche * np.maximum(trainee, (1 - sstep(8, 40, 1598 - z)) * sstep(0.4, 0.6, bruit(P, 10, 71)))
     tache = (1 - sstep(0.6, 1.0, np.linalg.norm((P[:, [0, 2]] - np.array([-25, 1230], np.float32)) / np.array([85, 120], np.float32), axis=1) + 0.35 * (bruit(P, 25, 69) - 0.5))) * (y < -30)
     A['sang'] = np.clip(np.maximum.reduce([halo * 0.85, cou_, bouche, tache * 0.8 * chem]), 0, 1)
     # salissures : bas du pantalon, bords déchirés
@@ -538,6 +549,7 @@ def attributs(P):
     so = np.maximum(so, 1 - sstep(6, 22, sphere(P, (0, -108, 1654), 0)))
     A['sombre'] = so * peau
     A['peau'] = peau
+    A['cheveux'] = peau * R['cheveux']
     return A
 
 Vh = np.empty(len(haut.data.vertices) * 3, np.float32); haut.data.vertices.foreach_get('co', Vh)
@@ -618,26 +630,30 @@ vmm = N.n.new('ShaderNodeVectorMath'); vmm.operation = 'SCALE'; N.l.new(geo.outp
 Pmm = vmm.outputs[0]
 sep = N.n.new('ShaderNodeSeparateXYZ'); N.l.new(Pmm, sep.inputs[0])
 Zmm = sep.outputs[2]
-A_ = {k: N.attr(k) for k in ('chemise', 'pantalon', 'ceinture', 'boucle', 'chaussure', 'os', 'chair', 'dents', 'oeil', 'plaie', 'sang', 'sale', 'sombre', 'peau')}
+A_ = {k: N.attr(k) for k in ('chemise', 'pantalon', 'ceinture', 'boucle', 'chaussure', 'os', 'chair', 'dents', 'oeil', 'plaie', 'sang', 'sale', 'sombre', 'peau', 'cheveux')}
 n_fin = N.bruit(Pmm, 0.9, 6, 0.6)            # grain fin (pores, trame)
 n_moy = N.bruit(Pmm, 0.08, 4, 0.55)          # marbrures
 n_gros = N.bruit(Pmm, 0.02, 3, 0.5)          # grandes taches
 n_trame = N.bruit(Pmm, 2.2, 3, 0.4)          # fils du tissu
 v1 = N.veines(Pmm, 0.025); v2 = N.veines(Pmm, 0.06)
 veine = N.m('MAXIMUM', N.m('SUBTRACT', 1.0, N.lisse(v1, 0.0, 0.035)), N.m('MULTIPLY', N.m('SUBTRACT', 1.0, N.lisse(v2, 0.0, 0.05)), 0.6))
-veine = N.m('MULTIPLY', veine, N.lisse(n_gros, 0.35, 0.7))
+veine = N.m('MULTIPLY', veine, N.lisse(n_gros, 0.5, 0.8))
 # peau gris vert malade, marbrures violacées, veines sombres
-c_peau = N.mix(n_moy, srgb('#5f6b52'), srgb('#8b9273'))
-c_peau = N.mix(N.m('MULTIPLY', N.lisse(n_gros, 0.55, 0.75), 0.7), c_peau, srgb('#6a5560'))
-c_peau = N.mix(N.m('MULTIPLY', N.lisse(n_moy, 0.6, 0.8), 0.4), c_peau, srgb('#9a9470'))
-c_peau = N.mix(N.m('MULTIPLY', veine, 0.55), c_peau, srgb('#34403f'))
-c_peau = N.mix(N.m('MULTIPLY', A_['sombre'], 0.85), c_peau, srgb('#231c19'))
-c_plaie = N.mix(n_fin, srgb('#3a0b08'), srgb('#7a1a12'))
+n_crasse = N.bruit(Pmm, 0.035, 4, 0.6)
+c_peau = N.mix(n_moy, srgb('#4b5442'), srgb('#6e7559'))
+c_peau = N.mix(N.m('MULTIPLY', N.lisse(n_gros, 0.55, 0.75), 0.65), c_peau, srgb('#564550'))
+c_peau = N.mix(N.m('MULTIPLY', N.lisse(n_moy, 0.62, 0.8), 0.35), c_peau, srgb('#7f7a5c'))
+c_peau = N.mix(N.m('MULTIPLY', N.lisse(n_crasse, 0.5, 0.75), 0.55), c_peau, srgb('#352f25'))
+c_peau = N.mix(N.m('MULTIPLY', veine, 0.4), c_peau, srgb('#2c3534'))
+c_peau = N.mix(N.m('MULTIPLY', A_['sombre'], 0.9), c_peau, srgb('#1a1412'))
+c_chev = N.mix(N.bruit(Pmm, 3.0, 2, 0.5), srgb('#1c1915'), srgb('#3a342b'))
+c_peau = N.mix(N.lisse(A_['cheveux'], 0.2, 0.6), c_peau, c_chev)
+c_plaie = N.mix(n_fin, srgb('#2a0806'), srgb('#5e130d'))
 c_plaie = N.mix(N.lisse(n_moy, 0.55, 0.7), c_plaie, srgb('#2a120c'))
-c_os = N.mix(n_fin, srgb('#9d9070'), srgb('#c2b693'))
-c_chair = N.mix(n_fin, srgb('#3d0e0b'), srgb('#6a1812'))
-c_dents = N.mix(n_fin, srgb('#8f7c55'), srgb('#bfae84'))
-c_oeil = N.mix(n_fin, srgb('#a9a58a'), srgb('#cfcbb0'))
+c_os = N.mix(n_fin, srgb('#7d7052'), srgb('#a39672'))
+c_chair = N.mix(n_fin, srgb('#2a0907'), srgb('#4e120d'))
+c_dents = N.mix(n_fin, srgb('#6f603f'), srgb('#9c8c64'))
+c_oeil = N.mix(n_fin, srgb('#6a6650'), srgb('#8c876c'))
 # tissus clairs et neutres (le jeu les teinte), saleté
 c_chem = N.mix(n_trame, srgb('#bdb6a6'), srgb('#d6d0c2'))
 c_pant = N.mix(n_trame, srgb('#a9a394'), srgb('#c2bcad'))
@@ -661,7 +677,7 @@ col = N.mix(A_['boucle'], col, c_boucle)
 sale = N.m('MULTIPLY', A_['sale'], N.m('ADD', 0.45, N.m('MULTIPLY', n_moy, 0.6)))
 col = N.mix(N.m('MINIMUM', sale, 0.85), col, srgb('#4a3e2e'))
 sang = N.m('MULTIPLY', A_['sang'], N.lisse(N.m('ADD', n_moy, N.m('MULTIPLY', A_['sang'], 0.5)), 0.35, 0.6))
-c_sang = N.mix(N.lisse(n_gros, 0.3, 0.7), srgb('#5e120c'), srgb('#2e0a07'))
+c_sang = N.mix(N.lisse(n_gros, 0.3, 0.7), srgb('#4a0e09'), srgb('#230705'))
 col = N.mix(sang, col, c_sang)
 # rugosité
 tis = N.m('ADD', N.m('ADD', A_['chemise'], A_['pantalon']), 0.0)
@@ -670,7 +686,7 @@ rg = N.mixf(tis, rg, N.m('ADD', 0.86, N.m('MULTIPLY', n_trame, 0.1)))
 rg = N.mixf(A_['chaussure'], rg, N.m('ADD', 0.5, N.m('MULTIPLY', n_moy, 0.25)))
 rg = N.mixf(A_['ceinture'], rg, 0.55); rg = N.mixf(A_['boucle'], rg, 0.35)
 rg = N.mixf(N.m('MAXIMUM', A_['plaie'], A_['chair']), rg, 0.28)
-rg = N.mixf(A_['oeil'], rg, 0.18); rg = N.mixf(A_['dents'], rg, 0.4); rg = N.mixf(A_['os'], rg, 0.45)
+rg = N.mixf(A_['cheveux'], rg, 0.75); rg = N.mixf(A_['oeil'], rg, 0.18); rg = N.mixf(A_['dents'], rg, 0.4); rg = N.mixf(A_['os'], rg, 0.45)
 rg = N.mixf(N.m('MULTIPLY', sang, 0.8), rg, 0.32)
 # masque des vêtements : 1 chemise, 0,5 pantalon, 0 le reste (peau, chaussures, ceinture)
 masque = N.m('ADD', A_['chemise'], N.m('MULTIPLY', A_['pantalon'], 0.5))
@@ -680,6 +696,7 @@ h = N.m('ADD', h, N.m('MULTIPLY', veine, N.m('MULTIPLY', A_['peau'], 0.25)))
 h = N.m('ADD', h, N.m('MULTIPLY', N.m('ADD', N.m('MULTIPLY', n_trame, 0.16), N.m('MULTIPLY', n_moy, 0.6)), tis))
 h = N.m('ADD', h, N.m('MULTIPLY', N.bruit(Pmm, 0.35, 5, 0.7), N.m('MULTIPLY', N.m('MAXIMUM', A_['plaie'], A_['chair']), 1.2)))
 h = N.m('ADD', h, N.m('MULTIPLY', n_moy, N.m('MULTIPLY', A_['chaussure'], 0.4)))
+h = N.m('ADD', h, N.m('MULTIPLY', N.bruit(Pmm, 3.0, 2, 0.5), N.m('MULTIPLY', A_['cheveux'], 0.3)))
 h = N.m('MULTIPLY', h, 0.001)
 bump = N.n.new('ShaderNodeBump'); bump.inputs['Distance'].default_value = 1.0; bump.inputs['Strength'].default_value = 1.0
 N.l.new(h, bump.inputs['Height'])
@@ -1031,20 +1048,20 @@ def p_mort_cles():
     au_sol(P1)
     P2 = Pose(); P2.L = dict(P1.L)                      # en pleine chute vers l'arrière
     P2.L['bassin'] = E(x=-48, y=4); P2.L['colonne'] = E(x=-6); P2.L['torse'] = E(x=-10, y=6); P2.L['cou'] = E(x=-6); P2.L['tete'] = E(x=-20, y=10)
-    jambe(P2, 'g', 70, 70, 10, 6, -48); jambe(P2, 'd', 55, 45, 20, 14, -48)
+    jambe(P2, 'g', 62, 70, 10, 6, -48); jambe(P2, 'd', 52, 45, 20, 14, -48)
     bras(P2, 'g', (0.7, 0.1, 0.7), (0.5, 0.4, 0.75), (0.3, 0.6, 0.7), -20, 0, -20)
     bras(P2, 'd', (0.8, 0.0, 0.6), (0.6, 0.3, 0.7), (0.4, 0.5, 0.75), -20, 0, -20)
     P2.dep = P1.dep + np.array([0, 260, -380.0])
     P3 = Pose(); P3.L = dict(P2.L)                      # au sol, sur le dos (rebond)
     P3.L['bassin'] = E(x=-86, y=6, z=6); P3.L['colonne'] = E(x=-2); P3.L['torse'] = E(x=-4, y=5); P3.L['cou'] = E(x=6); P3.L['tete'] = E(x=-4, y=12, z=20)
     P3.L['machoire'] = E(x=30)
-    jambe(P3, 'g', 40, 55, 20, 8, -86); jambe(P3, 'd', 22, 22, 25, 18, -86)
-    bras(P3, 'g', (0.88, 0.35, 0.3), (0.6, 0.75, 0.2), (0.4, 0.9, 0.0), -10, 0, -10)
-    bras(P3, 'd', (0.92, 0.1, 0.25), (0.85, 0.5, 0.1), (0.7, 0.7, 0.0), -10, 0, -10)
+    jambe(P3, 'g', 66, 58, 20, 8, -86); jambe(P3, 'd', 80, 22, 25, 18, -86)
+    bras(P3, 'g', (0.88, 0.4, -0.12), (0.6, 0.78, -0.12), (0.4, 0.9, -0.15), -10, 0, -10)
+    bras(P3, 'd', (0.92, 0.2, -0.1), (0.85, 0.5, -0.12), (0.7, 0.7, -0.15), -10, 0, -10)
     P3.dep = P1.dep + np.array([0, 560, -2000.0])
     P4 = Pose(); P4.L = dict(P3.L)                      # immobile
     P4.L['cou'] = E(x=-6); P4.L['tete'] = E(x=-14, y=14, z=38)
-    jambe(P4, 'g', 25, 40, 25, 10, -86); jambe(P4, 'd', 10, 12, 30, 20, -86)
+    jambe(P4, 'g', 74, 42, 25, 10, -86); jambe(P4, 'd', 85, 10, 30, 20, -86)
     P4.dep = P3.dep.copy()
     return [(0.0, P0, 'doux'), (0.18, P1, 'doux'), (0.52, P2, 'chute'), (0.72, P3, 'chute'), (0.82, P3, 'doux'), (1.0, P4, 'doux')]
 

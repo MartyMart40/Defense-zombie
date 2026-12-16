@@ -60,7 +60,7 @@ float densite(point P, float alt, float Base, float Haut, float Couv, float Eche
 shader ciel(
   vector Dir = vector(0, 1, 0),
   color Sky = color(0.5, 0.6, 0.8),
-  float SkyK = 1.0, float HorK = 1.0,     // force du ciel physique, et de sa bande claire à l'horizon
+  float SkyK = 1.0, float HorK = 1.0, float ZenK = 1.0,     // force du ciel physique, et de sa bande claire à l'horizon
   color Zenith = color(0), color Horizon = color(0), float GradK = 0.0,   // ciel dessiné (nuit)
   // Astre (soleil ou lune) : direction visible, direction qui éclaire les nuages, couleur (éclairement)
   vector Astre = vector(0, 1, 0.2), vector AstreNuages = vector(0, 1, 0.2),
@@ -71,7 +71,7 @@ shader ciel(
   float Base = 1500.0, float Haut = 3500.0, float Couv = 0.5, float Dens = 0.06, float Echelle = 0.00025,
   float Erosion = 0.35, float Det = 4.0, float Etirement = 1.0, float Cisaille = 0.4, float Graine = 0.0,
   float VarCouv = 0.5, float Forme = 0.0,  // 0 cumulus (bases plates, dômes), 1 couche (plafond)
-  float Gain = 1.0, float Diffus = 0.6, color AmbHaut = color(0.5), color AmbBas = color(0.2), float Poudre = 0.5,
+  float Gain = 1.0, float Diffus = 0.6, float Ombre = 0.0, color TeinteLoin = color(1), color AmbHaut = color(0.5), color AmbBas = color(0.2), float Poudre = 0.5, float NuageCiel = 1.0,
   float DistMax = 140000.0, float LongMax = 25000.0, int Pas = 40, float DistBrume = 60000.0,
   vector Trou = vector(0, 1, 0.3), float TrouR = 0.0, float TrouF = 0.0,
   // Couche haute mince (cirrus, altostratus)
@@ -85,7 +85,7 @@ shader ciel(
   // Brume d'horizon, sol, ville
   color BrumeCol = color(0.5), float BrumeF = 0.0, float BrumeH = 0.05,
   color SolCol = color(0.05), float Ville = 1.0, color VilleCol = color(0.02), float VilleBrume = 0.3,
-  float Fenetres = 0.0, color FenetreCol = color(4, 2.4, 1.0), float CamH = 30.0,
+  float Fenetres = 0.0, color FenetreCol = color(4, 2.4, 1.0), float VilleTrou = 0.0, float CamH = 30.0,
   output color Out = 0)
 {
   vector d = normalize(Dir);
@@ -102,7 +102,7 @@ shader ciel(
   int sol = tSol > 0.0;
 
   // ---------- Ciel de fond ----------
-  color skyH = Sky * SkyK * mix(HorK, 1.0, sstep(0.0, 0.35, max(elev, 0.0)));
+  color skyH = Sky * SkyK * mix(HorK, 1.0, sstep(0.0, 0.35, max(elev, 0.0))) * mix(1.0, ZenK, sstep(0.03, 1.2, max(elev, 0.0)));
   color ciel = skyH;
   if (GradK > 0.0){ float e = sat(elev / 1.2); ciel += GradK * mix(Horizon, Zenith, pow(e, 0.45)); }
   // Auréole autour de l'astre (diffusion vers l'avant)
@@ -223,7 +223,8 @@ shader ciel(
         for (int o = 0; o < 3; o++){ float s = pow(0.5, (float)o); E += s * exp(-od * s) * (hg(cs, 0.6 * s) * 0.65 + hg(cs, -0.25 * s) * 0.35); }
         E += Diffus / (1.0 + 0.08 * od) / (4.0 * PI_);   // lumière qui traverse le nuage en se diffusant (bases éclairées)
         float poudre = mix(1.0, 1.0 - exp(-sig * 2.0 * pas - od * 0.5), Poudre);
-        color Ls = AstreCol * E * poudre * Gain * 4.0 * PI_ * 0.25 + mix(AmbBas, AmbHaut, sstep(0.0, 0.8, h)) * (0.55 + 0.45 * h);
+        float omb = 1.0 - Ombre * pow(0.5 - 0.5 * cs, 1.5);   // loin du soleil bas, l'ombre de la Terre gagne
+        color Ls = AstreCol * mix(color(1), TeinteLoin, 0.5 - 0.5 * cs) * E * poudre * Gain * PI_ * omb + mix(AmbBas, AmbHaut, sstep(0.0, 0.8, h)) * (0.55 + 0.45 * h) * mix(1.0, 1.0 / (1.0 + 0.05 * od), 0.7);
         float Ts = exp(-sig * pas);
         nuage += T * Ls * (1.0 - Ts);
         T *= Ts;
@@ -232,7 +233,7 @@ shader ciel(
       if (tPremier > 0.0){
         float f = exp(-tPremier / DistBrume);
         fond = fond * T;   // ce qui est derrière le nuage
-        nuage = nuage * f + ciel * (1.0 - T) * (1.0 - f);
+        nuage = nuage * f + mix(BrumeCol, ciel, NuageCiel) * (1.0 - T) * (1.0 - f);   // les nuages loin s'effacent dans l'air
         tAst *= T;
       }
     }
@@ -272,14 +273,14 @@ shader ciel(
 
   // ---------- Sol (sous l'horizon) ----------
   if (sol){
-    float hz = exp(-tSol / 9000.0);
-    res = mix(skyH + GradK * Horizon, SolCol, hz);
+    float hz = 1.0 - exp(-tSol / 9000.0);
+    res = mix(SolCol, skyH + GradK * Horizon, hz * hz);   // l'air ne voile que le sol lointain
   }
 
   // ---------- Lueur de ville et brume d'horizon ----------
   float eh = max(elev, 0.0);
-  res += Lueur * exp(-eh / LueurH) * (0.55 + 0.45 * cos(az - LueurAz));
-  float bru = BrumeF * exp(-eh / BrumeH);
+  res += Lueur * (sol ? exp(elev / (LueurH * 0.3)) : exp(-eh / LueurH)) * (0.55 + 0.45 * cos(az - LueurAz));
+  float bru = sol ? BrumeF * exp(elev / (BrumeH * 0.4)) : BrumeF * exp(-eh / BrumeH);
   res = mix(res, BrumeCol, sat(bru));
 
   color cielH = mix(skyH + GradK * Horizon + Lueur, BrumeCol, sat(BrumeF));
@@ -297,6 +298,7 @@ shader ciel(
       float tour = cellnoise(point(i0, k, 4.0));
       if (tour > 0.9) hh *= 1.8;
       if (cellnoise(point(i0, k, 6.0)) > 0.85) hh *= 0.3;  // vide
+      if (VilleTrou > 0.0){ float da = abs(az - atan2(A[0], A[1])); da = min(da, 2.0 * PI_ - da); hh *= mix(0.3, 1.0, sstep(VilleTrou * 0.5, VilleTrou, da)); }
       float fx = x - i0;
       // retraits en gradins pour les tours, toits en pointe parfois
       float marge = 0.06 + 0.1 * cellnoise(point(i0, k, 7.0));

@@ -43,58 +43,58 @@ def dirU(u, elev):
 # Ratio : éclairement normal de l'astre divisé par l'éclairement du ciel sur un sol horizontal.
 CIELS = {
   'coucher': dict(
-    titre='Coucher de soleil dramatique', lum=0.55, ratio=3.0, u=U_SOLEIL, elev=1.2, rayon=0.009,
-    sky=dict(elev=1.2, air=1.4, aerosol=2.2, ozone=1.2), SkyK=1.0,
-    AstreNuages=-1.6, teinte=(1.0, 0.36, 0.10), AureoleL=0.06, aureole=0.5,
-    Base=2600., Haut=3600., Couv=0.62, Dens=0.05, Echelle=0.00032, Erosion=0.5, Det=4.0, Etirement=1.6,
-    Cisaille=0.6, Graine=3.0, VarCouv=0.75, Forme=1.0, Gain=1.4, AmbHaut=(0.05, 0.045, 0.08), AmbBas=(0.12, 0.05, 0.03),
-    Poudre=0.3, DistBrume=90000.,
-    HHaut=8500., OpaHaut=0.75, EchHaut=0.00006, EtirHaut=5.0, CouvHaut=0.55, TeinteHaut=(1.0, 0.75, 0.6),
-    BrumeCol=(0.9, 0.45, 0.22), BrumeF=0.25, BrumeH=0.03,
-    SolCol=(0.02, 0.012, 0.01), VilleCol=(0.012, 0.008, 0.01), VilleBrume=0.25, Fenetres=0.06),
+    titre='Coucher de soleil dramatique', lum=0.55, ratio=3.0, u=U_SOLEIL, elev=1.0, rayon=0.009, expo=1.0,
+    sky=dict(elev=0.3, air=1.3, aerosol=2.0, ozone=1.5), SkyK=1.0, HorK=0.6, ZenK=0.35, VilleTrou=0.25,
+    AstreNuages=-1.2, teinte=(1.0, 0.34, 0.09), AureoleL=0.07, aureole=0.5,
+    Base=2800., Haut=3700., Couv=0.55, Dens=0.03, Echelle=0.0007, Erosion=0.55, Det=3.5, Etirement=1.8,
+    Cisaille=0.3, Graine=3.0, VarCouv=0.8, Forme=1.0, Gain=2.2, Diffus=0.3, Ombre=0.85, TeinteLoin=(1.0, 0.45, 0.75), DistMax=75000.,
+    AmbHaut=(0.12, 0.1, 0.2), AmbBas=(0.12, 0.06, 0.05), Poudre=0.3, NuageCiel=0.5, DistBrume=60000.,
+    HHaut=8500., OpaHaut=0.7, EchHaut=0.00006, EtirHaut=5.0, CouvHaut=0.5, TeinteHaut=(1.0, 0.75, 0.6),
+    BrumeCol=(2.6, 1.0, 0.35), BrumeF=0.45, BrumeH=0.03,
+    SolCol=(0.08, 0.06, 0.05), solSoleil=0.3, VilleCol=(0.05, 0.04, 0.045), VilleBrume=0.3, Fenetres=0.08),
   'nuit': dict(
-    titre='Nuit claire', lum=0.12, ratio=3.0, u=0.62, elev=32., rayon=0.0075, lune=True,
-    sky=None, SkyK=0.0, GradK=1.0, Zenith=(0.006, 0.011, 0.03), Horizon=(0.035, 0.045, 0.08),
+    titre='Nuit claire', lum=0.12, ratio=3.0, u=0.62, elev=32., rayon=0.0075, lune=True, expo=0.9,
+    sky=None, SkyK=0.0, GradK=1.0, Zenith=(0.004, 0.008, 0.022), Horizon=(0.03, 0.04, 0.07),
     teinte=(0.75, 0.82, 1.0), AureoleL=0.05, aureole=0.06,
-    Base=1800., Haut=2900., Couv=0.32, Dens=0.04, Echelle=0.0004, Erosion=0.5, Det=4.0, Etirement=1.3,
-    Cisaille=0.5, Graine=11.0, VarCouv=0.9, Forme=1.0, Gain=1.0, AmbHaut=(0.01, 0.014, 0.03), AmbBas=(0.06, 0.03, 0.012),
-    Poudre=0.3, DistBrume=50000.,
-    Etoiles=1.0, VoieLactee=0.045, VoieN=(0.35, -0.55, 0.75),
-    Lueur=(0.16, 0.075, 0.025), LueurH=0.07, LueurAz=2.6,
-    BrumeCol=(0.05, 0.035, 0.03), BrumeF=0.0, BrumeH=0.03,
-    SolCol=(0.004, 0.004, 0.005), VilleCol=(0.004, 0.004, 0.006), VilleBrume=0.2, Fenetres=0.28),
+    Base=1800., Haut=2400., Couv=0.14, Dens=0.01, Echelle=0.0005, Erosion=0.7, Det=4.0, Etirement=2.5,
+    Cisaille=0.3, Graine=11.0, VarCouv=0.9, Forme=1.0, Gain=1.0, Diffus=0.5,
+    AmbHaut=(0.6, 0.7, 1.0), AmbBas=(1.6, 0.9, 0.5), Poudre=0.3, NuageCiel=0.3, DistBrume=50000.,
+    Etoiles=1.0, VoieLactee=0.035, VoieN=(0.35, -0.55, 0.75),
+    Lueur=(0.05, 0.025, 0.009), LueurH=0.07, LueurAz=2.6,
+    BrumeCol=(1.2, 0.9, 0.8), BrumeF=0.0, BrumeH=0.03,
+    SolCol=(0.1, 0.1, 0.1), VilleCol=(0.15, 0.15, 0.2), VilleBrume=0.2, Fenetres=0.3),
   'orage': dict(
-    titre='Orage', lum=0.32, ratio=2.5, u=U_SOLEIL, elev=26., rayon=0.009,
-    sky=dict(elev=26., air=1.0, aerosol=1.5, ozone=1.0), SkyK=0.6,
+    titre='Orage', lum=0.32, ratio=2.5, u=U_SOLEIL, elev=26., rayon=0.009, expo=1.0,
+    sky=dict(elev=26., air=1.0, aerosol=1.5, ozone=1.0), SkyK=1.0, HorK=0.5,
     teinte=(1.0, 0.95, 0.85), AureoleL=0.1, aureole=0.15,
-    Base=750., Haut=4200., Couv=0.97, Dens=0.06, Echelle=0.00022, Erosion=0.35, Det=3.5, Etirement=1.0,
-    Cisaille=0.8, Graine=7.0, VarCouv=0.25, Forme=1.0, Gain=1.2, AmbHaut=(0.22, 0.24, 0.27), AmbBas=(0.05, 0.055, 0.06),
-    Poudre=0.5, DistBrume=30000., LongMax=12000.,
+    Base=600., Haut=4200., Couv=0.9, Dens=0.04, Echelle=0.00025, Erosion=0.5, Det=3.5, Etirement=1.0,
+    Cisaille=0.8, Graine=7.0, VarCouv=0.6, Forme=1.0, Gain=1.2, Diffus=0.6,
+    AmbHaut=(0.4, 0.42, 0.46), AmbBas=(0.12, 0.12, 0.13), Poudre=0.5, NuageCiel=0.0, DistBrume=30000., LongMax=12000.,
     Trou=26., TrouR=2600., TrouF=1.0, TrouU=U_SOLEIL + 0.005,
     Rayons=1.0, RayonsCol=(1.0, 0.95, 0.85),
-    Pluie=0.7, PluieCol=(0.06, 0.065, 0.075),
-    BrumeCol=(0.09, 0.095, 0.1), BrumeF=0.35, BrumeH=0.04,
-    SolCol=(0.015, 0.016, 0.018), VilleCol=(0.01, 0.011, 0.013), VilleBrume=0.45, Fenetres=0.0),
+    Pluie=0.7, PluieCol=(0.1, 0.105, 0.115),
+    BrumeCol=(0.22, 0.23, 0.25), BrumeF=0.35, BrumeH=0.04,
+    SolCol=(0.08, 0.08, 0.085), solSoleil=0.1, VilleCol=(0.05, 0.05, 0.055), VilleBrume=0.45, Fenetres=0.0),
   'automne': dict(
-    titre="Plein jour d'automne", lum=1.0, ratio=5.0, u=U_SOLEIL, elev=38., rayon=0.009,
+    titre="Plein jour d'automne", lum=1.0, ratio=5.0, u=U_SOLEIL, elev=38., rayon=0.009, expo=0.55,
     sky=dict(elev=38., air=1.0, aerosol=0.4, ozone=2.0), SkyK=1.0, HorK=0.45,
     teinte=(1.0, 0.96, 0.9), AureoleL=0.05, aureole=0.4,
     Base=1300., Haut=2900., Couv=0.28, Dens=0.035, Echelle=0.0006, Erosion=0.45, Det=4.0, Etirement=1.0,
-    Cisaille=0.2, Graine=21.0, VarCouv=0.5, Forme=0.0, Gain=1.0, Diffus=1.5, AmbHaut=(0.75, 0.85, 1.05), AmbBas=(0.4, 0.36, 0.3), TrouSoleil=900.,
-    Poudre=0.5, DistBrume=70000.,
+    Cisaille=0.2, Graine=21.0, VarCouv=0.5, Forme=0.0, Gain=1.0, Diffus=1.5,
+    AmbHaut=(0.75, 0.85, 1.05), AmbBas=(0.4, 0.36, 0.3), TrouSoleil=900., Poudre=0.5, DistBrume=70000.,
     HHaut=9000., OpaHaut=0.35, EchHaut=0.00007, EtirHaut=7.0, CouvHaut=0.45,
     BrumeCol=(0.85, 0.92, 1.05), BrumeF=0.12, BrumeH=0.03,
     SolCol=(0.12, 0.1, 0.08), VilleCol=(0.12, 0.12, 0.13), VilleBrume=0.5, Fenetres=0.0),
   'aube': dict(
-    titre='Aube brumeuse', lum=0.6, ratio=1.5, u=U_SOLEIL, elev=3.0, rayon=0.009,
-    sky=dict(elev=3.0, air=1.0, aerosol=3.5, ozone=1.0), SkyK=1.0,
+    titre='Aube brumeuse', lum=0.6, ratio=1.5, u=U_SOLEIL, elev=3.0, rayon=0.009, expo=0.9, VilleTrou=0.2, AstreNuages=-0.5,
+    sky=dict(elev=3.0, air=1.0, aerosol=3.5, ozone=1.0), SkyK=1.0, HorK=0.7,
     teinte=(1.0, 0.62, 0.42), AureoleL=0.12, aureole=0.6,
-    Base=1600., Haut=2300., Couv=0.3, Dens=0.03, Echelle=0.0003, Erosion=0.5, Det=4.0, Etirement=2.0,
-    Cisaille=0.4, Graine=33.0, VarCouv=0.9, Forme=1.0, Gain=1.0, AmbHaut=(0.12, 0.12, 0.16), AmbBas=(0.12, 0.09, 0.08),
-    Poudre=0.3, DistBrume=40000.,
+    Base=1500., Haut=2000., Couv=0.08, Dens=0.008, Echelle=0.0005, Erosion=0.7, Det=4.0, Etirement=1.8,
+    Cisaille=0.4, Graine=33.0, VarCouv=0.9, Forme=1.0, Gain=1.0, Diffus=0.6,
+    AmbHaut=(0.6, 0.55, 0.65), AmbBas=(0.4, 0.33, 0.3), Poudre=0.3, NuageCiel=0.6, DistBrume=30000.,
     HHaut=6500., OpaHaut=0.6, EchHaut=0.00009, EtirHaut=3.0, CouvHaut=0.6, TeinteHaut=(1.0, 0.8, 0.8),
-    BrumeCol=(0.55, 0.45, 0.42), BrumeF=0.85, BrumeH=0.07,
-    SolCol=(0.05, 0.045, 0.045), VilleCol=(0.03, 0.03, 0.035), VilleBrume=0.65, Fenetres=0.03),
+    BrumeCol=(1.0, 0.85, 0.8), BrumeF=0.85, BrumeH=0.07,
+    SolCol=(0.1, 0.09, 0.09), solSoleil=0.3, VilleCol=(0.15, 0.14, 0.16), VilleBrume=0.65, Fenetres=0.03),
 }
 
 # ---------------------------------------------------------------- scène
@@ -127,15 +127,29 @@ def bytecode():
     return _OSO['bc']
 
 # Paramètres du nuanceur : nom -> type de prise
-PARAMS = dict(SkyK='F', HorK='F', Zenith='C', Horizon='C', GradK='F', Astre='V', AstreNuages='V', AstreCol='C', AstreRayon='F',
-  AstreRad='F', Diffus='F', Lune='F', LuneLumiere='V', Aureole='C', AureoleL='F', Base='F', Haut='F', Couv='F', Dens='F',
+PARAMS = dict(SkyK='F', HorK='F', ZenK='F', TeinteLoin='C', Zenith='C', Horizon='C', GradK='F', Astre='V', AstreNuages='V', AstreCol='C', AstreRayon='F',
+  AstreRad='F', Diffus='F', Ombre='F', VilleTrou='F', Lune='F', LuneLumiere='V', Aureole='C', AureoleL='F', Base='F', Haut='F', Couv='F', Dens='F',
   Echelle='F', Erosion='F', Det='F', Etirement='F', Cisaille='F', Graine='F', VarCouv='F', Forme='F', Gain='F',
-  AmbHaut='C', AmbBas='C', Poudre='F', DistMax='F', LongMax='F', Pas='I', DistBrume='F', Trou='V', TrouR='F',
+  AmbHaut='C', AmbBas='C', Poudre='F', NuageCiel='F', DistMax='F', LongMax='F', Pas='I', DistBrume='F', Trou='V', TrouR='F',
   TrouF='F', HHaut='F', OpaHaut='F', EchHaut='F', EtirHaut='F', CouvHaut='F', TeinteHaut='C', Rayons='F',
   RayonsCol='C', Pluie='F', PluieCol='C', Etoiles='F', VoieLactee='F', VoieN='V', Lueur='C', LueurH='F',
   LueurAz='F', BrumeCol='C', BrumeF='F', BrumeH='F', SolCol='C', Ville='F', VilleCol='C', VilleBrume='F',
   Fenetres='F', FenetreCol='C', CamH='F')
 TYPES = dict(F='NodeSocketFloat', C='NodeSocketColor', V='NodeSocketVector', I='NodeSocketInt')
+
+def defauts_osl():
+    """Valeurs par défaut des paramètres, lues dans ciel.osl (une prise neuve vaut 0 sinon)."""
+    import re
+    src = open(os.path.join(ICI, 'ciel.osl')).read()
+    src = src[src.index('shader ciel('):src.index('output color Out')]
+    D = {}
+    for typ, nom, val in re.findall(r'\b(float|int|color|vector)\s+(\w+)\s*=\s*((?:color|vector)\([^)]*\)|[-0-9.e]+)', src):
+        if val.startswith(('color', 'vector')):
+            n = [float(x) for x in val[val.index('(') + 1:-1].split(',')]
+            D[nom] = tuple(n * 3) if len(n) == 1 else tuple(n)
+        else:
+            D[nom] = float(val)
+    return D
 
 def monde(nom, P, sc, astre_rad, astre_e, amb=1.0):
     """Monde de Cycles pour un ciel : texture Sky -> nuanceur OSL -> fond."""
@@ -165,7 +179,8 @@ def monde(nom, P, sc, astre_rad, astre_e, amb=1.0):
     else:
         s.inputs['Sky'].default_value = (0, 0, 0, 1)
     # valeurs
-    v = dict(HorK=1.0, DistMax=140000., LongMax=25000., Pas=40 if not APERCU else 32, CamH=30., Ville=1.0,
+    v = defauts_osl()
+    v.update(HorK=1.0, DistMax=140000., LongMax=25000., Pas=40 if not APERCU else 32, CamH=30., Ville=1.0,
              FenetreCol=(4.0, 2.3, 0.9), LuneLumiere=(0, 0, 1), Trou=(0, 1, 0.3), VoieN=(0, 0, 1))
     for k in PARAMS:
         if k in P: v[k] = P[k]
@@ -189,6 +204,7 @@ def monde(nom, P, sc, astre_rad, astre_e, amb=1.0):
         v['Trou'] = dirU(P['u'], P['elev']); v['TrouR'] = P['TrouSoleil']; v['TrouF'] = 1.0
     if 'LueurAz' in P: v['LueurAz'] = P['LueurAz']
     for k, val in v.items():
+        if k not in PARAMS: continue
         sock = s.inputs[k]
         if PARAMS[k] == 'C': sock.default_value = (val[0], val[1], val[2], 1.0)
         elif PARAMS[k] == 'V': sock.default_value = val
@@ -314,7 +330,7 @@ def main():
     if APERCUS: os.makedirs(APERCUS, exist_ok=True)
     for nom in noms:
         a, sans = faire(nom, sc)
-        expo = 1.0 / max(CIELS[nom]['lum'], 0.05) * 0.55
+        expo = CIELS[nom].get('expo', 0.55)
         if APERCU:
             if APERCUS: apercu_jpg(a, os.path.join(APERCUS, 'essai-%s.jpg' % nom), expo)
             continue

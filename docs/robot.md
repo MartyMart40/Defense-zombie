@@ -268,8 +268,15 @@ le robot remet pleines au début de chaque image ; roquettes, explosions et flam
   groupe, que le jeu lit, ne change pas), flamme, traînée de fumée épaisse qui reste 4 à 7 s et dérive au vent.
 - Explosions : éclair, boule de feu en lobes, fumée noire en colonne puis grise et basse qui cache la rue (6 à 14 s), étincelles,
   débris qui rebondissent (certains fument ou brûlent), braises, poussière soufflée, onde, trace brûlée avec braises (26 s).
-- 8 lumières ponctuelles en nombre fixe (2 bouches, 4 explosions, 2 roquettes), mises dans la scène seulement en entrant,
-  retirées en sortant (ajouter une lumière recompile les matériaux : une seule fois).
+- 3 lumières ponctuelles en nombre fixe (bouches, explosion la plus récente, réserve pour la roquette ou l'auto en feu la plus
+  proche), mises dans la scène seulement en entrant, retirées en sortant (ajouter une lumière recompile les matériaux : une fois).
+- Coût (relecture du 2026-12-16) : bouffées en fondu à moins de 3 m de la caméra, jamais plus grandes que l'écran ; au plus
+  300 grosses bouffées de fumée vivantes (au-delà, elles vieillissent plus vite, en fondu) ; images lentes : les bouffées déjà
+  là vieillissent aussi plus vite ; 1 à 3 octaves de bruit selon la taille à l'écran ; rien n'est dessiné dans le miroir de la
+  rue mouillée ni dans les passes à matériau imposé (`onBeforeRender` met le nombre d'instances à 0 pour une autre caméra) ;
+  un seul lancer de rayon par image pour les balles ; seule la partie vivante des attributs est envoyée à la carte.
+- Couleurs : en linéaire quand la chaîne Haute définition du robot au maximum est active (`rxLin`, d'après `rmxActif` de
+  `js/87`), pas d'après `outputEncoding`, que le jeu ne change pas. Les ombres des foules viennent du style (`js/57`).
 - Pas du robot : poussière et fissures. Morts : brume et gouttes de sang, morceaux, flaque. Gros monstres : vapeur du dos.
 - Zombies : matériaux physiques (textures de `js/60`) et ombres portées ; nuit : lueur des yeux. Air : poussières en suspens,
   cendres, papiers soulevés au passage, trois autos qui brûlent par rue (choisies sans hasard).

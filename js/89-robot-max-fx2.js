@@ -2,7 +2,7 @@
 /* ================= Robot au maximum, suite : zombies physiques, roquettes, air de la rue (dossier 135) ================= */
 // Même interrupteur que js/89-robot-max-fx.js (rxActif). Visuel seulement.
 //   Zombies : les lots d'instances (js/07) reçoivent des matériaux physiques (crasse, sang frais qui brille, relief) et portent
-//     des ombres ; on ne touche qu'à leur matériau et à castShadow, que le jeu ne relit pas. Tout est remis en sortant.
+//     on ne touche qu'à leur matériau, que le jeu ne relit pas (leurs ombres portées viennent du style, js/57). Remis en sortant.
 //   Gros monstres (boss, Titan, monstres à parade) : vapeur qui sort du dos ; yeux qui luisent la nuit (lueur douce).
 //   Roquettes : un vrai corps (tube, ogive, ailerons, métal) à la place des boîtes, qui suit la roquette du jeu ; les boîtes
 //     d'origine sont cachées (enfants seulement : la visibilité du groupe, que le jeu lit, ne change pas).
@@ -10,7 +10,7 @@
 //     (feu et colonne de fumée noire) : deux ou trois par rue, choisies sans hasard.
 
 const RX2_REGL = { poussieres: 220, papiers: 18, autos: 3, vapeur: .09, yeuxNuit: .55 };
-const RX2 = { mats: new Map(), poses: [], ombres: [], corps: [], caches: [], monde: null, autos: [], papiers: null, air: null, vapT: 0, nuit: 0, linear: -1 };
+const RX2 = { mats: new Map(), poses: [], corps: [], caches: [], monde: null, autos: [], papiers: null, air: null, vapT: 0, nuit: 0, linear: -1 };
 
 /* ---------- Zombies : matériaux physiques ---------- */
 function rx2Mat(lm, lin){
@@ -30,17 +30,17 @@ function rx2Zombies(on){
   if (typeof zInstRoot === 'undefined') return;
   if (!on){
     RX2.poses.forEach(([im, lm]) => { if (im.material && im.material.userData.rx2) im.material = lm; });
-    RX2.ombres.forEach(([im, c]) => { im.castShadow = c; });
-    RX2.poses.length = 0; RX2.ombres.length = 0; return;
+    RX2.poses.length = 0; return;
   }
-  const lin = typeof THREE.sRGBEncoding !== 'undefined' && renderer.outputEncoding === THREE.sRGBEncoding;
+  const lin = typeof rxLin === 'function' && rxLin();
   if (RX2.linear !== -1 && RX2.linear !== lin){ rx2Zombies(false); }
   RX2.linear = lin;
-  zInstRoot.children.forEach(im => {
-    const m = im.material; if (!m || m.userData.rx2 || m.type !== 'MeshLambertMaterial') return;
+  // Les ombres portées des foules viennent déjà du style (js/57 : castShadow des lots d'instances) : rien à ajouter ici
+  const C = zInstRoot.children;
+  for (let i = 0; i < C.length; i++){
+    const im = C[i], m = im.material; if (!m || m.userData.rx2 || m.type !== 'MeshLambertMaterial') continue;
     RX2.poses.push([im, m]); im.material = rx2Mat(m, lin);
-    RX2.ombres.push([im, im.castShadow]); im.castShadow = true;
-  });
+  }
 }
 
 /* ---------- Roquettes : corps en métal ---------- */
@@ -163,10 +163,15 @@ function rx2Autos(){
 }
 function rx2Feux(dt){
   if (RX2.monde !== world) rx2Autos();
-  for (const a of RX2.autos){
+  let proche = 1e9;
+  for (let i = 0; i < RX2.autos.length; i++){
+    const a = RX2.autos[i];
     a.getWorldPosition(rx2V); if (rx2V.z > 5 || rx2V.z < -110) continue;
+    // la lumière de réserve (js/89-robot-max-fx.js) va au feu le plus proche quand aucune roquette ne la prend
+    const d = Math.abs(rx2V.z - camera.position.z), L = RXB.L[RXL_RES];
+    if (d < 45 && d < proche && L.I < 4){ proche = d; L.l.position.set(rx2V.x, 1.6, rx2V.z); L.I = 3 + .8 * Math.sin(RXX.t * 23 + i) * Math.sin(RXX.t * 7.1); }
     if (rxR() < dt * 22) rxP(rx2V.x + rxH(-.8, .8), 1 + rxH(0, .5), rx2V.z + rxH(-1.2, 1.2), 0, rxH(1, 2.4), 0, rxH(.5, .9), 0, rxH(.4, .7), rxH(1, 1.5), RXF_FEU, 1, RXC.jaune, RXC.orange, .9, 0, 1, 1, 0, false, rxH(.9, 1.3));
-    if (rxR() < dt * 9) rxP(rx2V.x + rxH(-.6, .6), 2, rx2V.z + rxH(-.8, .8), rxH(-.2, .2), rxH(2, 3.5), rxH(-.2, .2), rxH(7, 11), 0, rxH(.8, 1.1), rxH(4, 6.5), RXF_FUMEE, 0, RXC.noir, RXC.gris, rxH(.75, .9), 0, .2, .15, 0, false, .7);
+    if (rxR() < dt * 3.5) rxP(rx2V.x + rxH(-.6, .6), 2, rx2V.z + rxH(-.8, .8), rxH(-.2, .2), rxH(2, 3.5), rxH(-.2, .2), rxH(6, 8), 0, rxH(1, 1.3), rxH(5, 7), RXF_FUMEE, 0, RXC.noir, RXC.gris, rxH(.8, .92), 0, .2, .15, 0, false, .7);
     if (rxR() < dt * 6) rxP(rx2V.x, 1.3, rx2V.z, rxH(-1, 1), rxH(2, 4), rxH(-1, 1), rxH(1.5, 3), 0, .05, .02, RXF_POINT, 1, RXC.braise, RXC.rouge, 1, -.5, .5, 0, 0, false);
   }
 }

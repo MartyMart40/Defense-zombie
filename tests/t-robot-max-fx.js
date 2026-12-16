@@ -28,6 +28,9 @@
         __mech.MECH.mini = true; spin = 1; image(8); __mech.MECH.mini = false;
         o.tirs = F.RXX.n.tir - t0;
         __mech.MECH.rcd = 0; __mech.MECH.rch = 4; __mech.MECH.rocket = true; image(2); __mech.MECH.rocket = false; image(40);
+        var mb = F.RXB.mb, g = mb.geometry;
+        mb.onBeforeRender(renderer, scene, new THREE.PerspectiveCamera(), g); o.miroir = g.instanceCount;
+        mb.onBeforeRender(renderer, scene, camera, g); o.vue = g.instanceCount;
         o.roq = F.RXX.n.roquette - q0; o.boum = F.RXX.n.boum - b0; o.b = F.bouffees; o.m = F.marques;
         __mech.mechQuit(); visuals(1 / 30);
         o.apres = { actif: F.RXX.actif, lum: F.lumieres, b: F.bouffees, m: F.marques, poses: F2.RX2.poses.length,
@@ -39,7 +42,8 @@
     } finally { fin(); }
     ok(!r.amel.actif && !r.amel.max && r.amel.lum === 0 && r.amel.b === 0 && r.amel.poses === 0 && r.amel.tir === 0, 'Rien en Amélioré : ' + JSON.stringify(r.amel));
     ok(r.max && r.actif, 'Allumé en Ultra dans le robot');
-    egal(r.lum, 8, 'Lumières ponctuelles mises dans la scène (nombre fixe)');
+    egal(r.lum, 3, 'Trois lumières ponctuelles mises dans la scène (nombre fixe)');
+    ok(r.miroir === 0 && r.vue > 0, 'Particules dessinées pour la caméra du jeu, pas pour une autre caméra (miroir) : ' + r.vue + ', ' + r.miroir);
     ok(r.poses > 0, 'Zombies en matériaux physiques : ' + r.poses);
     ok(r.tirs > 0, 'Tirs du bras gauche vus : ' + r.tirs);
     ok(r.roq >= 1 && r.boum >= 1, 'Roquette et explosion vues : ' + r.roq + ', ' + r.boum);

@@ -213,53 +213,87 @@ function hmPouce(o, k){
 
 
 /* ---------- Main gantée en modèle (modeles/main-gantee.glb, bâtie par script Blender : docs/modeles.md) ---------- */
-// Chargée une fois quand le maximum s'allume (lib/three-gltf.js chargé à la demande, comme lib/three-hd.js dans js/58).
+// Chargée et analysée UNE fois par session (lib/three-gltf.js chargé à la demande, comme lib/three-hd.js dans js/58), de
+// préférence hors combat : dès que le style Ultra est choisi à l'ordi, hors d'une course du robot. Les deux scènes (une
+// par main) sont gardées d'une course à l'autre et libérées seulement quand on quitte le style Ultra.
 // Tant qu'elle n'est pas là, ou si elle échoue (errNote), les mains en code ci-dessus servent de repli.
 // Main droite telle quelle, main gauche par le miroir du groupe de la manette. Le nœud « poignee » (axe z) est posé sur
-// l'axe de la manette ; pose « serre » figée, « presse » mêlée au tir. Les objets du chargeur sont créés pendant que
-// Math.random est prêté à mon générateur (seulement pour les appels qui viennent de lib/three-gltf.js).
-const HMG = { etat:'rien', buf:null, prom:null, angle:-2.6, sens:1, haut:0, ech:1 };
+// l'axe de la manette ; pose « serre » figée, « presse » mêlée au tir. Pendant la courte analyse, Math.random est prêté à
+// mon générateur (hors combat : tous les appels ; en course : seuls ceux venus de lib/three-gltf.js).
+const HMG = { etat:'rien', prom:null, gltfs:null, mats:[], texs:[], geos:[], angle:-1.45, sens:1, haut:0, ech:1 };
 function hmGlbVersion(){ const sc = document.querySelector('script[src*="88-robot-mains-max"]'), m = sc && /\?v=[0-9]+/.exec(sc.getAttribute('src')); return m ? m[0] : ''; }
+// Une analyse : Math.random prêté seulement aux appels du chargeur (pile allongée le temps de la regarder)
+function hmGlbParse(buf){
+  return new Promise((ok, non) => {
+    // Hors combat (cas normal : préparé dès le choix du style), tout tirage de la courte fenêtre va à mon générateur ;
+    // en pleine course (repli), seulement les appels venus du chargeur, reconnus à la pile (plus coûteux).
+    const R = Math.random, combat = typeof MECH === 'object' && MECH.on && state === 'mech';
+    const pret = !combat ? hmRnd : function(){
+      const lim = Error.stackTraceLimit; Error.stackTraceLimit = 60;
+      const st = new Error().stack || ''; Error.stackTraceLimit = lim;
+      return st.indexOf('three-gltf') >= 0 ? hmRnd() : R();
+    };
+    const fin = () => { if (Math.random === pret) Math.random = R; clearTimeout(minu); };
+    const minu = setTimeout(fin, 8000);
+    Math.random = pret;
+    try { new THREE.GLTFLoader().parse(buf, '', g => { fin(); ok(g); }, e => { fin(); non(e); }); } catch (e) { fin(); non(e); }
+  });
+}
 function hmGlbCharger(){
   if (HMG.prom) return HMG.prom;
   HMG.etat = 'charge';
-  HMG.prom = new Promise((ok, non) => {
+  const jeton = HMG.prom = new Promise((ok, non) => {
     if (THREE.GLTFLoader) return ok();
     const sc = document.createElement('script'); sc.src = 'lib/three-gltf.js' + hmGlbVersion();
     sc.onload = () => ok(); sc.onerror = () => non(new Error('lib/three-gltf.js introuvable'));
     document.head.appendChild(sc);
   }).then(() => fetch('modeles/main-gantee.glb' + hmGlbVersion()))
     .then(r => { if (!r.ok) throw new Error('modeles/main-gantee.glb : ' + r.status); return r.arrayBuffer(); })
-    .then(b => { HMG.buf = b; HMG.etat = 'pret'; })
+    .then(b => hmGlbParse(b.slice(0)).then(g1 => hmGlbParse(b).then(g2 => [g1, g2])))   // l'une après l'autre
+    .then(gs => {
+      if (HMG.prom !== jeton) return;   // libéré entre-temps (style changé)
+      hmCalme(() => gs.forEach(g => hmGlbPreparer(g)));
+      HMG.gltfs = gs; HMG.etat = 'pret';
+    })
     .catch(e => { HMG.etat = 'casse'; errNote(e); });
   return HMG.prom;
 }
-// Math.random prêté pendant l'analyse du fichier, seulement aux appels venus du chargeur
-function hmGlbParse(){
-  return new Promise((ok, non) => {
-    const R = Math.random, fin = () => { if (Math.random === pret) Math.random = R; };
-    const pret = function(){ const st = new Error().stack || ''; return st.indexOf('three-gltf') >= 0 ? hmRnd() : R(); };
-    Math.random = pret;
-    try { new THREE.GLTFLoader().parse(HMG.buf.slice(0), '', g => { fin(); ok(g); }, e => { fin(); non(e); }); } catch (e) { fin(); non(e); }
-    setTimeout(fin, 8000);
+// Une fois par scène : matériaux, manche qui prolonge l'avant-bras coupé du modèle (au coude) jusque hors de l'écran
+function hmGlbPreparer(g){
+  const sc = g.scene;
+  sc.traverse(c => {
+    if (!c.isMesh) return;
+    c.frustumCulled = false; HMG.geos.push(c.geometry);
+    (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => {
+      m.fog = false; if (m.isMeshStandardMaterial) m.envMapIntensity = .9; HMG.mats.push(m);
+      ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'].forEach(k => { if (m[k]) HMG.texs.push(m[k]); });
+    });
   });
+  const ab = sc.getObjectByName('avantbras');
+  if (ab){
+    if (!HMG.mancheMat){ HMG.mancheMat = new THREE.MeshStandardMaterial({ color:0x3d4330, roughness:1, metalness:0, fog:false }); HMG.bagueMat = new THREE.MeshStandardMaterial({ color:0x1b1c1e, roughness:.42, metalness:.05, fog:false }); HMG.mats.push(HMG.mancheMat, HMG.bagueMat); }
+    const pts = [[.0335, .012], [.035, 0], [.04, -.12], [.047, -.3], [.05, -.45], [.001, -.45]].map(q => new THREE.Vector2(q[0], q[1]));
+    const m1 = new THREE.Mesh(new THREE.LatheGeometry(pts, 24), HMG.mancheMat); ab.add(m1);
+    const m2 = new THREE.Mesh(new THREE.TorusGeometry(.035, .007, 8, 24), HMG.bagueMat); m2.rotation.x = Math.PI / 2; m2.position.y = .002; ab.add(m2);
+    HMG.geos.push(m1.geometry, m2.geometry);
+  }
+  const rep = sc.getObjectByName('poignee');
+  sc.position.set(0, 0, 0); sc.quaternion.identity(); sc.scale.setScalar(1); sc.updateMatrixWorld(true);
+  g.poignee = rep ? rep.matrixWorld.clone() : new THREE.Matrix4();
 }
-// Pose le modèle sur une manette (o : main en code de hmMainCreer, qu'on cache)
+// Libère les deux scènes gardées (quand on quitte le style Ultra)
+function hmGlbLiberer(){
+  if (typeof HD !== 'undefined' && HD && HD.tex){ HMG.texs.forEach(t => HD.tex.delete(t)); HMG.mats.forEach(m => HD.matsEnc.delete(m)); }
+  (HMG.gltfs || []).forEach(g => { if (g.scene.parent) g.scene.parent.remove(g.scene); g.scene.traverse(c => { if (c.skeleton && c.skeleton.dispose) c.skeleton.dispose(); }); });
+  HMG.geos.forEach(x => x.dispose()); HMG.mats.forEach(x => x.dispose()); HMG.texs.forEach(x => x.dispose());
+  Object.assign(HMG, { etat:'rien', prom:null, gltfs:null, mats:[], texs:[], geos:[], mancheMat:null, bagueMat:null });
+}
+// Pose une scène gardée sur une manette (o : main en code de hmMainCreer, qu'on cache)
 function hmGlbPoser(o, gltf, H){
-  const sc = gltf.scene, rep = sc.getObjectByName('poignee');
-  sc.updateMatrixWorld(true);
-  const P = rep ? rep.matrixWorld.clone() : new THREE.Matrix4();
+  const sc = gltf.scene;
   const T = new THREE.Matrix4().makeRotationY(HMG.angle).multiply(new THREE.Matrix4().makeRotationX(-HMG.sens * Math.PI / 2));
   T.setPosition(0, HMM.hautPoignee + HMG.haut, 0);
-  const Mr = T.multiply(P.invert()); Mr.decompose(sc.position, sc.quaternion, sc.scale); sc.scale.multiplyScalar(HMG.ech);
-  sc.traverse(c => {
-    if (c.isMesh){
-      c.frustumCulled = false;
-      const ms = Array.isArray(c.material) ? c.material : [c.material];
-      ms.forEach(m => { m.fog = false; if (m.isMeshStandardMaterial){ m.envMap = H.envTex; m.envMapIntensity = .9; } H.mats.push(m); ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'].forEach(k => { if (m[k]) H.texs.push(m[k]); }); });
-      if (c.skeleton) H.squelettes.push(c.skeleton);
-    }
-  });
+  T.multiply(gltf.poignee.clone().invert()).decompose(sc.position, sc.quaternion, sc.scale); sc.scale.multiplyScalar(HMG.ech);
   o.mir.add(sc); o.glb = sc;
   o.tour.visible = false;
   const mx = new THREE.AnimationMixer(sc), clip = n => gltf.animations.find(a => a.name === n);
@@ -268,18 +302,30 @@ function hmGlbPoser(o, gltf, H){
   if (cp){ o.presse = mx.clipAction(cp); o.presse.play(); o.presse.setEffectiveWeight(0); }
   mx.update(0); o.mixer = mx; o.presseK = 0;
 }
+// Détache les scènes gardées avant que js/88-robot-habitacle-max.js libère l'habitacle (elles ne sont pas libérées)
+function hmGlbDetacher(H){
+  (H.mains || []).forEach(o => {
+    if (o.mixer){ o.mixer.stopAllAction(); if (o.glb) o.mixer.uncacheRoot(o.glb); o.mixer = null; }
+    if (o.glb && o.glb.parent) o.glb.parent.remove(o.glb);
+    o.glb = null;
+  });
+}
 function hmGlbMains(H){
   if (!H.mains || H.glbFait) return;
   if (HMG.etat === 'rien') hmGlbCharger();
   if (HMG.etat !== 'pret') return;
   H.glbFait = true;
-  const jeton = H.mains;
-  hmGlbParse().then(g1 => hmGlbParse().then(g2 => [g1, g2])).then(gs => {   // l'une après l'autre (Math.random prêté une seule fois à la fois)
-    if (H.mains !== jeton || !H.pret) return;   // le maximum a été éteint entre-temps
-    hmCalme(() => H.mains.forEach((o, i) => hmGlbPoser(o, gs[i], H)));
-    H.glbPret = true; H.envK = null;
-  }).catch(e => { HMG.etat = 'casse'; errNote(e); });
+  hmCalme(() => H.mains.forEach((o, i) => hmGlbPoser(o, HMG.gltfs[i], H)));
+  H.glbPret = true; H.envK = null;
 }
+// Hors combat : le modèle se prépare dès que le style Ultra est choisi à l'ordi ; quitter Ultra le libère
+Jeu.on('image', () => {
+  try {
+    const ultra = typeof STY === 'object' && STY.pref === 'ultra' && !isTouch;
+    if (!ultra){ if (HMG.prom || HMG.gltfs) hmGlbLiberer(); return; }
+    if (HMG.etat === 'rien' && !(typeof MECH === 'object' && MECH.on && state === 'mech')) hmGlbCharger();
+  } catch (e) { errNote(e); }
+});
 // Chaque image : « presse » au tir (index puis pouce), mêlée à la pose « serre »
 function hmGlbImage(dt, o){
   if (!o.mixer) return;
@@ -313,7 +359,7 @@ function hmMainsImage(dt, H){
 
 // Place les mains sur les manettes d'origine (une fois) ; rend la liste à cacher et à remettre
 function hmMainsCreer(H, M){
-  H.mains = []; H.squelettes = []; H.glbFait = false; H.glbPret = false;
+  H.mains = []; H.glbFait = false; H.glbPret = false;
   [[hbMG, -1], [hbMD, 1]].forEach(([mg, s]) => {
     const o = hmMainCreer(s, M);
     mg.piv.add(o.racine); H.neufs.push(o.racine);
@@ -325,4 +371,4 @@ function hmMainsCreer(H, M){
 }
 
 // Accès pour les tests automatiques
-window.__mainsMax = { HMG, hmGlbCharger, hmGlbParse, HMM, hmCapsule, hmBoite, hmEnrouler, hmMainCreer, hmMainsImage };
+window.__mainsMax = { HMG, hmGlbCharger, hmGlbParse, hmGlbLiberer, hmGlbDetacher, HMM, hmCapsule, hmBoite, hmEnrouler, hmMainCreer, hmMainsImage };

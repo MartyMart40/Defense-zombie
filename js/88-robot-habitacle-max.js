@@ -18,7 +18,8 @@ const HMX = {
   brasY:.62, brasX:.3, brasZ:.3, carter:.8,
   manettes:.8,        // les manettes se rapprochent du centre (les coins restent aux bras du robot) // bras du robot remontés et rapprochés : on les voit dans les coins du bas
   lumiere:{ cle:1.05, remplissage:.3, ciel:.35, contour:.35, ecran:.5, rouge:.7 },
-  env:.9
+  env:.9,
+  avec87:.45          // mes lumières quand js/87 dessine l'habitacle dans l'image HDR (il baisse les appoints)
 };
 const HM = { pret:false, on:false, neufs:[], caches:[], vus:new Map(), mats:[], geos:[], texs:[], swap:new Map(), lum:[], vmLum:[], t:0, ecrT:0, chaud:0, mains:null, envTex:null };
 
@@ -197,7 +198,7 @@ function hmMateriaux(){
 
 /* ---------- Lumières (dans vmScene ; celles de js/04 sont éteintes pendant le maximum) ---------- */
 function hmLumieres(){
-  const L = HMX.lumiere, add = (l, x, y, z) => { if (x != null) l.position.set(x, y, z); vmScene.add(l); HM.lum.push(l); HM.neufs.push(l); return l; };
+  const L = HMX.lumiere, add = (l, x, y, z) => { l.userData.base = l.intensity; l.userData.hm = true; if (x != null) l.position.set(x, y, z); vmScene.add(l); HM.lum.push(l); HM.neufs.push(l); return l; };
   add(new THREE.HemisphereLight(0xbcd4ff, 0x2a2018, L.ciel));
   HM.cle = add(new THREE.DirectionalLight(0xffc48a, L.cle), -1.2, 1.4, -1.6);
   add(new THREE.DirectionalLight(0x9fb8ff, L.remplissage), .6, .3, 1.2);
@@ -229,7 +230,7 @@ function hmCable(parent, pts, r, mat){
 function hmVoyant(parent, mat, x, y, z, t, coul){
   const m = hmPiece(parent, hmBoite(t || .016, t * .6 || .01, t || .016, .003, 2), mat, x, y, z);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:HM.M.halo, color:coul || mat.color, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true, opacity:.8, fog:false }));
-  HM.mats.push(sp.material); sp.scale.setScalar((t || .016) * 4.5); sp.position.set(x, y, z); parent.add(sp);
+  HM.mats.push(sp.material); sp.scale.setScalar((t || .016) * 1.8); sp.position.set(x, y, z); parent.add(sp);
   HM.voyants.push({ m, sp, k:HM.voyants.length });
   return m;
 }
@@ -391,6 +392,97 @@ function hmBrasPlacer(on){
   } else { mechFlashL.position.set(mechFlashL.position.x, -.9, -2.62); mechFlashR.position.set(mechFlashR.position.x, -.85, -2); Object.keys(mechArmsG).forEach(id => { mechArmsG[id].position.z = 0; }); HB.aspect = 0; }
 }
 
+
+/* ---------- Lance-roquettes du bras droit, vu du pilote (remplace la boîte d'origine de js/39) ---------- */
+// Corps arrière à chanfreins, faisceau de 6 tubes cerclés avec leurs bouches et les nez des roquettes chargées, plaques
+// ajourées, rail, charnières, trappe de chargement, poignée, vérin, tuyaux, vis, pochoir, bande jaune et noire peinte,
+// voyant d'état qui suit la recharge (vert : prêt ; ambre : recharge ; rouge : vide).
+function hmTexBande(){
+  return hmTex(hmCanvas(256, 32, (g, w, h) => {
+    g.fillStyle = '#16161a'; g.fillRect(0, 0, w, h);
+    for (let x = -40; x < w + 40; x += 32){ g.fillStyle = '#c9a224'; g.beginPath(); g.moveTo(x, h); g.lineTo(x + 16, h); g.lineTo(x + 48, 0); g.lineTo(x + 32, 0); g.fill(); }
+    for (let i = 0; i < 260; i++){ g.fillStyle = 'rgba(40,38,34,' + (.3 + hmRnd() * .6) + ')'; g.fillRect(hmRnd() * w, hmRnd() * h, 1 + hmRnd() * 5, 1 + hmRnd() * 2); }
+  }));
+}
+function hmTexMarque(){
+  return hmTex(hmCanvas(256, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = 'rgba(222,216,196,.9)'; g.font = 'bold 44px monospace'; g.fillText('BD-07', 10, 46);
+    g.font = 'bold 18px monospace'; g.fillText('ROQ. 6 × 120', 12, 74); g.fillText('▲ ZONE DE SOUFFLE', 12, 100);
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 160; i++){ g.fillStyle = 'rgba(0,0,0,' + (.4 + hmRnd() * .6) + ')'; g.fillRect(hmRnd() * w, hmRnd() * h, 1 + hmRnd() * 7, 1 + hmRnd() * 2); }
+  }));
+}
+function hmLanceRoquettes(M){
+  const g0 = mechArmsG.rocket; if (!g0) return;
+  g0.children.forEach(c => { if (c.isMesh) HM.caches.push(c); });
+  const lr = new THREE.Group(); lr.position.set(1.1, -.86, -1.38); g0.add(lr); HM.neufs.push(lr);
+  const kaki = hmMat({ color:0x5a6342, map:M.tole.map, roughnessMap:M.tole.roughnessMap, normalMap:M.tole.normalMap, roughness:.75, metalness:.35, envMap:HM.envTex, envMapIntensity:.8 });
+  const kakiF = hmMat({ color:0x3c4230, map:M.tole.map, roughnessMap:M.tole.roughnessMap, normalMap:M.tole.normalMap, roughness:.7, metalness:.4, envMap:HM.envTex, envMapIntensity:.8 });
+  const noir = hmMat({ color:0x060607, roughness:.9, metalness:0 });
+  const bande = hmMat({ map:hmTexBande(), roughnessMap:M.tole.roughnessMap, roughness:.7, metalness:.2, envMap:HM.envTex, envMapIntensity:.6 });
+  const marque = hmMat({ map:hmTexMarque(), transparent:true, roughness:.8, metalness:0, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 });
+  const nez = hmMat({ color:0x8c1d12, roughness:.45, metalness:.2, envMap:HM.envTex });
+  // corps arrière (en deux tôles chanfreinées) et bande peinte
+  hmPiece(lr, hmBoite(.46, .26, .48, .05, 5), kaki, 0, -.04, .13);
+  hmPiece(lr, hmBoite(.5, .1, .44, .035, 4), kakiF, 0, -.17, .13);
+  hmPiece(lr, hmBoite(.475, .05, .05, .015, 3), bande, 0, .07, -.1);
+  // faisceau de tubes
+  const T = [];
+  for (const y of [.075, -.075]) for (const x of [-.135, 0, .135]) T.push([x, y]);
+  const tube = new THREE.CylinderGeometry(.062, .062, .5, 24, 1, true); tube.rotateX(Math.PI / 2);
+  const cercle = new THREE.TorusGeometry(.064, .009, 8, 28), levre = new THREE.TorusGeometry(.058, .013, 10, 28);
+  const fond = new THREE.CircleGeometry(.056, 24), cone = new THREE.ConeGeometry(.04, .09, 20); cone.rotateX(-Math.PI / 2);
+  HM.nez = [];
+  T.forEach(([x, y]) => {
+    hmPiece(lr, tube, kakiF, x, y, -.37);
+    for (const z of [-.22, -.48]) hmPiece(lr, cercle, M.metal, x, y, z);
+    hmPiece(lr, levre, M.toleF, x, y, -.62);
+    hmPiece(lr, fond, noir, x, y, -.4, 0, Math.PI, 0);
+    const n = hmPiece(lr, cone, nez, x, y, -.57); HM.nez.push(n);
+  });
+  // colliers qui serrent le faisceau (les tubes restent visibles), rail du dessus
+  for (const z of [-.2, -.5]){
+    for (const y of [-.148, .148]) hmPiece(lr, hmBoite(.44, .024, .05, .01, 3), kaki, 0, y, z);
+    for (const x of [-.212, .212]){ hmPiece(lr, hmBoite(.024, .32, .05, .01, 3), kaki, x, 0, z); for (const y of [-.1, .1]) hmVis(lr, M, x * 1.07, y, z, 0).rotation.set(0, 0, Math.PI / 2); }
+  }
+  hmPiece(lr, hmBoite(.06, .02, .62, .006, 2), M.toleF, 0, .166, -.33);
+  for (let k = 0; k < 10; k++) hmPiece(lr, hmBoite(.064, .011, .018, .003, 2), M.metal, 0, .18, -.6 + k * .06);
+  // charnières et trappe de chargement sur le corps arrière
+  for (const x of [-.13, .13]){ hmPiece(lr, new THREE.CylinderGeometry(.02, .02, .09, 16), M.metal, x, .095, .35, 0, 0, Math.PI / 2); hmPiece(lr, new THREE.CylinderGeometry(.008, .008, .11, 8), M.chrome, x, .095, .35, 0, 0, Math.PI / 2); }
+  hmPiece(lr, hmBoite(.34, .02, .26, .012, 3), kakiF, 0, .098, .19);
+  hmPiece(lr, hmBoite(.36, .008, .28, .004, 2), noir, 0, .089, .19);
+  const poig = new THREE.Mesh(new THREE.TorusGeometry(.035, .007, 8, 16, Math.PI), M.metal); poig.position.set(-.1, .108, .1); poig.rotation.y = Math.PI / 2; lr.add(poig);
+  for (const x of [-.15, .15]) for (const z of [.08, .3]) hmVis(lr, M, x, .109, z, 0);
+  // poignée de transport
+  const anse = new THREE.Mesh(new THREE.TorusGeometry(.1, .016, 12, 28, Math.PI), M.metal); anse.position.set(.07, .17, -.36); anse.rotation.y = Math.PI / 2; lr.add(anse);
+  for (const z of [-.46, -.26]) hmPiece(lr, hmBoite(.05, .03, .04, .01, 2), M.toleF, .07, .168, z);
+  // vérin, tuyaux, pochoir, voyant d'état
+  hmVerin(lr, [-.22, -.21, .34], [-.2, -.17, -.24], .03, M);
+  hmCable(lr, [[-.2, .05, .36], [-.3, .03, .15], [-.27, -.04, -.1], [-.2, -.09, -.2]], .02, M.cable);
+  hmCable(lr, [[-.18, .08, .32], [-.3, .1, .05], [-.24, .15, -.12], [-.14, .15, -.17]], .014, M.cableR);
+  hmPiece(lr, new THREE.PlaneGeometry(.32, .16), marque, -.2315, -.04, .12, 0, -Math.PI / 2, 0);
+  HM.etatMat = hmMat({ color:0x2aff8a }, THREE.MeshBasicMaterial);
+  hmPiece(lr, hmBoite(.05, .05, .07, .012, 2), M.toleF, -.235, .02, .33);
+  HM.etatL = hmPiece(lr, hmBoite(.014, .03, .045, .006, 2), HM.etatMat, -.262, .02, .33);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:M.halo, color:0x2aff8a, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true, opacity:.8, fog:false }));
+  HM.mats.push(sp.material); sp.scale.setScalar(.06); sp.position.set(-.27, .02, .33); lr.add(sp); HM.etatSp = sp;
+  HM.lr = lr;
+}
+// Chaque image : nez des roquettes chargées et voyant d'état
+function hmLanceImage(){
+  if (!HM.lr) return;
+  const id = mW('R'), droit = id === 'rocket';
+  if (HM.carter && HM.carter[1]) HM.carter[1].g.visible = !droit;
+  if (!droit) return;
+  const WR = MECH_W[id] || {}, ch = WR.ch || 0;
+  const k = ch ? clamp((MECH.rch || 0) / ch, 0, 1) : 1 - clamp((MECH.rcd || 0) / Math.max(.05, MECH.rcdMax || .65), 0, 1);
+  const n = k >= 1 ? 6 : Math.floor(k * 6);
+  HM.nez.forEach((m, i) => { m.visible = i < n; });
+  const c = k >= 1 ? 0x2aff8a : k > .02 ? 0xffa020 : 0xff2a14;
+  if (HM.etatC !== c){ HM.etatC = c; HM.etatMat.color.setHex(c); HM.etatSp.material.color.setHex(c); }
+}
+
 /* ---------- Allumer, éteindre, libérer ---------- */
 function hmCacher(o){ if (!HM.vus.has(o)) HM.vus.set(o, o.visible); o.visible = false; }
 function hmSwap(root, mat, test){
@@ -405,6 +497,7 @@ function hmCreer(){
     hmHabitacle(M);
     hmAfficheurs();
     hmBras(M);
+    hmLanceRoquettes(M);
     if (typeof hmMainsCreer === 'function') hmMainsCreer(HM, M);
   });
   // lumières de js/04 éteintes, pièces d'origine en matériaux physiques
@@ -419,6 +512,8 @@ function hmCreer(){
   HM.pret = true; HM.on = true;
 }
 function hmLiberer(){
+  if (typeof hmGlbDetacher === 'function') hmGlbDetacher(HM);
+  if (typeof HD !== 'undefined' && HD && HD.tex){ HM.texs.forEach(t => HD.tex.delete(t)); HM.mats.forEach(m => HD.matsEnc.delete(m)); }
   HM.vus.forEach((v, o) => { o.visible = v; }); HM.vus.clear();
   HM.swap.forEach((m, o) => { o.material = m; }); HM.swap.clear();
   if (HM.neufs.length || HM.pret) hbBas.position.y = 0;
@@ -426,22 +521,22 @@ function hmLiberer(){
   const vu = new Set();
   HM.neufs.forEach(o => {
     if (o.parent) o.parent.remove(o);
-    o.traverse(c => { if (c.geometry && !vu.has(c.geometry)){ vu.add(c.geometry); c.geometry.dispose(); } if (c.material && c.isSprite) c.material.dispose(); });
+    o.traverse(c => { if (c.geometry && !c.isSprite && !vu.has(c.geometry)){ vu.add(c.geometry); c.geometry.dispose(); } if (c.material && c.isSprite) c.material.dispose(); });
   });
-  HM.mats.forEach(m => m.dispose()); HM.texs.forEach(t => t.dispose()); (HM.squelettes || []).forEach(k => { if (k.dispose) k.dispose(); });
+  HM.mats.forEach(m => m.dispose()); HM.texs.forEach(t => t.dispose());
   if (HM.envRT) HM.envRT.dispose();
-  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null, gouttes:null, socX:null });
+  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null, gouttes:null, socX:null, lr:null, nez:null, etatMat:null, etatL:null, etatSp:null, etatC:null, envK:null });
 }
 // Reflet d'ambiance : celui de js/87 (vmScene.environment) s'il existe, sinon le mien
 function hmEnvSuivre(){
   const ext = vmScene.environment || null, k = ext ? 'ext' : 'moi';
   if (HM.envK === k) return; HM.envK = k;
-  HM.mats.forEach(m => { if (m.isMeshStandardMaterial && m !== HM.M.jambes){ m.envMap = ext ? null : HM.envTex; m.needsUpdate = true; } });
+  HM.mats.concat(typeof HMG === 'object' && HMG.gltfs ? HMG.mats : []).forEach(m => { if (m.isMeshStandardMaterial && m !== HM.M.jambes){ m.envMap = ext ? null : HM.envTex; m.needsUpdate = true; } });
 }
 function hmImage(dt){
   const on = HMX.on && typeof styleRobotMax === 'function' && styleRobotMax() && MECH.on && (state === 'mech' || state === 'mechover');
   if (!on){ if (HM.pret) hmLiberer(); return; }
-  if (!HM.pret) hmCreer();
+  if (!HM.pret){ try { hmCreer(); } catch (e){ errNote(e); hmLiberer(); HMX.on = false; return; } }
   HM.t += dt;
   hmEnvSuivre();
   hbBas.position.y = HMX.basY;
@@ -453,18 +548,21 @@ function hmImage(dt){
   hbMG.socle.position.x = HM.socX[0] * HMX.manettes; hbMD.socle.position.x = HM.socX[1] * HMX.manettes;
   // voyants qui respirent, rouges du plafond qui clignotent doucement, minigun qui chauffe
   const t = HM.t, alerte = MECH.hot > 0 || (S && S.bar < S.barMax * .3);
-  HM.voyants.forEach(v => { v.sp.material.opacity = .55 + .3 * Math.sin(t * (1.3 + (v.k % 5) * .4) + v.k); });
-  HM.rougeL.forEach((l, i) => { l.intensity = HMX.lumiere.rouge * (alerte ? .6 + .6 * Math.max(0, Math.sin(t * 9 + i * 3)) : .75 + .15 * Math.sin(t * 2 + i)); });
+  HM.voyants.forEach(v => { v.sp.material.opacity = .3 + .12 * Math.sin(t * (1.3 + (v.k % 5) * .4) + v.k); });
+  const k87 = typeof RMX === 'object' && RMX && RMX.vmLum && RMX.vmLum.length ? HMX.avec87 : 1;
+  HM.lum.forEach(l => { l.intensity = l.userData.base * k87; });
+  HM.rougeL.forEach((l, i) => { l.intensity = k87 * HMX.lumiere.rouge * (alerte ? .6 + .6 * Math.max(0, Math.sin(t * 9 + i * 3)) : .75 + .15 * Math.sin(t * 2 + i)); });
   HM.chaud += (clamp(MECH.heat || 0, 0, 1) - HM.chaud) * Math.min(1, dt * 3);
   HM.chaudMat.emissiveIntensity = Math.pow(HM.chaud, 2) * 2.2;
-  HM.ecranL.intensity = HMX.lumiere.ecran * (.9 + .1 * Math.sin(t * 30));
-  HM.cle.intensity = HMX.lumiere.cle * (1 + (typeof flashT === 'number' && flashT > 0 ? .25 : 0));
+  HM.ecranL.intensity = k87 * HMX.lumiere.ecran * (.9 + .1 * Math.sin(t * 30));
+  HM.cle.intensity = k87 * HMX.lumiere.cle * (1 + (typeof flashT === 'number' && flashT > 0 ? .25 : 0));
   // pluie sur la vitre (WEATHERS et AMB de js/22) : les gouttes glissent lentement
   const Wt = typeof WEATHERS === 'object' && typeof AMB === 'object' ? WEATHERS[AMB.weather] : null;
   HM.pluie += (Math.min(1, Wt && Wt.rain ? Wt.rain : 0) - HM.pluie) * Math.min(1, dt * .5);
   HM.gouttes.visible = HM.pluie > .01; HM.gouttes.material.opacity = HM.pluie * .9;
   if (HM.gouttes.visible) HM.gouttes.material.map.offset.y = (HM.gouttes.material.map.offset.y + dt * .012 * HM.pluie) % 1;
   HM.ecrT -= dt; if (HM.ecrT <= 0){ HM.ecrT = .12; hmDessinerAff(); }
+  hmLanceImage();
   if (typeof hmMainsImage === 'function') hmMainsImage(dt, HM);
 }
 Jeu.on('image', dt => { try { hmImage(dt); } catch (e) { errNote(e); } });

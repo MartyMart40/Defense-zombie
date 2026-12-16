@@ -444,6 +444,7 @@ function mechStep(dt){
   // Fin de rue. Avec js/40-robot-monstres.js, c'est son carrefour qui lance le fondu : avant le dossier 102, le fondu partait
   // ici dans la même image où le robot passait le bout de la rue, donc le carrefour n'apparaissait jamais.
   if (MECH.dist >= MECH_LEN && MECH.fade <= 0 && typeof mbCrossroads !== 'function'){ MECH.fade = 1.2; MECH.fadeTo = 'street'; }
+  Jeu.emit('robotPas', dt); // le robot a bougé : écrasements et décor (js/75-robot-choc.js), avant de compter le blindage
   if (S.bar <= 0) mechOver();
 }
 function mechStomp(){
@@ -616,7 +617,7 @@ try { const _e = vmEject; vmEject = function(){ if (MECH.on) return; return _e.a
 // Les armes du robot frappent fort (et de plus en plus fort à chaque rue)
 try { const _d = damage; damage = function(z, amt){ if (MECH.on && state === 'mech'){ const dr = MECH.src === 'rocket' || MECH.src === 'right', Wm = MECH_W[mW(dr ? 'R' : 'L')]; amt *= MECH.pow * ((Wm && Wm.k) || 1) * (1 + .12 * mUp(dr ? 'rdmg' : 'mdmg')); } arguments[1] = amt; return _d.apply(this, arguments); }; } catch (e) { errNote(e); }
 // Les explosions des roquettes comptent pour l'amélioration « Roquettes : dégâts »
-try { if (typeof armExplode === 'function'){ const _x = armExplode; armExplode = function(){ const s0 = MECH.src; MECH.src = 'rocket'; try { return _x.apply(this, arguments); } finally { MECH.src = s0; } }; } } catch (e) { errNote(e); }
+try { if (typeof armExplode === 'function'){ const _x = armExplode; armExplode = function(pos, id){ const s0 = MECH.src; MECH.src = 'rocket'; try { return _x.apply(this, arguments); } finally { MECH.src = s0; if (MECH.on) Jeu.emit('explosion', pos, id); } }; } } catch (e) { errNote(e); } // 'explosion' : décor du robot (js/75)
 // Tomber en mode infini débloque le robot
 try { const _g = gameOver; gameOver = function(){ const inf = typeof infActive === 'function' && infActive(); const r = _g.apply(this, arguments); if (inf) mechUnlock(); return r; }; } catch (e) { errNote(e); }
 // Un zombie qui frappe « la barricade » frappe le robot, s'il est devant lui

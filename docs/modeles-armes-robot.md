@@ -61,7 +61,7 @@ Seulement quand `styleRobotMax()` est vrai, dans un nouveau fichier `js/88-robot
 3. **Canons du minigun** : le nœud `canons` a son pivot exactement à la position de `mechBarrels` (−1,05 ; −0,9 ; −1,72). Le plus simple : `mechBarrels.add(canons)` puis `canons.position.set(0, 0, 0)` ; il tourne alors avec `mechBarrels.rotation.z` (js/39 ligne 415 et le RTS, js/42 ligne 535) sans une ligne de plus. Cacher seulement le maillage en boîtes de `mechBarrels` (son premier enfant).
 4. **Canons qui rougissent** : au lieu de `HM.chaudMat`, régler sur le matériau `canons` `emissive` (0xff3008) et `emissiveIntensity` (même valeur que `HM.chaud`).
 5. **Ogives** : `ogive_i` visible si `i < Math.round(6 * MECH.rch / ch)` (chargeur du bras droit, `MECH_W.rocket.ch`) ; même idée pour `grenade_i` du lance-grenades.
-6. **Éclair de bouche** : `mechFlashL` et `mechFlashR` sont posés à la main dans `hmBrasPlacer` ; les nœuds `bouche` donnent la vraie bouche de chaque arme. Attention : pour les armes du bras droit, le jeu met l'éclair en z −2 quelle que soit l'arme, alors que les bouches vont de −1,92 (roquettes, au bout des tubes) à −2,46 (canon électromagnétique).
+6. **Éclair de bouche** : `mechFlashL` et `mechFlashR` sont posés à la main dans `hmBrasPlacer` ; les nœuds `bouche` donnent la vraie bouche de chaque arme. Attention : pour les armes du bras droit, le jeu met l'éclair en z −2 quelle que soit l'arme, alors que les bouches vont de −1,88 (roquettes, au bout des tubes) à −2,46 (canon électromagnétique).
 7. **Lumière** : les matériaux sont des `MeshStandardMaterial` ; leur donner `envMap = HM.envTex` (ou laisser `vmScene.environment` de js/87) et `fog = false`, comme la main gantée. Le rendu doit être en `sRGBEncoding` (c'est le cas au maximum) sinon la couleur sort délavée.
 
 ### Pièges
@@ -72,4 +72,7 @@ Seulement quand `styleRobotMax()` est vrai, dans un nouveau fichier `js/88-robot
 - **Les RTS** (`js/42-rts-combat.js`) montrent aussi `mechArmsG.minigun` et `.rocket` en pilotant un robot : la voie ci-dessus ne s'applique qu'au robot au maximum, le RTS garde les boîtes.
 
 ## État et limites franches
-Voir la section « État » ajoutée à la fin de la séance.
+- **Minigun** : `modeles/arme-minigun.glb`, 11 908 triangles, textures 2048, 2,59 Mo, cuisson 16 min sur machine chargée. Allure crédible : usure, pochoirs lisibles, canons percés, couloir à maillons. Faible : ailettes du moteur un peu bruitées, câbles parfois devant la vue.
+- **Roquettes** : `modeles/arme-roquettes.glb` est la version en textures **1024** (0,96 Mo, 8 608 triangles) d’avant les dernières retouches du script (câbles qui pendaient sous la nacelle, place des pochoirs du flanc et de la trappe). La cuisson 2048 avec ces retouches a été arrêtée en cours (clôture de la séance) : relancer `--arme roquettes`.
+- **Cinq autres armes** (flamer, laser, gl, arc, railgun) : écrites dans le script et vérifiées seulement par le compte des triangles (4 800 à 6 700), jamais cuites ni regardées.
+- Rien n’est branché dans le jeu.

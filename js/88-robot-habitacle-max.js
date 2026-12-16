@@ -14,9 +14,7 @@
 
 const HMX = {
   on:true,
-  basY:.06,          // le tableau de bord et les manettes remontent un peu (les mains se voient en entier)
-  brasY:.62, brasX:.3, brasZ:.3, carter:.8,
-  manettes:.8,        // les manettes se rapprochent du centre (les coins restent aux bras du robot) // bras du robot remontés et rapprochés : on les voit dans les coins du bas
+  carter:.8,          // taille des carters des bras (la place des bras et du tableau de bord : cadrage, js/88-robot-mains-max.js)
   lumiere:{ cle:1.05, remplissage:.3, ciel:.35, contour:.35, ecran:.5, rouge:.7 },
   env:.9,
   avec87:.45          // mes lumières quand js/87 dessine l'habitacle dans l'image HDR (il baisse les appoints)
@@ -243,28 +241,33 @@ function hmHabitacle(M){
   hmPiece(haut, hmBoite(2.2, .05, .1, .015, 3), M.toleF, 0, .38, -1.04);            // lèvre avant
   for (let i = -5; i <= 5; i++) hmPiece(haut, hmBoite(.03, .08, .12, .008, 2), M.toleF, i * .19, .4, -.97);   // nervures
   for (let i = -4; i <= 4; i++) if (i) hmVis(haut, M, i * .2, .377, -1.095);
-  // boîtiers de voyants rouges au plafond
+  // détails (cachés au niveau « intermédiaire ») : boîtiers de voyants rouges, vérins, câbles
+  const hd = new THREE.Group(); haut.add(hd); HM.hautDet = hd;
   for (const x of [-.42, .42]){
-    hmPiece(haut, hmBoite(.2, .06, .1, .012, 3), M.toleF, x, .37, -.94);
-    hmVoyant(haut, M.rouge, x - .05, .34, -.95, .03); hmVoyant(haut, M.rouge, x + .05, .34, -.95, .03);
-    hmPiece(haut, hmBoite(.02, .02, .02, .005, 2), M.metalClair, x + .085, .345, -.94);
+    hmPiece(hd, hmBoite(.2, .06, .1, .012, 3), M.toleF, x, .37, -.94);
+    hmVoyant(hd, M.rouge, x - .05, .34, -.95, .03); hmVoyant(hd, M.rouge, x + .05, .34, -.95, .03);
+    hmPiece(hd, hmBoite(.02, .02, .02, .005, 2), M.metalClair, x + .085, .345, -.94);
   }
-  hmPiece(haut, hmBoite(.34, .05, .12, .012, 3), M.toleF, 0, .36, -.92);
-  [-.1, -.03, .04, .11].forEach((x, i) => hmVoyant(haut, i === 1 ? M.ambre : M.cyan, x, .335, -.94, .018));
-  // vérins du plafond vers les montants
-  for (const s of [-1, 1]){
-    hmVerin(haut, [s * .5, .4, -.9], [s * .8, .22, -.9], .022, M);
-    hmCable(haut, [[s * .25, .4, -.8], [s * .4, .33, -.84], [s * .58, .34, -.86], [s * .72, .3, -.9]], .009, s > 0 ? M.cableR : M.cable);
-    hmCable(haut, [[s * .2, .42, -.78], [s * .38, .36, -.8], [s * .6, .37, -.82], [s * .78, .2, -.88]], .007, M.cable);
-  }
+  hmPiece(hd, hmBoite(.34, .05, .12, .012, 3), M.toleF, 0, .36, -.92);
+  [-.1, -.03, .04, .11].forEach((x, i) => hmVoyant(hd, i === 1 ? M.ambre : M.cyan, x, .335, -.94, .018));
+  for (const s of [-1, 1]) hmCable(hd, [[s * .2, .44, -.8], [s * .45, .4, -.86], [s * .75, .42, -.9]], .008, s > 0 ? M.cableR : M.cable);   // le long de la poutre
+  // rebord du bas de la vitre (sous le tableau de bord, toute la largeur) : la cabine a un bas, le tableau de bord pose dessus
+  const rb = new THREE.Group(); hbRoot.add(rb); HM.neufs.push(rb); HM.rebord = rb;
+  hmPiece(rb, hmBoite(2.6, .16, .34, .03, 4), M.tole, 0, -.62, -.92);
+  hmPiece(rb, hmBoite(2.6, .03, .06, .012, 3), M.toleF, 0, -.535, -1.06);
+  for (let i = -6; i <= 6; i++) hmVis(rb, M, i * .19, -.53, -1.092);
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) hmPiece(rb, hmBoite(.1, .012, .02, .004, 2), M.renfort, s * (.7 + k * .02), -.545, -.9 + k * .05);
+  [-.85, .85].forEach(x => hmVoyant(rb, M.ambre, x, -.53, -1.0, .014));
   // Montants massifs et boîtiers de côté
   const cadre = new THREE.Group(); hbRoot.add(cadre); HM.neufs.push(cadre);
+  HM.montants = []; HM.boitiers = []; HM.coinG = [];
   for (const s of [-1, 1]){
-    hmPoutre(cadre, [s * .8, .42, -.95], [s * 1.0, -.66, -.82], .16, .14, M.tole);
-    hmPoutre(cadre, [s * .74, .36, -.99], [s * .93, -.62, -.87], .03, .03, M.toleF);    // joint de la vitre
-    for (let i = 0; i < 7; i++){ const k = i / 6; hmVis(cadre, M, s * (.79 + .19 * k) - s * .065, .38 - 1.0 * k, -1.03 + .12 * k, 0); }
+    const mt = new THREE.Group(); cadre.add(mt); HM.montants.push(mt);
+    hmPoutre(mt, [s * .8, .42, -.95], [s * 1.0, -.66, -.82], .16, .14, M.tole);
+    hmPoutre(mt, [s * .74, .36, -.99], [s * .93, -.62, -.87], .03, .03, M.toleF);    // joint de la vitre
+    for (let i = 0; i < 7; i++){ const k = i / 6; hmVis(mt, M, s * (.79 + .19 * k) - s * .065, .38 - 1.0 * k, -1.03 + .12 * k, 0); }
     // boîtier : écran, interrupteurs, voyants
-    const b = new THREE.Group(); b.position.set(s * .74, -.2, -.72); b.rotation.y = -s * .5; cadre.add(b);
+    const b = new THREE.Group(); b.position.set(s * .74, -.2, -.72); b.rotation.y = -s * .5; cadre.add(b); HM.boitiers.push(b);
     hmPiece(b, hmBoite(.2, .34, .14, .015, 3), M.tole, 0, 0, 0);
     hmPiece(b, hmBoite(.16, .1, .01, .004, 2), M.toleF, 0, .09, .07);
     const ec = hmPiece(b, new THREE.PlaneGeometry(.14, .08), null, 0, .09, .0765); HM.ecrCote = HM.ecrCote || []; HM.ecrCote.push(ec);
@@ -272,11 +275,11 @@ function hmHabitacle(M){
     for (let i = 0; i < 4; i++) hmVoyant(b, i % 2 ? M.cyan : (i === 0 ? M.vert : M.ambre), -.06 + i * .04, -.08, .072, .014);
     hmPiece(b, hmBoite(.14, .03, .03, .008, 2), M.renfort || M.toleF, 0, -.14, .06);
     for (const x of [-.085, .085]) for (const y of [-.155, .155]) hmVis(b, M, x, y, .071);
-    hmCable(cadre, [[s * .7, -.37, -.7], [s * .66, -.48, -.66], [s * .6, -.58, -.6]], .01, M.cable);
+    hmCable(b, [[-.04 * s, -.17, .02], [-.08 * s, -.28, .06], [-.14 * s, -.38, .12]], .01, M.cable);
   }
   // Afficheurs lumineux des coins du bas
   HM.coin = [-1, 1].map(s => {
-    const g = new THREE.Group(); g.position.set(s * .5, -.38, -.74); g.rotation.set(-.55, -s * .45, 0); cadre.add(g);
+    const g = new THREE.Group(); g.position.set(s * .5, -.38, -.74); g.rotation.set(-.55, -s * .45, 0); cadre.add(g); HM.coinG.push(g);
     hmPiece(g, hmBoite(.24, .15, .03, .01, 3), M.toleF, 0, 0, -.016);
     const e = hmPiece(g, new THREE.PlaneGeometry(.21, .12), null, 0, 0, .0005);
     hmPiece(g, new THREE.PlaneGeometry(.21, .12), M.verre, 0, 0, .002);
@@ -305,9 +308,9 @@ function hmHabitacle(M){
   }
   // Vitre : saletés et rayures
   const vt = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .95), hmMat({ map:hmTexVitre(), transparent:true, opacity:.3, blending:THREE.AdditiveBlending, depthWrite:false }, THREE.MeshBasicMaterial));
-  vt.position.set(0, -.12, -1.0); hbRoot.add(vt); HM.neufs.push(vt); HM.vitre = vt;
+  vt.position.set(0, -.12, -1.0); vt.userData.hmLibre = true; hbRoot.add(vt); HM.neufs.push(vt); HM.vitre = vt;
   const gt = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .95), hmMat({ map:hmTexGouttes(), transparent:true, opacity:0, depthWrite:false }, THREE.MeshBasicMaterial));
-  gt.position.set(0, -.12, -.998); gt.visible = false; hbRoot.add(gt); HM.neufs.push(gt); HM.gouttes = gt; HM.pluie = 0;
+  gt.position.set(0, -.12, -.998); gt.userData.hmLibre = true; gt.visible = false; hbRoot.add(gt); HM.neufs.push(gt); HM.gouttes = gt; HM.pluie = 0;
 }
 // Écrans des côtés et des coins : une texture redessinée au plus 8 fois par seconde
 function hmAfficheurs(){
@@ -383,13 +386,13 @@ function hmBras(M){
   // canons du minigun : lueur rouge quand le bras chauffe
   HM.chaudMat = hmMat({ color:0x2a2c30, roughness:.5, metalness:.8, emissive:0xff3008, emissiveIntensity:0, envMap:HM.envTex });
 }
-function hmBrasPlacer(on){
-  const dy = on ? HMX.brasY : 0, dxx = on ? HMX.brasX : 0;
-  Object.keys(mechArmsG).forEach(id => { const W = MECH_W[id]; if (!W) return; const g = mechArmsG[id]; g.position.y = dy; g.position.z = on ? HMX.brasZ : 0; if (on) g.position.x = (W.side === 'L' ? HB.dx : -HB.dx) + (W.side === 'L' ? dxx : -dxx); });
-  if (on){
-    mechFlashL.position.set(-1.05 + HB.dx + dxx, -.9 + dy, -2.62 + HMX.brasZ); mechFlashR.position.set(1.1 - HB.dx - dxx, -.85 + dy, -2 + HMX.brasZ);
-    HM.carter.forEach(c => { c.g.position.set(c.x + (c.s > 0 ? -HB.dx - dxx : HB.dx + dxx), c.y + dy, c.z + HMX.brasZ); });
-  } else { mechFlashL.position.set(mechFlashL.position.x, -.9, -2.62); mechFlashR.position.set(mechFlashR.position.x, -.85, -2); Object.keys(mechArmsG).forEach(id => { mechArmsG[id].position.z = 0; }); HB.aspect = 0; }
+// En quittant : bras, éclairs et tableau de bord reprennent la place de js/39 et js/40 (js/40 refait les x : HB.aspect = 0)
+function hmBrasRemettre(){
+  Object.keys(mechArmsG).forEach(id => { const g = mechArmsG[id]; g.position.y = g.position.z = 0; g.scale.setScalar(1); });
+  mechFlashL.position.set(mechFlashL.position.x, -.9, -2.62); mechFlashL.scale.set(.5, .5, 1);
+  mechFlashR.position.set(mechFlashR.position.x, -.85, -2); mechFlashR.scale.set(.7, .7, 1);
+  hbBas.position.set(hbBas.position.x, 0, 0); hbBas.scale.setScalar(1);
+  HB.aspect = 0;
 }
 
 
@@ -504,6 +507,7 @@ function hmCreer(){
   vmScene.children.forEach(o => { if (o.isLight && HM.lum.indexOf(o) < 0) hmCacher(o); });
   vmCam.children.forEach(o => { if (o.isLight && HM.lum.indexOf(o) < 0 && o !== vmFlashLight) hmCacher(o); });
   hmCacher(hbHaut); hmCacher(hbVitre);
+  hbRoot.children.forEach(o => { if (o.isMesh && o !== hbHaut && o !== hbVitre && HM.neufs.indexOf(o) < 0) hmCacher(o); });   // cadre de js/40 (montants, bords, plancher)
   HM.caches.forEach(hmCacher);
   const vieux = m => m === vmMat;
   hmSwap(hbRoot, HM.M.vieux, vieux); Object.keys(mechArmsG).forEach(id => hmSwap(mechArmsG[id], HM.M.bras, vieux)); hmSwap(mechCk, HM.M.vieux, vieux);
@@ -516,8 +520,8 @@ function hmLiberer(){
   if (typeof HD !== 'undefined' && HD && HD.tex){ HM.texs.forEach(t => HD.tex.delete(t)); HM.mats.forEach(m => HD.matsEnc.delete(m)); }
   HM.vus.forEach((v, o) => { o.visible = v; }); HM.vus.clear();
   HM.swap.forEach((m, o) => { o.material = m; }); HM.swap.clear();
-  if (HM.neufs.length || HM.pret) hbBas.position.y = 0;
-  if (HM.carter) hmBrasPlacer(false);
+  if (HM.neufs.length || HM.pret) hmBrasRemettre();
+  if (typeof hmCadrageOubli === 'function') hmCadrageOubli();
   const vu = new Set();
   HM.neufs.forEach(o => {
     if (o.parent) o.parent.remove(o);
@@ -539,13 +543,8 @@ function hmImage(dt){
   if (!HM.pret){ try { hmCreer(); } catch (e){ errNote(e); hmLiberer(); HMX.on = false; return; } }
   HM.t += dt;
   hmEnvSuivre();
-  hbBas.position.y = HMX.basY;
-  if (HM.haut) HM.haut.visible = hbForme() !== 'vertical';
   hbHaut.visible = false; hbVitre.visible = false;
-  hmBrasPlacer(true);
-  if (!HM.socX){ HM.socX = [hbMG.socle.position.x, hbMD.socle.position.x, HB.aspect]; }
-  if (HM.socX[2] !== HB.aspect) HM.socX = [hbMG.socle.position.x, hbMD.socle.position.x, HB.aspect];   // js/40 vient de les replacer
-  hbMG.socle.position.x = HM.socX[0] * HMX.manettes; hbMD.socle.position.x = HM.socX[1] * HMX.manettes;
+  if (typeof hmCadrage === 'function') hmCadrage();   // place de chaque pièce selon le format et le niveau de vue
   // voyants qui respirent, rouges du plafond qui clignotent doucement, minigun qui chauffe
   const t = HM.t, alerte = MECH.hot > 0 || (S && S.bar < S.barMax * .3);
   HM.voyants.forEach(v => { v.sp.material.opacity = .3 + .12 * Math.sin(t * (1.3 + (v.k % 5) * .4) + v.k); });

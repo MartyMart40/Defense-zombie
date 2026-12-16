@@ -59,4 +59,32 @@
     egal(r.n1, r.n0, 'Plus rien de neuf dans la scène de l\'habitacle');
     ok(r.vieux1 && r.matOrig, 'Pièces d\'origine revenues avec leur matériau');
   });
+
+  test('Robot au maximum : la rue reste dégagée (zone centrale libre, bas et armes dans leur place) pour trois formats et trois niveaux', () => {
+    exiger(); reset();
+    if (lire('typeof __cadrage === "object" && typeof __cadrage.dansCentre === "function"') !== true) ignorer('Cadrage absent (js/88-robot-mains-max.js)');
+    let r;
+    try {
+      r = J(new Function(depart + '; return (' + function(){
+        var o = { fautes:[] }, a0 = vmCam.aspect, C = __cadrage, B = {};
+        __style.styleSet('ultra'); depart();
+        for (var i = 0; i < 6; i++) visuals(1 / 30);   // js/87 règle la résolution (et refait resize) aux premières images
+        var f0 = vmCam.fov;
+        [16 / 9, 20 / 9, 9 / 20].forEach(function(a){
+          ['complet', 'milieu', 'degage'].forEach(function(v){
+            var pose = function(){ vmCam.aspect = a; vmCam.fov = a < 1 ? 78 : 55; vmCam.updateProjectionMatrix(); };   // comme resize() de js/14
+            pose(); __habitacle.vue(v); visuals(1 / 30); pose(); visuals(1 / 30); pose();
+            var L = C.HMC.niveaux[v], nom = a.toFixed(2) + ' ' + v;
+            var dans = C.dansCentre(); if (dans.length) o.fautes.push(nom + ' : centre pris par ' + dans.slice(0, 3).join(' ; '));
+            hbRoot.rotation.x = C.HMC.repos; hbRoot.position.y = 0; vmScene.updateMatrixWorld(true);
+            C.hmProj([hbBas], B); if (B.y1 > -1 + 2 * L.bas + .03) o.fautes.push(nom + ' : bas trop haut (' + B.y1.toFixed(2) + ')');
+            var g = mechArmsG[__mech.mW('R')]; if (g){ C.hmProj([g], B); if (B.n && B.x0 < L.armes.x - .03) o.fautes.push(nom + ' : arme droite trop au centre (' + B.x0.toFixed(2) + ')'); }
+          });
+        });
+        vmCam.aspect = a0; vmCam.fov = f0; vmCam.updateProjectionMatrix(); __habitacle.vue('milieu');
+        return o;
+      } + ')();'));
+    } finally { fin(); }
+    egal(r.fautes.length, 0, 'Place de l\'habitacle : ' + r.fautes.slice(0, 4).join(' | '));
+  });
 })();

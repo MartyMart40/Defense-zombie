@@ -172,9 +172,9 @@ function hmMainCreer(s, M){
   const sangle = new THREE.Mesh(hmBoite(.03, .006, .02, .0025, 3), M.renfort); sangle.position.set(.018, .028 * .78 + .002, .012); sangle.rotation.z = -.25; main.add(sangle);
   const anneau = new THREE.Mesh(new THREE.TorusGeometry(.0055, .0012, 6, 14), M.metalClair); anneau.position.set(-.004, .024, .012); anneau.rotation.x = Math.PI / 2; main.add(anneau);
   const manche = lath([[.031, .02], [.036, .03], [.039, .08], [.045, .2], [.05, .34], [.05, .4]], 24); manche.rotateX(Math.PI / 2);
-  const mm = new THREE.Mesh(manche, M.manche); mm.scale.set(1.25, .82, 1); main.add(mm);
+  const mm = new THREE.Mesh(manche, M.manche); mm.scale.set(1.15, .78, .55); mm.userData.hmManche = true; main.add(mm);
   const rev = lath([[.0355, .02], [.038, .022], [.0385, .04], [.036, .043]], 24); rev.rotateX(Math.PI / 2);
-  const rm = new THREE.Mesh(rev, M.manche); rm.scale.set(1.28, .84, 1); main.add(rm);
+  const rm = new THREE.Mesh(rev, M.manche); rm.scale.set(1.2, .8, 1); rm.userData.hmManche = true; main.add(rm);
   // pouce : métacarpe, phalange, phalange du bout, du bas de la paume jusqu'au bouton du dessus
   // repère de la poignée dans la main : K(t) = point de l'axe (t < 0 vers le haut), c3 vers le poignet
   const K = (t, dc, dy) => C0.clone().addScaledVector(a, t).addScaledVector(c3, dc).add(new THREE.Vector3(0, dy, 0));
@@ -273,7 +273,7 @@ function hmGlbPreparer(g){
   if (ab){
     if (!HMG.mancheMat){ HMG.mancheMat = new THREE.MeshStandardMaterial({ color:0x3d4330, roughness:1, metalness:0, fog:false }); HMG.bagueMat = new THREE.MeshStandardMaterial({ color:0x1b1c1e, roughness:.42, metalness:.05, fog:false }); HMG.mats.push(HMG.mancheMat, HMG.bagueMat); }
     const pts = [[.0335, .012], [.035, 0], [.04, -.12], [.047, -.3], [.05, -.45], [.001, -.45]].map(q => new THREE.Vector2(q[0], q[1]));
-    const m1 = new THREE.Mesh(new THREE.LatheGeometry(pts, 24), HMG.mancheMat); ab.add(m1);
+    const m1 = new THREE.Mesh(new THREE.LatheGeometry(pts, 24), HMG.mancheMat); m1.userData.hmManche = true; ab.add(m1);
     const m2 = new THREE.Mesh(new THREE.TorusGeometry(.035, .007, 8, 24), HMG.bagueMat); m2.rotation.x = Math.PI / 2; m2.position.y = .002; ab.add(m2);
     HMG.geos.push(m1.geometry, m2.geometry);
   }
@@ -369,6 +369,203 @@ function hmMainsCreer(H, M){
     H.mains.push(o);
   });
 }
+
+
+/* ---------- Cadrage : la place de l'habitacle selon le format et le niveau de vue (dossier 143) ---------- */
+// Martin, au cell : « il reste à peine de vision pour voir les zombies, le dash cache une bonne partie de la vue ; il manque
+// un entre-deux ». La place de chaque bloc est calculée à partir du champ réel de vmCam et du rapport largeur sur hauteur
+// (à chaque redimensionnement, rotation, changement de niveau ou d'arme), au lieu de positions pensées pour le 16:9 :
+//   - chaque bloc (plafond, montant de chaque côté, boîtier de chaque côté, bas = tableau de bord, manettes et mains, arme de
+//     chaque bras) est projeté avec vmCam (boîtes englobantes de ses pièces), puis rapetissé et déplacé pour tenir dans son
+//     rectangle de l'écran (coordonnées de -1 à 1) ; le centre (au moins 60 % de la largeur sur 55 % de la hauteur, autour du
+//     viseur et de l'horizon) reste toujours libre ;
+//   - trois niveaux (réglage dt_mech_vue de js/40) : « complet » (le plus dense, au plus 30 % de la hauteur en bas, 10 % en
+//     haut, 8 % de la largeur de chaque côté), « milieu » (par défaut : tableau de bord bas, plafond mince, montants fins, pas
+//     de boîtiers), « dégagé » (presque seulement les mains, les écrans et les armes) ;
+//   - les armes des bras sortent des coins du bas, à côté du tableau de bord, jamais devant lui ni devant le centre ;
+//   - au cell vertical : pas de boîtiers, manches cachées (seulement les mains sur les manettes), bas resserré.
+// Les calculs se font à l'inclinaison de repos de la vue (le torse ne suit pas la vue qui monte ou descend).
+const HMC = {
+  repos:.2,                                     // hbRoot.rotation.x au repos (pitch = -0.2, js/39)
+  centre:{ x:.6, y0:-.4, y1:.7 },               // zone qui reste libre (coordonnées d'écran)
+  niveaux:{
+    complet:{ rebord:.13, haut:.10, cote:.08, bas:.30, bord:.97, armes:{ x:.62, y:-.4 },  boitiers:true,  plafond:'plein', manches:true },
+    milieu: { rebord:.09, haut:.05, cote:.05, bas:.22, bord:.97, armes:{ x:.64, y:-.5 },  boitiers:false, plafond:'mince', manches:false },
+    degage: { rebord:0,   haut:0,   cote:0,   bas:.20, bord:.97, armes:{ x:.66, y:-.55 }, boitiers:false, plafond:'aucun', manches:false }
+  },
+  ecranMin:-.9,                                 // les écrans du tableau de bord restent au-dessus de cette ligne
+  armesK:.9,                                    // taille des armes des bras
+  socle:{ x:1.18, y:-.07, vertical:.5 }         // manettes un peu plus bas et plus en dehors (à côté du tableau de bord ; au cell vertical, juste à côté)
+};
+const HMCS = { cle:'', base:new Map(), v:new THREE.Vector3(), w:new THREE.Vector3(), m:new THREE.Matrix4(), box:new THREE.Box3() };
+function hmVueMax(){ return HB.vue === 'degage' || HB.vue === 'milieu' ? HB.vue : 'complet'; }
+// Boîte d'écran d'un bloc (liste d'objets) : min et max en coordonnées d'écran, centre et profondeur moyenne (espace caméra)
+function hmProj(objs, out){
+  const th = Math.tan(vmCam.fov * Math.PI / 360), as = vmCam.aspect, inv = HMCS.m.copy(vmCam.matrixWorld).invert();
+  out.x0 = out.y0 = Infinity; out.x1 = out.y1 = -Infinity; out.cx = out.cy = out.cz = 0; out.n = 0;
+  const vu = o => { for (let p = o; p; p = p.parent){ if (!p.visible) return false; if (p === vmScene) break; } return true; };
+  objs.forEach(o => {
+    if (!o || !vu(o)) return;
+    o.traverseVisible(c => {
+      if (!c.isMesh || c.isSprite) return;
+      for (let p = c; p && p !== o.parent; p = p.parent) if (p.userData.hmLibre || p.userData.hmManche) return;
+      const g = c.geometry; if (!g.boundingBox) g.computeBoundingBox();
+      const b = g.boundingBox; if (!isFinite(b.min.x)) return;
+      for (let i = 0; i < 8; i++){
+        const v = HMCS.v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(c.matrixWorld);
+        out.cx += v.x; out.cy += v.y; out.cz += v.z; out.n++;
+        v.applyMatrix4(inv); const z = Math.min(v.z, -.05);
+        const x = clamp(v.x / -z / (th * as), -3, 3), y = clamp(v.y / -z / th, -3, 3);
+        if (x < out.x0) out.x0 = x; if (x > out.x1) out.x1 = x; if (y < out.y0) out.y0 = y; if (y > out.y1) out.y1 = y;
+      }
+    });
+  });
+  if (out.n){ out.cx /= out.n; out.cy /= out.n; out.cz /= out.n; }
+  return out;
+}
+// Remet un bloc à sa place de base, puis le rapetisse (k, autour de piv) et le déplace (t), dans le repère de son parent
+function hmBase(o){ let b = HMCS.base.get(o); if (!b){ b = { p:o.position.clone(), s:o.scale.clone() }; HMCS.base.set(o, b); } return b; }
+function hmPoser(objs, k, piv, t){
+  objs.forEach(o => { const b = HMCS.base.get(o); if (!b) return; o.position.copy(b.p).sub(piv).multiplyScalar(k).add(piv).add(t); o.scale.copy(b.s).multiplyScalar(k); o.updateMatrixWorld(true); });
+}
+// Fait tenir un bloc dans un rectangle d'écran r { x0, x1, y0, y1 } ; echelle : peut rapetisser ; ecrans : garde les écrans visibles
+function hmCaser(objs, r, opt){
+  objs = objs.filter(Boolean); if (!objs.length) return;
+  const par = objs[0].parent, B = {}, piv = new THREE.Vector3(), t = new THREE.Vector3(), d = new THREE.Vector3();
+  objs.forEach(o => { const b = HMCS.base.get(o); if (b){ o.position.copy(b.p); o.scale.copy(b.s); } o.updateMatrixWorld(true); });
+  hmProj(objs, B); if (!B.n) return;
+  piv.set(B.cx, B.cy, B.cz); par.worldToLocal(piv);
+  let k = opt && opt.k || 1;
+  if (opt && opt.echelle){
+    const bw = B.x1 - B.x0, bh = Math.min(B.y1, 1.2) - Math.max(B.y0, -1);
+    k = Math.min(1, (r.x1 - r.x0) / Math.max(1e-3, bw), opt.hauteur ? (r.y1 - Math.max(r.y0, -1)) / Math.max(1e-3, bh) : 1);
+  }
+  const th = Math.tan(vmCam.fov * Math.PI / 360), as = vmCam.aspect;
+  for (let essai = 0; essai < 6; essai++){
+    t.set(0, 0, 0); hmPoser(objs, k, piv, t);
+    for (let it = 0; it < 5; it++){
+      hmProj(objs, B);
+      let dx = 0, dy = 0;
+      if (B.x1 > r.x1) dx = r.x1 - B.x1; else if (B.x0 < r.x0) dx = r.x0 - B.x0;
+      if (B.y1 > r.y1) dy = r.y1 - B.y1; else if (B.y0 < r.y0) dy = r.y0 - B.y0;
+      if (opt && opt.ax === 'droite') dx = r.x1 - B.x1; else if (opt && opt.ax === 'gauche') dx = r.x0 - B.x0;   // collé au bord voulu
+      if (opt && opt.ay === 'haut') dy = r.y1 - B.y1;
+      if (Math.abs(dx) < .004 && Math.abs(dy) < .004) break;
+      const prof = Math.max(.05, -HMCS.v.set(B.cx, B.cy, B.cz).applyMatrix4(HMCS.m.copy(vmCam.matrixWorld).invert()).z);
+      d.set(dx * th * as * prof * 1.05, dy * th * prof * 1.05, 0).applyQuaternion(vmCam.quaternion);
+      const o0 = par.worldToLocal(HMCS.w.set(0, 0, 0).applyMatrix4(vmCam.matrixWorld)).clone();
+      d.add(HMCS.w.set(0, 0, 0).applyMatrix4(vmCam.matrixWorld)); par.worldToLocal(d); d.sub(o0);
+      t.add(d); hmPoser(objs, k, piv, t);
+    }
+    if (!(opt && opt.ecrans)) break;
+    // écrans du tableau de bord encore lisibles ?
+    const e = hbEcr.getWorldPosition(HMCS.w).applyMatrix4(HMCS.m.copy(vmCam.matrixWorld).invert());
+    const ye = e.y / -Math.min(e.z, -.05) / th;
+    if (ye >= HMC.ecranMin) break;
+    k *= .88;
+  }
+  if (HMCS.dbg) HMCS.dbg.push([k.toFixed(2), B.x0.toFixed(2), B.x1.toFixed(2), B.y0.toFixed(2), B.y1.toFixed(2)].join(' '));
+}
+// Visibilité selon le niveau et le format
+function hmCadrageVoir(L, vertical){
+  if (HM.haut){ HM.haut.visible = L.plafond !== 'aucun'; HM.hautDet.visible = L.plafond === 'plein'; }
+  if (HM.rebord) HM.rebord.visible = L.rebord > 0;
+  (HM.montants || []).forEach(m => { m.visible = L.cote > 0; });
+  (HM.boitiers || []).forEach(b => { b.visible = L.boitiers && !vertical && vmCam.aspect >= 1.3; });
+  (HM.coinG || []).forEach(g => { g.visible = false; });
+  const manches = L.manches && !vertical;
+  (HM.mains || []).forEach(o => { o.racine.traverse(c => { if (c.userData.hmManche) c.visible = manches; }); });
+}
+// Place des socles des manettes donnée par js/40 (gardée tant que le format ne change pas)
+function hmSocle(m){
+  const k = vmCam.aspect.toFixed(3) + hbForme();
+  if (!m.socle.userData.hmBase || m.socle.userData.hmBase.k !== k){ const p = m.socle.position; m.socle.userData.hmBase = { k, x:p.x, y:p.y, z:p.z }; }
+  return m.socle.userData.hmBase;
+}
+function hmCadrer(){
+  const L = HMC.niveaux[hmVueMax()], vertical = vmCam.aspect < 1;
+  hmCadrageVoir(L, vertical);
+  // calculs à l'inclinaison de repos, sans balancement
+  const rx = hbRoot.rotation.x, ry = hbRoot.position.y, cy = mechCk.position.y;
+  hbRoot.rotation.x = HMC.repos; hbRoot.position.y = 0; mechCk.position.y = 0;
+  vmCam.updateMatrixWorld(true); vmScene.updateMatrixWorld(true);
+  // places de base (celles de js/39 et js/40, et les miennes à la création)
+  HMCS.base.clear();
+  const D = HB_DISPO[hbForme()] || HB_DISPO.ordi;
+  HMCS.base.set(hbBas, { p:new THREE.Vector3(vertical ? 0 : D.dx, 0, 0), s:new THREE.Vector3(1, 1, 1) });   // centré au cell vertical
+  Object.keys(mechArmsG).forEach(id => { const W = MECH_W[id]; if (W) HMCS.base.set(mechArmsG[id], { p:new THREE.Vector3(W.side === 'L' ? HB.dx : -HB.dx, 0, 0), s:new THREE.Vector3(1, 1, 1) }); });
+  HMCS.base.set(mechFlashL, { p:new THREE.Vector3(-1.05 + HB.dx, -.9, -2.62), s:new THREE.Vector3(.5, .5, 1) });
+  HMCS.base.set(mechFlashR, { p:new THREE.Vector3(1.1 - HB.dx, -.85, -2), s:new THREE.Vector3(.7, .7, 1) });
+  (HM.carter || []).forEach(c => HMCS.base.set(c.g, { p:new THREE.Vector3(c.x + (c.s > 0 ? -HB.dx : HB.dx), c.y, c.z), s:new THREE.Vector3().setScalar(HMX.carter) }));
+  if (HM.haut) HMCS.base.set(HM.haut, { p:new THREE.Vector3(0, -.17, 0), s:new THREE.Vector3(1, 1, 1) });
+  if (HM.rebord) HMCS.base.set(HM.rebord, { p:new THREE.Vector3(), s:new THREE.Vector3(1, 1, 1) });
+  (HM.montants || []).forEach(m => HMCS.base.set(m, { p:new THREE.Vector3(), s:new THREE.Vector3(1, 1, 1) }));
+  (HM.boitiers || []).forEach((b, i) => HMCS.base.set(b, { p:new THREE.Vector3((i ? 1 : -1) * .74, -.2, -.72), s:new THREE.Vector3(1, 1, 1) }));
+  // manettes : à côté du tableau de bord, un peu plus bas (js/40 les replace à chaque changement de format)
+  [hbMG, hbMD].forEach((m, i) => { const b0 = hmSocle(m); m.socle.position.set(vertical ? (i ? 1 : -1) * HMC.socle.vertical : b0.x * HMC.socle.x, b0.y + HMC.socle.y, b0.z); });
+  vmScene.updateMatrixWorld(true);
+  // plafond, montants, boîtiers
+  if (HM.haut && HM.haut.visible) hmCaser([HM.haut], { x0:-9, x1:9, y0:1 - 2 * L.haut, y1:9 });
+  if (HM.rebord && HM.rebord.visible) hmCaser([HM.rebord], { x0:-9, x1:9, y0:-9, y1:-1 + 2 * L.rebord }, { ay:'haut' });
+  (HM.montants || []).forEach((m, i) => { if (m.visible) hmCaser([m], i ? { x0:1 - 2 * L.cote, x1:9, y0:-9, y1:9 } : { x0:-9, x1:-1 + 2 * L.cote, y0:-9, y1:9 }); });
+  (HM.boitiers || []).forEach((b, i) => { if (b.visible) hmCaser([b], i ? { x0:1 - 2 * L.cote, x1:1, y0:-.9, y1:.6 } : { x0:-1, x1:-1 + 2 * L.cote, y0:-.9, y1:.6 }, { echelle:true }); });
+  // bas : tableau de bord, manettes et mains
+  hmCaser([hbBas], { x0:-L.bord, x1:L.bord, y0:-9, y1:-1 + 2 * L.bas }, { echelle:true, ecrans:true, ay:'haut' });
+  // armes des bras : dans les coins du bas, à côté du tableau de bord
+  ['L', 'R'].forEach(sd => {
+    const g = mechArmsG[mW(sd)], c = HM.carter ? HM.carter[sd === 'L' ? 0 : 1] : null;
+    const bloc = [g, c && c.g.visible ? c.g : null, sd === 'L' ? mechFlashL : mechFlashR];
+    // gardées grandes : leur coin intérieur du haut est posé au coin du rectangle, le reste sort de l'écran
+    const A = L.armes, r = sd === 'R' ? { x0:A.x, x1:9, y0:-9, y1:A.y } : { x0:-9, x1:-A.x, y0:-9, y1:A.y };
+    hmCaser(bloc, r, { k:HMC.armesK, ay:'haut', ax:sd === 'R' ? 'gauche' : 'droite' });
+  });
+  hbRoot.rotation.x = rx; hbRoot.position.y = ry; mechCk.position.y = cy;
+}
+// Chaque image : recalcule quand le format, le niveau, une arme ou les mains changent
+function hmCadrage(){
+  if (!HM.pret) return;
+  if (HB.vue === 'degage'){ hbRoot.visible = mechCk.visible; if (typeof hbEcrans === 'function') hbEcrans(1 / 60); }   // au maximum, « dégagé » garde mains, écrans (qui vivent) et armes
+  hbVieux.forEach(o => { o.visible = false; });
+  const cle = [vmCam.aspect.toFixed(3), vmCam.fov.toFixed(2), hmVueMax(), mW('L'), mW('R'), !!HM.glbPret, hbForme()].join();
+  if (cle === HMCS.cle) return;
+  HMCS.cle = cle;
+  hmCadrer();
+}
+function hmCadrageOubli(){ HMCS.cle = ''; HMCS.base.clear(); [hbMG, hbMD].forEach(m => { m.socle.userData.hmBase = null; }); }
+// Part de l'écran couverte par l'habitacle (rendu à part de vmScene, transparence lue) : pour les captures et le test
+function hmMesure(w){
+  w = w || 192; const h = Math.max(8, Math.round(w / vmCam.aspect));
+  const rt = new THREE.WebGLRenderTarget(w, h), px = new Uint8Array(w * h * 4);
+  const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(vmScene, vmCam);
+  renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); rt.dispose();
+  const plein = (x, y) => px[((h - 1 - y) * w + x) * 4 + 3] > 128;   // y depuis le haut
+  const ligne = (y, a, b) => { let n = 0; for (let x = Math.floor(a * w); x < Math.floor(b * w); x++) n += plein(x, y); return n / Math.max(1, Math.floor(b * w) - Math.floor(a * w)); };
+  const col = (x, a, b) => { let n = 0; for (let y = Math.floor(a * h); y < Math.floor(b * h); y++) n += plein(x, y); return n / Math.max(1, Math.floor(b * h) - Math.floor(a * h)); };
+  let bas = 0; for (let y = h - 1; y >= 0 && ligne(y, .3, .7) > .5; y--) bas++;
+  let haut = 0; for (let y = 0; y < h && ligne(y, .2, .8) > .5; y++) haut++;
+  let g = 0; for (let x = 0; x < w && col(x, .3, .7) > .5; x++) g++;
+  let d = 0; for (let x = w - 1; x >= 0 && col(x, .3, .7) > .5; x--) d++;
+  let zc = 0, zn = 0; for (let y = Math.floor(.15 * h); y < Math.floor(.7 * h); y++) for (let x = Math.floor(.2 * w); x < Math.floor(.8 * w); x++){ zn++; zc += plein(x, y); }
+  let tot = 0; for (let i = 3; i < px.length; i += 4) tot += px[i] > 128;
+  const pc = v => Math.round(v * 1000) / 10;
+  return { bas:pc(bas / h), haut:pc(haut / h), gauche:pc(g / w), droite:pc(d / w), centre:pc(zc / zn), total:pc(tot / (w * h)) };
+}
+// Boîtes de chaque pièce visible (test : rien dans la zone centrale)
+function hmDansCentre(){
+  const rx = hbRoot.rotation.x, ry = hbRoot.position.y, cy = mechCk.position.y;
+  hbRoot.rotation.x = HMC.repos; hbRoot.position.y = 0; mechCk.position.y = 0;
+  vmCam.updateMatrixWorld(true); vmScene.updateMatrixWorld(true);
+  const C = HMC.centre, dans = [], B = {};
+  vmCam.children.forEach(o => o.traverseVisible(c => {
+    if (!c.isMesh || c.isSprite) return;
+    hmProj([c], B); if (!B.n) return;
+    if (B.x1 > -C.x && B.x0 < C.x && B.y1 > C.y0 && B.y0 < C.y1) dans.push((c.name || c.geometry.type) + ' ' + [B.x0, B.x1, B.y0, B.y1].map(v => v.toFixed(2)).join(','));
+  }));
+  hbRoot.rotation.x = rx; hbRoot.position.y = ry; mechCk.position.y = cy;
+  return dans;
+}
+window.__cadrage = { HMCS, HMC, hmCadrer, hmCadrage, hmProj, mesure:hmMesure, dansCentre:hmDansCentre };
 
 // Accès pour les tests automatiques
 window.__mainsMax = { HMG, hmGlbCharger, hmGlbParse, hmGlbLiberer, hmGlbDetacher, HMM, hmCapsule, hmBoite, hmEnrouler, hmMainCreer, hmMainsImage };

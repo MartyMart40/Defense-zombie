@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai de modèle : arbres de la rue</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #9fb3c8; color: #f2f4f6; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; left: 12px; top: 10px; max-width: 64ch; line-height: 1.4; pointer-events: none;
+          background: rgba(10, 14, 18, .55); padding: 8px 10px; border-radius: 6px; }
+  #boutons { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #222831; color: #e8ecf0; border: 1px solid #3a4350; border-radius: 6px; padding: 8px 12px; font: inherit; }
+</style>
+</head>
+<body>
+<div id="info">Arbres générés par Blender (outils/blender/arbres.py). Chargement...</div>
+<div id="boutons">
+  <button data-a="moment">Jour / coucher</button>
+  <button data-a="vent">Vent</button>
+  <button data-a="avance">Avancer</button>
+  <button data-a="loin">Tout en éloigné</button>
+</div>
+<script src="../lib/three.min.js"></script>
+<script src="../lib/three-gltf.js"></script>
+<script>
+'use strict';
+// Page d'essai autonome : allée de 40 arbres (modeles/arbres.glb) en instances, deux niveaux de détail,
+// brise sur le feuillage par le nuanceur, lumière de jour ou de coucher du soleil.
+// Paramètres : ?moment=jour|coucher  &fige=1 (temps arrêté, pour les captures)  &vue=proche|allee|haut  &loin=0 (tout en éloigné)
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const info = document.getElementById('info');
+  const ETAT = window.ETAT = { charge: false, erreur: null, appels: 0, triangles: 0, proches: 0, eloignes: 0, objets: [] };
+
+  // ---- hasard à graine (même allée à chaque fois)
+  let graine = 12345;
+  function R() { graine = (graine * 16807) % 2147483647; return (graine - 1) / 2147483646; }
+  function entre(a, b) { return a + (b - a) * R(); }
+
+  const rendu = new THREE.WebGLRenderer({ antialias: true });
+  rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  rendu.setSize(innerWidth, innerHeight);
+  rendu.outputEncoding = THREE.sRGBEncoding;
+  rendu.toneMapping = THREE.ACESFilmicToneMapping;
+  rendu.physicallyCorrectLights = true;
+  rendu.shadowMap.enabled = true;
+  rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(rendu.domElement);
+
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 400);
+
+  // ---- lumière : ciel, soleil (avec ombres), réglée selon le moment
+  const ciel = new THREE.HemisphereLight(0xbfd4ff, 0x4a4030, 1.0);
+  scene.add(ciel);
+  const soleil = new THREE.DirectionalLight(0xffffff, 3);
+  soleil.castShadow = true;
+  soleil.shadow.mapSize.set(2048, 2048);
+  Object.assign(soleil.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
+  soleil.shadow.bias = -0.0006; soleil.shadow.normalBias = 0.04;
+  scene.add(soleil); scene.add(soleil.target);
+
+  // dôme du ciel en dégradé
+  const cielMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { haut: { value: new THREE.Color() }, bas: { value: new THREE.Color() }, soleilDir: { value: new THREE.Vector3() }, soleilCol: { value: new THREE.Color() } },
+    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 haut; uniform vec3 bas; uniform vec3 soleilDir; uniform vec3 soleilCol; varying vec3 vD;' +
+      'void main(){ float t = clamp(vD.y * 1.6 + 0.08, 0.0, 1.0); vec3 c = mix(bas, haut, pow(t, 0.7));' +
+      ' float s = max(dot(normalize(vD), soleilDir), 0.0); c += soleilCol * (pow(s, 600.0) * 30.0 + pow(s, 12.0) * 0.6);' +
+      ' gl_FragColor = vec4(c, 1.0); }'
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), cielMat);
+  scene.add(dome);
+
+  const MOMENTS = {
+    jour: { soleil: [0.45, 0.62, -0.35], soleilCol: 0xfff1de, soleilI: 3.2, ciel: 0xbfd6ff, sol: 0x55503e, cielI: 1.1,
+            haut: 0x4f86c9, bas: 0xc9dcef, brume: 0xbfd0e2, expo: 1.0 },
+    coucher: { soleil: [-0.25, 0.12, -0.96], soleilCol: 0xff9a4a, soleilI: 3.6, ciel: 0x8a7fb0, sol: 0x3a2a22, cielI: 0.65,
+               haut: 0x2d3a6a, bas: 0xf2925a, brume: 0xc98a6a, expo: 1.05 }
+  };
+  let moment = Q.get('moment') === 'coucher' ? 'coucher' : 'jour';
+  const soleilDir = new THREE.Vector3();
+  function appliquerMoment() {
+    const M = MOMENTS[moment];
+    soleilDir.set(M.soleil[0], M.soleil[1], M.soleil[2]).normalize();
+    soleil.color.setHex(M.soleilCol); soleil.intensity = M.soleilI;
+    ciel.color.setHex(M.ciel); ciel.groundColor.setHex(M.sol); ciel.intensity = M.cielI;
+    cielMat.uniforms.haut.value.setHex(M.haut).convertSRGBToLinear();
+    cielMat.uniforms.bas.value.setHex(M.bas).convertSRGBToLinear();
+    cielMat.uniforms.soleilDir.value.copy(soleilDir);
+    cielMat.uniforms.soleilCol.value.setHex(M.soleilCol).convertSRGBToLinear();
+    scene.fog = new THREE.Fog(new THREE.Color(M.brume).convertSRGBToLinear(), 40, 260);
+    rendu.toneMappingExposure = M.expo;
+    U.soleilCoul.value.setHex(M.soleilCol).convertSRGBToLinear().multiplyScalar(M.soleilI * 0.35);
+  }
+
+  // ---- sol : herbe, trottoirs, rue (textures dessinées sur toile)
+  function toile(taille, dessin) {
+    const c = document.createElement('canvas'); c.width = c.height = taille; dessin(c.getContext('2d'), taille);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = 8; return t;
+  }
+  function grains(g, n, s, couleurs, rmin, rmax) {
+    for (let i = 0; i < n; i++) { g.fillStyle = couleurs[(R() * couleurs.length) | 0]; g.globalAlpha = entre(.15, .5);
+      g.beginPath(); g.arc(R() * s, R() * s, entre(rmin, rmax), 0, 7); g.fill(); }
+    g.globalAlpha = 1;
+  }
+  const texHerbe = toile(512, (g, s) => { g.fillStyle = '#4b5a2c'; g.fillRect(0, 0, s, s);
+    grains(g, 3000, s, ['#5d6c33', '#3d4a24', '#6b6a38', '#55432a'], 2, 9); });
+  texHerbe.repeat.set(30, 40);
+  const texRue = toile(512, (g, s) => { g.fillStyle = '#3b3a39'; g.fillRect(0, 0, s, s);
+    grains(g, 5000, s, ['#4a4846', '#2e2d2c', '#555350'], 1, 4); });
+  texRue.repeat.set(3, 50);
+  const texTrot = toile(256, (g, s) => { g.fillStyle = '#8a857c'; g.fillRect(0, 0, s, s);
+    grains(g, 800, s, ['#99948a', '#7a756d'], 1, 3); g.strokeStyle = '#5f5a53'; g.lineWidth = 3;
+    for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(0, k * s / 4); g.lineTo(s, k * s / 4); g.stroke(); } });
+  texTrot.repeat.set(1, 50);
+  function plaque(l, p, x, z, tex, y) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(l, p), new THREE.MeshStandardMaterial({ map: tex, roughness: .95 }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y || 0, z); m.receiveShadow = true; scene.add(m); return m;
+  }
+  plaque(300, 400, 0, -120, texHerbe, 0);
+  plaque(16, 400, 0, -120, texRue, 0.02);
+  plaque(4, 400, -10, -120, texTrot, 0.12); plaque(4, 400, 10, -120, texTrot, 0.12);
+
+  // ---- brise et lumière à travers les feuilles : nuanceur ajouté aux matériaux du modèle
+  const U = { temps: { value: 0 }, vent: { value: 1 }, soleilVue: { value: new THREE.Vector3() }, soleilCoul: { value: new THREE.Color() } };
+  const VENT_VERTEX = [
+    '#include <begin_vertex>',
+    '{',
+    '  vec3 bI = vec3(0.0);',
+    '  #ifdef USE_INSTANCING',
+    '    bI = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);',
+    '  #endif',
+    '  float hV = max(position.y, 0.0);',
+    '  float wV = hV * hV * 0.0032 * uVent;',            // 15 cm au sommet d'un sapin de 7 m
+    '  float ph = bI.x * 0.21 + bI.z * 0.17;',
+    '  float sV = sin(uTemps * 1.15 + ph) * 0.65 + sin(uTemps * 2.05 + ph * 1.6) * 0.35;',
+    '  transformed.x += sV * wV;',
+    '  transformed.z += sin(uTemps * 0.83 + ph * 1.3) * wV * 0.45;',
+    '  #ifdef FEUILLAGE',
+    '    float fl = sin(uTemps * 6.5 + dot(position, vec3(4.1, 3.3, 5.7)) + ph) * 0.03 * uVent * clamp(hV * 0.5, 0.0, 1.0);',
+    '    transformed += normal * fl;',
+    '  #endif',
+    '}'
+  ].join('\n');
+  function avecVent(mat, feuillage, profondeur) {
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.uTemps = U.temps; sh.uniforms.uVent = U.vent;
+      sh.vertexShader = (feuillage ? '#define FEUILLAGE\n' : '') + 'uniform float uTemps;\nuniform float uVent;\n' +
+        sh.vertexShader.replace('#include <begin_vertex>', VENT_VERTEX);
+      if (feuillage && !profondeur) {
+        sh.uniforms.uSoleilVue = U.soleilVue; sh.uniforms.uSoleilCoul = U.soleilCoul;
+        // normales tournées vers l'extérieur du houppier : on garde la même des deux côtés de la carte
+        sh.fragmentShader = 'uniform vec3 uSoleilVue;\nuniform vec3 uSoleilCoul;\n' + sh.fragmentShader
+          .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal = normal * faceDirection;', ''))
+          .replace('#include <tonemapping_fragment>',
+            '{ float tr = pow(max(dot(normalize(-vViewPosition), uSoleilVue), 0.0), 5.0);\n' +
+            '  gl_FragColor.rgb += diffuseColor.rgb * uSoleilCoul * tr; }\n#include <tonemapping_fragment>');
+      }
+    };
+    mat.customProgramCacheKey = function () { return (feuillage ? 'f' : 'b') + (profondeur ? 'p' : 'c'); };
+  }
+
+  // ---- modèles
+  const MODELES = {};   // nom -> [{ geo, mat, profondeur }]
+  const TEINTES = [0xd9822f, 0xb4532a, 0x6e8f3a, 0xe0a640, 0x9a3f24];   // orange, roux, vert, jaune, rouge brun
+  function preparer(mat) {
+    const feuillage = mat.alphaTest > 0 || (mat.map && mat.name !== 'ecorce' && mat.name !== 'ecorce_sapin' && mat.name !== 'souche_coupe');
+    if (feuillage) { mat.alphaTest = 0.45; mat.transparent = false; mat.side = THREE.DoubleSide; }
+    if (mat.name === 'feuilles' || mat.name === 'loin_feuilles') mat.color.setRGB(1, 1, 1);   // teinte par instance
+    mat.envMapIntensity = 1;
+    avecVent(mat, feuillage, false);
+    const prof = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: feuillage ? mat.map : null, alphaTest: feuillage ? 0.45 : 0 });
+    avecVent(prof, feuillage, true);
+    return { feuillage, prof };
+  }
+
+  // ---- allée : 40 arbres, plus buissons, herbes et souches
+  const PLAN = [];   // { nom, x, z, ry, s, teinte }
+  const ARBRES = ['sapin_a', 'sapin_b', 'feuillu_a', 'feuillu_b', 'sapin_a', 'feuillu_a', 'feuillu_b', 'sapin_b', 'arbre_mort'];
+  for (let i = 0; i < 40; i++) {
+    const cote = i % 2 ? 1 : -1, z = -2 - Math.floor(i / 2) * 8.5 + entre(-1.5, 1.5);
+    const nom = ARBRES[(R() * ARBRES.length) | 0];
+    PLAN.push({ nom, x: cote * entre(13.5, 15.5), z, ry: entre(0, 6.28), s: entre(.85, 1.25), teinte: TEINTES[(R() * TEINTES.length) | 0] });
+  }
+  for (let i = 0; i < 34; i++) { const c = R() < .5 ? -1 : 1;
+    PLAN.push({ nom: 'buisson', x: c * entre(12.5, 18), z: entre(-170, 2), ry: entre(0, 6.28), s: entre(.7, 1.3), teinte: 0x7d9a48 }); }
+  for (let i = 0; i < 120; i++) { const c = R() < .5 ? -1 : 1;
+    PLAN.push({ nom: 'herbes', x: c * entre(12.2, 22), z: entre(-170, 4), ry: entre(0, 6.28), s: entre(.7, 1.4) }); }
+  for (let i = 0; i < 6; i++) { const c = R() < .5 ? -1 : 1;
+    PLAN.push({ nom: 'souche', x: c * entre(13, 17), z: entre(-150, 0), ry: entre(0, 6.28), s: entre(.8, 1.2) }); }
+
+  const LOTS = {};   // nom -> { proche: [InstancedMesh], loin: [InstancedMesh], items: [] }
+  let distLoin = Q.has('loin') ? parseFloat(Q.get('loin')) : 38;
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color(), _y = new THREE.Vector3(0, 1, 0);
+
+  function prims(obj) {
+    const l = [];
+    if (!obj) return l;
+    obj.traverse(o => { if (o.isMesh) l.push(o); });
+    return l;
+  }
+  function lot(nom, items, racine) {
+    const L = { proche: [], loin: [], items };
+    for (const [cle, src] of [['proche', racine.getObjectByName(nom)], ['loin', racine.getObjectByName(nom + '_loin')]]) {
+      for (const m of prims(src)) {
+        const p = preparer(m.material);
+        const im = new THREE.InstancedMesh(m.geometry, m.material, items.length);
+        im.castShadow = true; im.receiveShadow = true; im.customDepthMaterial = p.prof; im.frustumCulled = false;
+        im.count = 0;
+        if (m.material.name === 'feuilles' || m.material.name === 'loin_feuilles') {
+          items.forEach((it, i) => im.setColorAt(i, _c.setHex(it.teinte).convertSRGBToLinear()));
+        }
+        scene.add(im); L[cle].push(im);
+        ETAT.objets.push(nom + (cle === 'loin' ? '_loin' : '') + ' / ' + m.material.name + ' : ' + ((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3) + ' tri.');
+      }
+    }
+    LOTS[nom] = L;
+  }
+  function repartir() {
+    let np = 0, nl = 0;
+    for (const nom in LOTS) {
+      const L = LOTS[nom]; let ip = 0, il = 0;
+      for (let i = 0; i < L.items.length; i++) {
+        const it = L.items[i];
+        _p.set(it.x, 0, it.z); _q.setFromAxisAngle(_y, it.ry); _s.setScalar(it.s); _m.compose(_p, _q, _s);
+        const d = Math.hypot(cam.position.x - it.x, cam.position.z - it.z);
+        const loin = L.loin.length && (d > distLoin);
+        const tab = loin ? L.loin : L.proche, k = loin ? il++ : ip++;
+        for (const im of tab) {
+          im.setMatrixAt(k, _m);
+          if (im.instanceColor && it.teinte !== undefined) im.setColorAt(k, _c.setHex(it.teinte).convertSRGBToLinear());
+        }
+        if (L.loin.length) { if (loin) nl++; else np++; }
+      }
+      for (const im of L.proche) { im.count = ip; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+      for (const im of L.loin) { im.count = il; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+    }
+    ETAT.proches = np; ETAT.eloignes = nl;
+  }
+
+  new THREE.GLTFLoader().load('../modeles/arbres.glb', function (gltf) {
+    const racine = gltf.scene;
+    const parNom = {};
+    PLAN.forEach(it => (parNom[it.nom] = parNom[it.nom] || []).push(it));
+    for (const nom in parNom) lot(nom, parNom[nom], racine);
+    ETAT.charge = true;
+    repartir();
+  }, undefined, function (e) { ETAT.erreur = String(e && e.message || e); info.textContent = 'Erreur de chargement : ' + ETAT.erreur; });
+
+  // ---- caméra
+  const VUES = {
+    allee: { p: [0.6, 3.4, 8], c: [0, 3.2, -40] },
+    proche: { p: [-5.5, 2.6, -14], c: [-14, 4.2, -22] },
+    haut: { p: [9, 14, 14], c: [0, 2, -30] }
+  };
+  let vue = VUES[Q.get('vue')] || VUES.allee, avance = !Q.has('fige') && !Q.has('vue'), z0 = 0;
+  const fige = Q.has('fige');
+  appliquerMoment();
+
+  document.getElementById('boutons').addEventListener('click', function (ev) {
+    const a = ev.target && ev.target.dataset.a; if (!a) return;
+    if (a === 'moment') { moment = moment === 'jour' ? 'coucher' : 'jour'; appliquerMoment(); }
+    if (a === 'vent') U.vent.value = U.vent.value ? 0 : 1;
+    if (a === 'avance') avance = !avance;
+    if (a === 'loin') { distLoin = distLoin > 0 ? 0 : 38; }
+  });
+  addEventListener('resize', function () { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); rendu.setSize(innerWidth, innerHeight); });
+
+  const horloge = new THREE.Clock(); let n = 0, fps = 0, tf = 0, nf = 0;
+  const _v = new THREE.Vector3();
+  (function image() {
+    requestAnimationFrame(image);
+    const dt = Math.min(horloge.getDelta(), 0.05);
+    U.temps.value = fige ? 3.0 : U.temps.value + dt;
+    if (avance) z0 -= dt * 4; if (z0 < -120) z0 = 0;
+    cam.position.set(vue.p[0], vue.p[1], vue.p[2] + z0); cam.lookAt(vue.c[0], vue.c[1], vue.c[2] + z0);
+    cam.updateMatrixWorld();
+    soleil.position.copy(cam.position).addScaledVector(soleilDir, 100); soleil.position.y = Math.max(soleil.position.y, 12);
+    soleil.target.position.set(cam.position.x, 0, cam.position.z - 30);
+    soleilDir.copy(soleil.position).sub(soleil.target.position).normalize();
+    dome.position.copy(cam.position);
+    _v.copy(soleilDir).negate().transformDirection(cam.matrixWorldInverse); U.soleilVue.value.copy(_v);
+    if (ETAT.charge && (n++ % 8 === 0)) repartir();
+    rendu.render(scene, cam);
+    ETAT.appels = rendu.info.render.calls; ETAT.triangles = rendu.info.render.triangles;
+    nf++; tf += dt; if (tf > 0.5) { fps = nf / tf; nf = 0; tf = 0; }
+    if (ETAT.charge) info.textContent = 'Allée de 40 arbres (+ buissons, herbes, souches) en instances. Appels de dessin : ' + ETAT.appels +
+      ' (avec les ombres), triangles : ' + ETAT.triangles + '. Arbres proches : ' + ETAT.proches + ', éloignés : ' + ETAT.eloignes +
+      '. Brise : ' + (U.vent.value ? 'oui' : 'non') + '. ' + fps.toFixed(0) + ' images/s.';
+  })();
+})();
+</script>
+</body>
+</html>

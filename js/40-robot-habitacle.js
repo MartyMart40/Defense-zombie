@@ -20,7 +20,7 @@
 //   partagé, une seule texture d'écrans redessinée au plus 10 fois par seconde), aucune lumière de plus.
 
 const HB = {
-  vue: store.get('dt_mech_vue', 'complet') === 'degage' ? 'degage' : 'complet',
+  vue: (v => v === 'degage' || v === 'milieu' ? v : 'complet')(store.get('dt_mech_vue', 'milieu')),   // « milieu » (dossier 143) : comme « complet » hors du robot au maximum
   phi:0, m:0, dip:0, yawP:0, lastDist:0, lastYaw:0, lastPitch:0, vx:0, vz:0, rate:0, pas:0, init:false,
   gL:{ x:0, z:0 }, gR:{ x:0, z:0 }, trig:0, btn:0, aspect:0, fov:0, ecrT:0, ecrK:'', dx:0
 };
@@ -331,7 +331,7 @@ const hbLisse = (a, b, dt, k) => a + (b - a) * Math.min(1, dt * k);
 function hbImage(dt){
   const on = MECH.on && (state === 'mech' || state === 'mechover');
   hbJ.visible = on;
-  const complet = on && HB.vue === 'complet';
+  const complet = on && HB.vue !== 'degage';
   hbRoot.visible = complet && mechCk.visible;
   hbVieux.forEach(o => { o.visible = !complet; });
   hbHUD(complet);
@@ -368,16 +368,17 @@ Jeu.on('image', dt => { try { hbImage(dt); } catch (e) { errNote(e); } });
 
 /* ---------- Réglage dans la Pause : habitacle complet ou dégagé ---------- */
 function hbVue(v){
-  HB.vue = v === 'degage' ? 'degage' : 'complet'; store.set('dt_mech_vue', HB.vue);
+  HB.vue = v === 'degage' || v === 'milieu' ? v : 'complet'; store.set('dt_mech_vue', HB.vue);
   const b = $('mkVue'); if (b) b.textContent = hbVueTexte();
   return HB.vue;
 }
-const hbVueTexte = () => 'Habitacle : ' + (HB.vue === 'complet' ? 'complet' : 'dégagé');
+const hbMax = () => typeof styleRobotMax === 'function' && styleRobotMax();   // trois niveaux seulement au maximum (js/88)
+const hbVueTexte = () => 'Habitacle : ' + (HB.vue === 'degage' ? 'dégagé' : HB.vue === 'milieu' && hbMax() ? 'intermédiaire' : 'complet');
 function hbBoutonPause(){
   if (!MECH.paused || mechPanel.classList.contains('hide') || $('mkVue')) return;
   const bs = mechPanel.querySelector('.mk-btns'); if (!bs) return;
   const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.id = 'mkVue'; b.textContent = hbVueTexte();
-  b.addEventListener('click', () => hbVue(HB.vue === 'complet' ? 'degage' : 'complet'));
+  b.addEventListener('click', () => hbVue(hbMax() ? ({ milieu:'degage', degage:'complet', complet:'milieu' })[HB.vue] : HB.vue === 'degage' ? 'complet' : 'degage'));
   const q = bs.lastElementChild; bs.insertBefore(b, q);
 }
 try { const _p = mechPause; mechPause = function(){ const r = _p.apply(this, arguments); try { hbBoutonPause(); } catch (e) { errNote(e); } return r; }; mechPause.again = _p.again; } catch (e) { errNote(e); }

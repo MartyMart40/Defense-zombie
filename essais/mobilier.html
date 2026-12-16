@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai : mobilier de rue</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07090d; color: #d8dde3; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; left: 12px; top: 10px; max-width: 62ch; line-height: 1.4; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #boutons { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #222831; color: #e8ecf0; border: 1px solid #3a4350; border-radius: 6px; padding: 8px 12px; font: inherit; }
+  button:active { background: #303846; }
+</style>
+</head>
+<body>
+<div id="info">Mobilier de rue généré par Blender (outils/blender/mobilier.py). Chargement...</div>
+<div id="boutons">
+  <button data-a="nuit">Nuit / soir</button>
+  <button data-a="tourne">Tourner</button>
+  <button data-a="vue">Vue suivante</button>
+</div>
+<script src="../lib/three.min.js"></script>
+<script src="../lib/three-gltf.js"></script>
+<script src="../lib/three-effets.js"></script>
+<script src="../lib/three-hd.js"></script>
+<script>
+'use strict';
+// Page d'essai autonome : charge modeles/mobilier.glb dans Three.js r128 et pose tout le mobilier en instances
+// (un InstancedMesh par pièce et par matériau) dans une rue de nuit. Lampadaires et feux allumés.
+// Paramètres pour les captures : ?vue=0..3 &soir (lumière de soir au lieu de la nuit) &nb=1 (densité).
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const info = document.getElementById('info');
+  const ETAT = window.ETAT = { charge: false, erreur: null, objets: [], triangles: 0, appels: 0, instances: 0, tris_scene: 0 };
+  let nuit = !Q.has('soir'), tourne = false, vue = +(Q.get('vue') || 0);
+
+  const rendu = new THREE.WebGLRenderer({ antialias: true });
+  rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  rendu.setSize(innerWidth, innerHeight);
+  rendu.outputEncoding = THREE.sRGBEncoding;
+  rendu.toneMapping = THREE.ACESFilmicToneMapping;
+  rendu.physicallyCorrectLights = true;
+  rendu.shadowMap.enabled = true;
+  rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(rendu.domElement);
+
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 400);
+  const brume = new THREE.FogExp2(0x0a0d14, 0.012); scene.fog = brume;
+
+  // Sol : chaussée et trottoirs dessinés au canevas (bruit, lignes, taches)
+  function canevas(w, h, dessin) { const c = document.createElement('canvas'); c.width = w; c.height = h; dessin(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t; }
+  let gr = 7; const R = () => { gr = (gr * 16807) % 2147483647; return (gr - 1) / 2147483646; };
+  const asphalte = canevas(512, 512, (g, w, h) => {
+    g.fillStyle = '#26262a'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9000; i++) { const v = 25 + R() * 40 | 0; g.fillStyle = `rgb(${v},${v},${v + 3})`; g.fillRect(R() * w, R() * h, 1.5, 1.5); }
+    for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(10,10,12,${.15 + R() * .2})`; g.beginPath(); g.ellipse(R() * w, R() * h, 20 + R() * 60, 10 + R() * 40, R() * 3, 0, 7); g.fill(); }
+  });
+  asphalte.repeat.set(5, 36);
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(26, 200), new THREE.MeshStandardMaterial({ map: asphalte, roughness: .82, color: 0xb0b0b0 }));
+  sol.rotation.x = -Math.PI / 2; sol.position.z = -80; sol.receiveShadow = true; scene.add(sol);
+  const ligne = new THREE.Mesh(new THREE.PlaneGeometry(.18, 200), new THREE.MeshStandardMaterial({ color: 0x9a8a40, roughness: .7 }));
+  ligne.rotation.x = -Math.PI / 2; ligne.position.set(0, .005, -80); ligne.receiveShadow = true; scene.add(ligne);
+  const dalle = canevas(256, 256, (g, w, h) => { g.fillStyle = '#4a4844'; g.fillRect(0, 0, w, h); for (let i = 0; i < 4000; i++) { const v = 60 + R() * 30 | 0; g.fillStyle = `rgb(${v},${v - 2},${v - 5})`; g.fillRect(R() * w, R() * h, 2, 2); } g.strokeStyle = '#2a2826'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); });
+  dalle.repeat.set(2, 100);
+  [-1, 1].forEach(s => {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(4, .15, 200), new THREE.MeshStandardMaterial({ map: dalle, roughness: .9 }));
+    t.position.set(s * 15, .075, -80); t.receiveShadow = true; scene.add(t);
+    const f = new THREE.Mesh(new THREE.BoxGeometry(10, 14, 200), new THREE.MeshStandardMaterial({ color: 0x2a2220, roughness: .95 }));
+    f.position.set(s * 22, 7, -80); f.receiveShadow = true; scene.add(f);
+  });
+
+  // Lumières : lune froide avec ombres, ciel faible ; de soir : soleil bas et chaud
+  const hemi = new THREE.HemisphereLight(0x3a4a6a, 0x0a0806, .35); scene.add(hemi);
+  const lune = new THREE.DirectionalLight(0x9ab0ff, .5);
+  lune.position.set(-20, 30, 10); lune.target.position.set(0, 0, -40); scene.add(lune, lune.target);
+  lune.castShadow = true; lune.shadow.mapSize.set(2048, 2048);
+  Object.assign(lune.shadow.camera, { left: -40, right: 40, top: 60, bottom: -60, near: 1, far: 120 });
+  lune.shadow.bias = -0.0006; lune.shadow.normalBias = .03;
+  const sousLampes = []; // une lumière sous chaque lanterne (plafonnée)
+
+  // Environnement HDR (reflets des métaux) si disponible
+  const pm = new THREE.PMREMGenerator(rendu);
+  function envCharger(nom) {
+    if (!THREE.EXRLoader) return;
+    new THREE.EXRLoader().load('../hdri/' + nom, t => { const e = pm.fromEquirectangular(t).texture; scene.environment = e; t.dispose(); }, undefined, () => {});
+  }
+
+  // Éclat des lampes (bloom) par-dessus
+  let compo = null;
+  if (THREE.EffectComposer && THREE.UnrealBloomPass) {
+    compo = new THREE.EffectComposer(rendu);
+    compo.addPass(new THREE.RenderPass(scene, cam));
+    compo.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .7, .5, .82));
+  }
+
+  const MATS = {};
+  function ambiance() {
+    scene.background = new THREE.Color(nuit ? 0x06080e : 0x8a6a5a);
+    brume.color.set(nuit ? 0x0a0d14 : 0x8a6a5a); brume.density = nuit ? .012 : .006;
+    hemi.intensity = nuit ? .35 : 1.2; hemi.color.set(nuit ? 0x3a4a6a : 0xffc8a0);
+    lune.intensity = nuit ? .5 : 3.2; lune.color.set(nuit ? 0x9ab0ff : 0xffb070);
+    lune.position.set(nuit ? -20 : -30, nuit ? 30 : 9, nuit ? 10 : -20);
+    rendu.toneMappingExposure = nuit ? 1.3 : .9;
+    // Le jeu règle l'allumage par l'intensité émissive de chaque matériau
+    const em = { lanterne_verre: nuit ? 6 : 1.2, feu_rouge: 8, feu_jaune: .25, feu_vert: .25 };
+    for (const k in em) if (MATS[k]) MATS[k].emissiveIntensity = em[k];
+    sousLampes.forEach(l => { l.visible = nuit; });
+    envCharger(nuit ? 'night.exr' : 'sunset.exr');
+  }
+
+  // Disposition : [nom, x, z, rotation Y, échelle]
+  const POSE = [];
+  const nb = Math.max(1, +(Q.get('nb') || 1));
+  for (let z = -8; z > -170; z -= 26) { POSE.push(['lampadaire', -14, z, 0]); POSE.push(['lampadaire', 14, z - 13, Math.PI]); }
+  POSE.push(['feu_circulation', -12.6, -46, 0]); POSE.push(['feu_circulation', 12.6, -112, Math.PI]);
+  for (let i = 0; i < 12 * nb; i++) {
+    const z = -6 - R() * 150;
+    POSE.push(['baril', (R() < .5 ? -1 : 1) * (5 + R() * 7), z, R() * 6.3]);
+    if (i % 2) POSE.push(['baril_eventre', (R() - .5) * 20, z - 7, R() * 6.3]);
+    POSE.push(['cone', (R() - .5) * 18, z - 3, R() * 6.3]);
+    POSE.push(['cone', (R() - .5) * 18, z - 4, R() * 6.3]);
+  }
+  for (let i = 0; i < 8 * nb; i++) {
+    const z = -10 - R() * 150;
+    POSE.push([['gravats_briques', 'gravats_beton', 'gravats_ferraille'][i % 3], (R() < .5 ? -1 : 1) * (8 + R() * 4), z, R() * 6.3]);
+    POSE.push([R() < .5 ? 'bloc_beton' : 'bloc_beton_casse', (R() - .5) * 14, z - 9, (R() - .5) * 1.2 + (R() < .5 ? 0 : 1.57)]);
+  }
+  for (let i = 0; i < 6 * nb; i++) {
+    const z = -12 - i * 24 - R() * 8, s = i % 2 ? -1 : 1;
+    POSE.push(['borne_fontaine', s * 13.6, z, R() * 6.3]);
+    POSE.push(['banc', s * 15.8, z - 6, s > 0 ? -Math.PI / 2 : Math.PI / 2]);
+    POSE.push([i % 2 ? 'benne' : 'poubelle_renversee', s * 15.5, z - 12, s > 0 ? -Math.PI / 2 : Math.PI / 2]);
+    POSE.push(['palette', s * (9 + R() * 3), z - 16, R() * 6.3]);
+    POSE.push(['caisse', s * (10 + R() * 2), z - 17, R() * 6.3]);
+    POSE.push(['panneau_tordu', s * 13.4, z - 20, R() * 6.3]);
+  }
+  [-30, -70, -130].forEach((z, i) => {
+    POSE.push(['barricade', -4 + i * 3, z, 0]); POSE.push(['sacs_sable', 3.5 - i * 2, z - .5, .1]);
+    POSE.push(['sacs_sable', 6 - i * 2, z + .3, -.2]);
+  });
+
+  const VUES = [
+    { p: [1.5, 1.8, 6], c: [0, 1.5, -30] },
+    { p: [-6, 2.4, -20], c: [-12, 1, -34] },
+    { p: [6, 6.5, -36], c: [-3, 5, -48] },
+    { p: [2, 1.4, -21], c: [-2, .6, -32] },
+  ];
+
+  new THREE.GLTFLoader().load('../modeles/mobilier.glb', gltf => {
+    try {
+      const racine = gltf.scene; racine.updateMatrixWorld(true);
+      // Chaque objet nommé du GLB : un ou plusieurs maillages (un par matériau)
+      const pieces = {};
+      racine.children.forEach(o => {
+        const ms = []; o.traverse(m => { if (m.isMesh) ms.push(m); });
+        let tri = 0; ms.forEach(m => { tri += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; });
+        pieces[o.name] = { ms, tri };
+        ETAT.objets.push({ nom: o.name, triangles: tri, materiaux: ms.map(m => m.material.name) });
+        ETAT.triangles += tri;
+        ms.forEach(m => { MATS[m.material.name] = m.material; m.material.envMapIntensity = .8; });
+      });
+      const O = new THREE.Object3D();
+      const parNom = {};
+      POSE.forEach(p => { (parNom[p[0]] = parNom[p[0]] || []).push(p); });
+      for (const nom in parNom) {
+        const pc = pieces[nom]; if (!pc) { console.warn('absent', nom); continue; }
+        const L = parNom[nom];
+        pc.ms.forEach(m => {
+          const im = new THREE.InstancedMesh(m.geometry, m.material, L.length);
+          L.forEach((p, i) => {
+            O.position.set(p[1], nom === 'borne_fontaine' || nom === 'banc' || nom === 'lampadaire' || nom === 'panneau_tordu' || nom === 'poubelle_renversee' || nom === 'benne' ? .15 : 0, p[2]);
+            O.rotation.set(0, p[3], 0); O.scale.setScalar(1); O.updateMatrix();
+            im.setMatrixAt(i, O.matrix.clone().multiply(m.matrixWorld));
+          });
+          im.castShadow = true; im.receiveShadow = true; scene.add(im);
+          ETAT.instances += L.length; ETAT.tris_scene += pc.tri * L.length / pc.ms.length * 0 + ((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3) * L.length;
+        });
+        if (nom === 'lampadaire') L.forEach((p, i) => {
+          if (i > 7) return;
+          const sl = new THREE.SpotLight(0xffc880, 60, 26, 1.05, .6, 2);
+          const dx = Math.cos(p[3]) * 1.36, dz = -Math.sin(p[3]) * 1.36;
+          sl.position.set(p[1] + dx, 6.95, p[2] + dz); sl.target.position.set(p[1] + dx * 2.2, 0, p[2] + dz);
+          scene.add(sl, sl.target); sousLampes.push(sl);
+        });
+      }
+      ambiance();
+      ETAT.charge = true;
+    } catch (e) { ETAT.erreur = String(e && e.stack || e); info.textContent = 'Erreur : ' + e; }
+  }, undefined, e => { ETAT.erreur = String(e && e.message || e); info.textContent = 'Erreur de chargement : ' + ETAT.erreur; });
+
+  document.getElementById('boutons').addEventListener('click', e => {
+    const a = e.target.dataset.a; if (!a) return;
+    if (a === 'nuit') { nuit = !nuit; ambiance(); }
+    if (a === 'tourne') tourne = !tourne;
+    if (a === 'vue') vue = (vue + 1) % VUES.length;
+  });
+  addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); rendu.setSize(innerWidth, innerHeight); if (compo) compo.setSize(innerWidth, innerHeight); });
+
+  let t = 0, last = performance.now();
+  rendu.setAnimationLoop(() => {
+    const now = performance.now(); t += tourne ? (now - last) / 1000 : 0; last = now;
+    const V = VUES[vue % VUES.length];
+    cam.position.set(V.p[0] + Math.sin(t * .3) * 4, V.p[1], V.p[2] + (tourne ? -t * 2 % 60 : 0));
+    cam.lookAt(V.c[0], V.c[1], V.c[2] + (tourne ? -t * 2 % 60 : 0));
+    rendu.info.autoReset = false; rendu.info.reset();
+    if (compo) compo.render(); else rendu.render(scene, cam);
+    ETAT.appels = rendu.info.render.calls;
+    if (ETAT.charge) info.textContent = 'Mobilier de rue (modeles/mobilier.glb) : ' + ETAT.objets.length + ' objets, ' + ETAT.triangles + ' triangles au total. Scène : ' +
+      ETAT.instances + ' instances, ' + Math.round(ETAT.tris_scene / 1000) + ' k triangles, ' + ETAT.appels + ' appels de dessin (éclat et ombres compris).';
+  });
+})();
+</script>
+</body>
+</html>

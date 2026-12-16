@@ -87,7 +87,7 @@ def peinture(base, var, n=N, ecaille=.7, rouille=.66, rayures=260, graine=0):
     rg = .42 + .12 * g; mt = np.zeros((n, n)); h = np.zeros((n, n))
     # éclats de peinture : acier nu
     ec = sst(ecaille, ecaille + .04, fbm(14, 5, n=n)) * sst(.4, .6, fbm(40, 3, n=n))
-    sc = rayures_fines(n, rayures, 60, 1, rng)
+    sc = rayures_fines(n, rayures * 2, 22, 1, rng) * .8
     nu = np.clip(ec + sc * .9, 0, 1)
     acier = melange(plein(hexa('#5a5856'), n), plein(hexa('#8a8884'), n), g)
     # rouille en plaques et coulures
@@ -127,7 +127,7 @@ def t_brique():
     return col, .88 + .08 * g, np.zeros((N, N)), h
 def t_bois():
     v = np.linspace(0, 1, N)[:, None] * np.ones((1, N)); u = np.ones((N, 1)) * np.linspace(0, 1, N)[None, :]
-    warp = fbm(3, 4) * 2.2 + fbm(10, 3) * .4
+    warp = fbm(3, 4) * .9 + fbm(10, 3) * .25
     grain = (.5 + .5 * np.sin((v * 16 + warp) * 2 * math.pi)) ** 3
     g = RNG.random((260, 6)); fibres = zoom(g, (N / 260, N / 6), order=3, mode='grid-wrap', grid_mode=True)[:N, :N]
     fibres = (fibres - fibres.min()) / (fibres.max() - fibres.min())
@@ -166,7 +166,7 @@ def t_toile():
     ch = .5 + .5 * np.sin(v * k) * np.sign(np.sin(u * k / 2))
     tissage = np.maximum(tr, ch)
     f = fbm(6, 5)
-    col = melange(plein(hexa('#7a6a48'), N), plein(hexa('#a8956a'), N), f * .6 + tissage * .4)
+    col = melange(plein(hexa('#5c5648'), N), plein(hexa('#7c7462'), N), f * .5 + tissage * .5)
     sal = sst(.5, .85, fbm(4, 5)); col = melange(col, plein(hexa('#3e3628'), N), sal * .5)
     return col, .95 + 0 * f, np.zeros((N, N)), .7 * tissage + .3 * f
 def t_zinc():
@@ -316,6 +316,7 @@ if ATLAS_SEUL: sys.exit(0)
 # =====================================================================================================
 from mathutils import Euler, Quaternion
 PI = math.pi
+bpy.ops.wm.read_factory_settings(use_empty=True)     # pas de cube, de lampe ni de caméra par défaut
 def MX(t=(0, 0, 0), r=(0, 0, 0), s=(1, 1, 1)):
     return Matrix.Translation(Vector(t)) @ Euler(r, 'XYZ').to_matrix().to_4x4() @ Matrix.Diagonal((s[0], s[1], s[2], 1))
 
@@ -332,7 +333,15 @@ class Piece:
                             affect='EDGES', clamp_overlap=True)
         return s
     def solid(s, ep):
-        bmesh.ops.solidify(s.bm, geom=list(s.bm.faces), thickness=ep); return s
+        # épaisseur constante le long des normales des sommets (le solidify de bmesh fait des pointes aux plis vifs)
+        bm = s.bm; bm.normal_update()
+        old = list(bm.verts); idx = {v: i for i, v in enumerate(old)}
+        faces = list(bm.faces); bord = [e for e in bm.edges if e.is_boundary]
+        nv = [bm.verts.new(v.co - v.normal * ep) for v in old]
+        for f in faces: bm.faces.new([nv[idx[v]] for v in reversed(f.verts)])
+        for e in bord:
+            a, b = e.verts; bm.faces.new((a, b, nv[idx[b]], nv[idx[a]]))
+        return s.normales()
     def normales(s):
         bmesh.ops.recalc_face_normals(s.bm, faces=list(s.bm.faces)); return s
     def deforme(s, fn):
@@ -566,7 +575,7 @@ def f_lampadaire():
     O.ajout(tourne([(.09, .59), (.085, 3.0), (.07, 5.6), (.062, 6.5), (.05, 6.52), (0, 6.52)], 12), 'acier')
     pts = bezier((0, 0, 6.3), (0, 0, 7.12), (.65, 0, 7.06), 11) + [Vector((.95, 0, 7.0)), Vector((1.06, 0, 6.98))]
     O.ajout(tube(pts, .042, 10), 'acier')
-    O.ajout(tube(bezier((0, 0, 5.9), (.05, 0, 6.6), (.5, 0, 6.95), 7), .018, 6), 'acier')   # tirant
+    O.ajout(tube(bezier((0, 0, 5.9), (.05, 0, 6.6), (.52, 0, 7.04), 7), .018, 6), "acier")   # tirant
     O.ajout(cyl(.055, .05, .14, 10, t=(1.08, 0, 6.97), r=(0, PI / 2 + .08, 0)), 'acier')
     # tête « cobra » : coque, rebord, verre, cellule
     tete = Piece(); bmesh.ops.create_uvsphere(tete.bm, u_segments=18, v_segments=10, radius=1.0)
@@ -616,7 +625,7 @@ def f_baril():
     return O.finir()
 def f_baril_eventre():
     O = Objet('baril_eventre', 22)
-    pc = tourne(profil_baril(4), 16, a0=-PI / 2 - PI / 2 - PI / 16)
+    pc = tourne(profil_baril(2), 14, a0=-PI / 2 - PI / 2 - PI / 14)
     # couvercle bombé par l'explosion
     pc.deforme(lambda c: (c.x, c.y, c.z + .06 * max(0, 1 - (c.x * c.x + c.y * c.y) / .16) if c.z > 1.12 and math.hypot(c.x, c.y) < .39 else c.z))
     bosses(pc, O.rng, 5, .045)
@@ -631,6 +640,10 @@ def f_baril_eventre():
         dx, dz = da * .42, (c.z - ctr.z) * 1.1
         return math.hypot(dx, dz), math.atan2(dz, dx)
     bm = pc.bm
+    # plus de sommets autour de la déchirure : pétales qui se tordent au lieu de grands panneaux plats
+    zone = [e for e in bm.edges if all(math.hypot(v.co.x, v.co.y) > .3 and .03 < v.co.z < 1.12 and info(v.co)[0] < .36 for v in e.verts)]
+    bmesh.ops.subdivide_edges(bm, edges=zone, cuts=1, use_grid_fill=True)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
     tue = [f for f in bm.faces if (lambda c: math.hypot(c.x, c.y) > .3 and info(c)[0] < rayon(info(c)[1]))(f.calc_center_median())]
     bmesh.ops.delete(bm, geom=tue, context='FACES')
     def petale(c):
@@ -639,8 +652,8 @@ def f_baril_eventre():
         d, a = info(c); rb = rayon(a)
         e = max(0, 1 - (d - rb) / .16)
         if e <= 0: return c
-        k = 1 + .45 * e * e
-        return (c.x * k, c.y * k, c.z + (c.z - ctr.z) * .35 * e * e)
+        k = 1 + min(.5, .55 * e * e * (.7 + .6 * math.sin(a * 5 + 1)))   # pétales inégaux
+        return (c.x * k, c.y * k, c.z + (c.z - ctr.z) * .3 * e * e)
     pc.deforme(petale)
     pc.solid(.004)
     pc.suie(lambda c: min(1, max(.25, 1.1 - (info(c)[0] - .15) * 2.5)) if math.hypot(c.x, c.y) > .3 else .45)
@@ -979,24 +992,29 @@ def f_banc():
         O.ajout(planche(1.8, .07, .03, (0, y + .025, z), (-.25, 0, 0)), 'bois')
     return O.finir()
 
-def sac(rng, L=.72, l=.4, e=.26):
+def sac(rng, L=.72, l=.4, e=.2):
+    """Sac de sable : boîte arrondie (super-ellipsoïde), dessus affaissé, dessous à plat, un bout cousu, l'autre noué."""
     p = Piece(); bmesh.ops.create_cube(p.bm, size=2.0)
     bmesh.ops.subdivide_edges(p.bm, edges=list(p.bm.edges), cuts=3, use_grid_fill=True)
     o = rng.random(3) * 6
     def f(c):
-        q = c.normalized() * 1.25; c = c.lerp(q, .45)
         x, y, z = c.x, c.y, c.z
-        pin = 1 - .35 * max(0, abs(x) - .55) / .6
-        y *= pin; z *= pin
-        z -= .12 * (1 - x * x) * (1 if z > 0 else -.3)
-        n = 1 + .05 * math.sin(x * 5 + o[0]) * math.sin(y * 4 + o[1]) + .03 * math.sin(z * 7 + o[2])
-        return (x * L / 2.4 * n, y * l / 2.4 * n, z * e / 2.4 * n)
+        nn = (abs(x) ** 3.5 + abs(y) ** 3.5 + abs(z) ** 3.5) ** (1 / 3.5)
+        x, y, z = x / nn, y / nn, z / nn
+        s = sst(.72, 1.0, x)                                   # bout noué : resserré, oreille qui dépasse
+        y *= 1 - .55 * s; z *= 1 - .5 * s; x += .1 * s
+        s2 = sst(.8, 1.0, -x); y *= 1 - .2 * s2; z *= 1 - .3 * s2  # bout cousu : aplati
+        if z < 0: z *= .55                                     # posé : dessous à plat
+        else: z -= .12 * (1 - min(1, x * x)) * z            # dessus affaissé au milieu
+        y *= 1 + .1 * (1 - z * z)                               # flancs bombés
+        n = 1 + .035 * math.sin(x * 6 + o[0]) * math.sin(y * 5 + o[1]) + .02 * math.sin(z * 9 + o[2])
+        return (x * L / 2 * n, y * l / 2 * n, z * e / 2 * n + e * .1)
     return p.deforme(f).normales()
 def f_sacs_sable():
     # Jeu : sac de 0,72 x 0,4 x 0,26 m (js/03-scene.js). Muret de 2,2 m le long de X.
     O = Objet('sacs_sable', 95); rng = O.rng
-    pos = [(-.72, 0, .12), (0, 0, .12), (.72, 0, .12), (-.36, 0, .33), (.36, 0, .33), (0, .02, .53),
-           (1.08, .05, .33), (-1.0, -.35, .12)]
+    pos = [(-.72, 0, .04), (0, 0, .04), (.72, 0, .04), (-.36, 0, .21), (.36, 0, .21), (0, .02, .38),
+           (1.08, .05, .2), (-1.0, -.35, .04)]
     for k, (x, y, z) in enumerate(pos):
         O.ajout(sac(rng).tf(MX((x + (rng.random() - .5) * .04, y + (rng.random() - .5) * .05, z), ((rng.random() - .5) * .05, (rng.random() - .5) * .06 + (.25 if k == 6 else 0), (rng.random() - .5) * .15 + (1.4 if k == 7 else 0)))), 'toile')
     return O.finir()
@@ -1083,6 +1101,11 @@ note('GLB : %s (%.2f Mo)' % (SORTIE, os.path.getsize(SORTIE) / 1e6))
 # =====================================================================================================
 if APERCUS:
     relier_vc(True)
+    bpy.data.objects.remove(SOL)
+    ms = bpy.data.meshes.new('sol2'); ms.from_pydata([(-40, -40, 0), (40, -40, 0), (40, 40, 0), (-40, 40, 0)], [], [(0, 1, 2, 3)])
+    sol2 = bpy.data.objects.new('sol2', ms); scene.collection.objects.link(sol2)
+    msol = bpy.data.materials.new('sol'); msol.use_nodes = True; msol.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.12, .115, .11, 1)
+    ms.materials.append(msol)
     scene.render.resolution_x, scene.render.resolution_y = 640, 480
     scene.cycles.samples = 16; scene.cycles.use_denoising = True
     scene.render.image_settings.file_format = 'PNG'
@@ -1106,6 +1129,7 @@ if APERCUS:
             bg.inputs[0].default_value = (.35, .3, .3, 1); bg.inputs[1].default_value = .6
             sun.data.energy = 3.5; sun.data.color = (1.0, .72, .5)
         sun.rotation_euler = (math.radians(68), 0, math.radians(-50))
+        note(nom, [o.name for o in scene.objects if not o.hide_render and o.type == 'MESH'])
         scene.render.filepath = os.path.join(APERCUS, nom + '.png')
         bpy.ops.render.render(write_still=True); note('aperçu', nom)
     vue('petits', {'baril': (-2.2, 0, .3), 'baril_eventre': (-1.1, 0, 0), 'borne_fontaine': (0, 0, 0), 'cone': (.8, -.3, 0),
@@ -1116,6 +1140,10 @@ if APERCUS:
         (0.5, -6.8, 3.0), (0, 1.0, .3), 30)
     vue('rue-nuit', {'lampadaire': (-4, 2, 0), 'feu_circulation': (5, 4, PI), 'benne': (-2, 2.5, 0), 'barricade': (1.5, -.5, 0),
                      'baril': (3, -1.2, 0), 'cone': (-.5, -1.6, 0)}, (1, -10, 2.2), (0, 2, 2.6), 26, True)
-    vue('baril-pres', {'baril': (-.5, 0, 0), 'baril_eventre': (.5, 0, PI)}, (0, -2.6, 1.1), (0, 0, .58), 50)
-    vue('feu-pres', {'feu_circulation': (0, 0, 0)}, (4.5, -3.2, 6.3), (5.0, 0, 6.4), 45, True)
+    vue('baril-pres', {'baril': (-.5, 0, 0), 'baril_eventre': (.5, 0, 0)}, (0, -2.6, 1.1), (0, 0, .58), 50)
+    vue('bois', {'palette': (-1.6, -.4, .3), 'caisse': (-.2, .4, .4), 'banc': (1.4, .3, -.2), 'panneau_tordu': (2.6, 1.0, -.9)},
+        (0.4, -4.6, 1.8), (.4, 0, .6), 32)
+    vue('barricade', {'barricade': (0, 0, 0), 'sacs_sable': (.3, -1.0, 0), 'benne': (-2.6, 1.2, .3)}, (0.6, -5.5, 1.5), (-.3, 0, .6), 32)
+    vue('feu-pres', {'feu_circulation': (0, 0, 0)}, (6.0, -3.6, 5.6), (7.1, 0, 6.3), 40, True)
+    vue('lampe-pres', {'lampadaire': (0, 0, 0)}, (2.6, -3.4, 5.2), (1.0, 0, 6.6), 35, True)
 note('fini')

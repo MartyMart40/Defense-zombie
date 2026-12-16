@@ -60,7 +60,7 @@
   asphalte.repeat.set(5, 36);
   const sol = new THREE.Mesh(new THREE.PlaneGeometry(26, 200), new THREE.MeshStandardMaterial({ map: asphalte, roughness: .82, color: 0xb0b0b0 }));
   sol.rotation.x = -Math.PI / 2; sol.position.z = -80; sol.receiveShadow = true; scene.add(sol);
-  const ligne = new THREE.Mesh(new THREE.PlaneGeometry(.18, 200), new THREE.MeshStandardMaterial({ color: 0x9a8a40, roughness: .7 }));
+  const ligne = new THREE.Mesh(new THREE.PlaneGeometry(.18, 200), new THREE.MeshStandardMaterial({ color: 0x5a5030, roughness: .75 }));
   ligne.rotation.x = -Math.PI / 2; ligne.position.set(0, .005, -80); ligne.receiveShadow = true; scene.add(ligne);
   const dalle = canevas(256, 256, (g, w, h) => { g.fillStyle = '#4a4844'; g.fillRect(0, 0, w, h); for (let i = 0; i < 4000; i++) { const v = 60 + R() * 30 | 0; g.fillStyle = `rgb(${v},${v - 2},${v - 5})`; g.fillRect(R() * w, R() * h, 2, 2); } g.strokeStyle = '#2a2826'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); });
   dalle.repeat.set(2, 100);
@@ -177,9 +177,15 @@
           im.castShadow = true; im.receiveShadow = true; scene.add(im);
           ETAT.instances += L.length; ETAT.tris_scene += pc.tri * L.length / pc.ms.length * 0 + ((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3) * L.length;
         });
+        if (nom === 'feu_circulation') L.slice(0, 1).forEach(p => {
+          [3, 7.2].forEach(d => {
+            const fl = new THREE.PointLight(0xff3020, 6, 8, 2);
+            fl.position.set(p[1] + Math.cos(p[3]) * d, 6.72, p[2] - Math.sin(p[3]) * d + Math.cos(p[3]) * .5); scene.add(fl); sousLampes.push(fl);
+          });
+        });
         if (nom === 'lampadaire') L.forEach((p, i) => {
-          if (i > 7) return;
-          const sl = new THREE.SpotLight(0xffc880, 60, 26, 1.05, .6, 2);
+          if (i > 3) return; // 4 lumières : les 4 lampadaires les plus proches (les autres brillent seulement)
+          const sl = new THREE.SpotLight(0xffc27a, 900, 30, 1.1, .55, 2);
           const dx = Math.cos(p[3]) * 1.36, dz = -Math.sin(p[3]) * 1.36;
           sl.position.set(p[1] + dx, 6.95, p[2] + dz); sl.target.position.set(p[1] + dx * 2.2, 0, p[2] + dz);
           scene.add(sl, sl.target); sousLampes.push(sl);

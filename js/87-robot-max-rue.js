@@ -106,13 +106,13 @@ function rmxrFacades(L, maisons, lots){
     if (rmxR() < RMXR_REGL.enseigne * (maisons ? .3 : 1)){
       const txt = RMXR_TEXTES[Math.floor(rmxR() * RMXR_TEXTES.length)], col = RMXR_NEONS[Math.floor(rmxR() * RMXR_NEONS.length)];
       const lw = Math.min(b.d * .6, 7.5), ht = lw * 96 / 512 * 1.4;
-      const m = rmxrMat({ color:0x111111, roughness:.4, metalness:.2, emissive:0xffffff, emissiveMap:rmxrEnseigne(txt, col), emissiveIntensity:4 });
+      const m = rmxrMat({ color:0x111111, roughness:.4, metalness:.2, emissive:0xffffff, emissiveMap:rmxrEnseigne(txt, col), emissiveIntensity:4, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-8 }); // devant son caisson, sans scintiller
       if (rmxR() < .55){ // enseigne en drapeau, perpendiculaire au mur : on la voit en avançant dans la rue
         const y = rmxE(4.3, Math.max(4.4, Math.min(b.h - 1.2, 8.5)));
         m.side = THREE.DoubleSide;
         const pl = rmxrAjout(new THREE.Mesh(rmxrGeo(new THREE.PlaneGeometry(2.8, .56)), m), false);
         pl.position.set(ext(1.6), y, cz);
-        rmxrPose(lots.metal, ext(1.6), y, cz - .03, 2.95, .7, .05);         // caisson
+        rmxrPose(lots.metal, ext(1.6), y, cz - .08, 2.95, .7, .1);          // caisson
         rmxrPose(lots.metal, ext(.1), y + .45, cz, .2, .06, .06); rmxrPose(lots.metal, ext(.8), y + .45, cz, 1.6, .05, .05); // potence
       } else {
         const pl = rmxrAjout(new THREE.Mesh(rmxrGeo(new THREE.PlaneGeometry(lw, ht)), m), false);
@@ -226,7 +226,7 @@ function rmxrPoser(){
   if (res !== reserv){ reserv.dispose(); toitR.dispose(); } else toitR.dispose();
   const cone = new THREE.ConeGeometry(.2, .72, 12); const borne = new THREE.CylinderGeometry(.16, .2, 1.1, 10);
   const beton = rmxrTexMat('crasse', { color:0x8c8880 }), fer = rmxrTexMat('crasse', { color:0x2a2c2e, metalness:.75, roughness:1 });
-  rmxrInstances(box(), rmxrMat({ color:0x05080b, roughness:.05, metalness:.6, emissive:0x2a1a0a, emissiveIntensity:.6 }), lots.vitre, false);
+  rmxrInstances(box(), rmxrMat({ color:0x05080b, roughness:.05, metalness:.6, emissive:0x2a1a0a, emissiveIntensity:.6, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-4 }), lots.vitre, false);
   rmxrInstances(box(), fer, lots.cadre); rmxrInstances(box(), fer, lots.metal); rmxrInstances(box(), fer, lots.fer); rmxrInstances(box(), fer, lots.boitier);
   rmxrInstances(box(), rmxrMat({ map:rmxrRayures(), roughness:.85, side:THREE.DoubleSide }), lots.auvent);
   rmxrInstances(box(), rmxrTexMat('crasse', { color:0x9a9a94, metalness:.5 }), lots.clim);

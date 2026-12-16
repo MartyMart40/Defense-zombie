@@ -23,7 +23,7 @@ const RMX_REGL = {
   lentille:{ aber:.0028, vig:.34, grain:.03 },
   vm:{ remplir:.3, soleil:1.6, env:.9 }                // habitacle : lumières d'appoint baissées, soleil de la rue, reflets HDR
 };
-const RMX = { actif:false, pr:0, vmPass:null, brume:null, flou:null, lentille:null, vmFait:false, sauve:null,
+const RMX = { actif:false, pr:0, prof:false, vmPass:null, brume:null, flou:null, lentille:null, vmFait:false, sauve:null,
   vmLum:[], vmSoleil:null, yaw:0, vit:0, rangs:-1, v:new THREE.Vector3(), v2:new THREE.Vector3() };
 const rmxActif = () => RMX_REGL.on && typeof styleRobotMax === 'function' && styleRobotMax() && typeof HD !== 'undefined' && HD.pret && !HD.casse;
 // La boucle (js/15-boucle.js) demande si l'habitacle est déjà dessiné dans l'image de cette image-ci
@@ -188,6 +188,14 @@ function rmxPixels(on){
   } else if (RMX.pr){ RMX.pr = 0; renderer.setPixelRatio(RMX.prAvant || 1); if (typeof resize === 'function') resize(); } // celui du réglage Graphismes
 }
 
+// Profondeur sur 24 bits pour les cibles de rendu (16 par défaut : les enseignes et vitrines, à quelques centimètres
+// des murs, scintillaient au loin). Remises comme avant en quittant (le toit reste identique).
+function rmxProfondeur(on){
+  if (RMX.prof === on || !HD.comp || !HD.ssao) return;
+  RMX.prof = on;
+  [HD.comp.renderTarget1, HD.comp.renderTarget2, HD.ssao.beautyRenderTarget].forEach(rt => { if (rt && rt.stencilBuffer !== on){ rt.stencilBuffer = on; rt.dispose(); } });
+}
+
 /* ---------- Ce qui suit le robot qui avance ---------- */
 const rmxCamZ = () => camera.position.z - (world ? world.position.z : 0); // la caméra dans le repère de la rue
 function rmxSuivre(){
@@ -221,7 +229,7 @@ function rmxImage(dt){
   const on = rmxActif() && !!HD.comp && !!HD.ssao;
   if (on !== RMX.actif){
     RMX.actif = on;
-    if (!on){ rmxReglages(false); rmxVmLumiere(false); rmxLampesRemettre(); }
+    if (!on){ rmxReglages(false); rmxVmLumiere(false); rmxLampesRemettre(); if (RMX.prof) rmxProfondeur(false); }
   }
   if (!on) RMX.vmFait = false; // jamais de reste : au toit, la boucle dessine toujours l'arme en main
   rmxPixels(rmxActif());
@@ -230,7 +238,7 @@ function rmxImage(dt){
   [RMX.brume, RMX.flou, RMX.vmPass, RMX.lentille].forEach(p => { p.enabled = on; });
   rmxOrdre(on);
   if (!on) return;
-  styleCalme(() => { rmxReglages(true); rmxVmLumiere(true); });
+  styleCalme(() => { rmxReglages(true); rmxVmLumiere(true); rmxProfondeur(true); });
   const sun = world && world.children.find(o => o.isDirectionalLight);
   rmxVmSoleil(sun);
   rmxSuivre();

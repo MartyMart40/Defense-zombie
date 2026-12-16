@@ -56,7 +56,7 @@
         __mech.mechQuit();
         for (k = 0; k < 3; k++){ visuals(1 / 4); __style.styleRendu(); }
         o.apres = { obj:__rmxr.RMXR.objets.length, rmx:__rmx.RMX.actif, env:vmScene.environment, vm:__rmx.RMX.vmPass ? __rmx.RMX.vmPass.enabled : false,
-          pr:__rmx.RMX.pr, sauve:__rmx.RMX.sauve, lum:__rmx.RMX.vmLum.length };
+          pr:__rmx.RMX.pr, sauve:__rmx.RMX.sauve, lum:__rmx.RMX.vmLum.length, prof:__rmx.RMX.prof };
         o.toitHD = __style.styleHD(); o.btnToit = document.getElementById('btnStyle').textContent;
         return o;
       } + ')();'));
@@ -69,7 +69,7 @@
     egal(r.tirages, 0, 'Aucun tirage dans Math.random par le rendu du maximum');
     ok(/maximum dans le robot/.test(r.btn), 'Bouton Style de la Pause du robot : ' + r.btn);
     ok(r.neuf, 'Nouvelle rue : décor refait, l\'ancien retiré');
-    egal(JSON.stringify(r.apres), JSON.stringify({ obj:0, rmx:false, env:null, vm:false, pr:0, sauve:null, lum:0 }), 'Tout est retiré en quittant le robot');
+    egal(JSON.stringify(r.apres), JSON.stringify({ obj:0, rmx:false, env:null, vm:false, pr:0, sauve:null, lum:0, prof:false }), 'Tout est retiré en quittant le robot');
     ok(r.toitHD && r.btnToit === 'Style : Ultra', 'De retour au toit : Ultra, bouton sans mention du robot (' + r.btnToit + ')');
   });
 })();

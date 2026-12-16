@@ -21,6 +21,7 @@ const RXM_REGL = {
   on:true,
   types:{ belier:true, grappin:true, mortier:true },   // false : ce monstre reste en boîtes
   fondu:.15,            // fondu entre deux animations (s)
+  cadavre:1.5,          // genre « cadavre » (Titan) : le corps reste encore ... s à terre après « mort », puis s'enfonce
   reserve:3,            // clones gardés par type pour le prochain monstre
   env:.85,              // reflets de la lumière HDR
   jour:1.2,             // lueurs plus fortes de jour (× 1 + jour × part du jour) : l'éclat de jour a un seuil plus haut
@@ -35,7 +36,7 @@ const RXM_REGL = {
   vit:{ approche:.32, attend:.1, repli:.55, charge:1.25, recul:-.8, rampe:1 }
 };
 const RXM = { on:false, rue:-1, etat:{}, glb:{}, prom:{}, actifs:[], parZ:new Map(), reserve:{}, emis:{}, crees:0, nuit:0, t:0, scripts:null };
-const RXM_EMIS = ['belier_bosse', 'belier_yeux', 'grappin_yeux', 'mortier_gorge', 'mortier_cratere', 'mortier_yeux'];
+const RXM_EMIS = ['belier_bosse', 'belier_yeux', 'grappin_yeux', 'mortier_gorge', 'mortier_cratere', 'mortier_yeux', 'titan_plaies', 'titan_coeur', 'titan_couronne_lueur'];
 
 /* ---------- Hasard à part ---------- */
 let rxmGr = 1403;
@@ -106,14 +107,16 @@ function rxmGlb(nom){
     .catch(e => { RXM.etat[nom] = 'casse'; errNote(e); return null; });
   return RXM.prom[nom];
 }
+// Genres branchés : type du jeu -> { glb, anim(o, z, t, dt), on(), echelle, cadavre }. js/89-robot-max-titan.js ajoute le Titan.
+const RXM_GENRES = {};
+const rxmGenreOn = (G, type) => !!G && (G.on ? !!G.on() : !!RXM_REGL.types[type]);
 function rxmCharger(){
-  if (typeof MR2_TYPES === 'undefined') return Promise.resolve([]);
-  return Promise.all(MR2_TYPES.filter(t => RXM_REGL.types[t]).map(rxmGlb));
+  return Promise.all(Object.keys(RXM_GENRES).filter(t => rxmGenreOn(RXM_GENRES[t], t)).map(t => rxmGlb(RXM_GENRES[t].glb || t)));
 }
 
 /* ---------- Un clone par monstre ---------- */
 function rxmCloner(type){
-  const G = RXM.glb[type];
+  const G = RXM.glb[(RXM_GENRES[type] && RXM_GENRES[type].glb) || type];
   return rxmCalme(() => {
     const r = THREE.SkeletonUtils.clone(G.scene), o = { type, r, mats:{}, act:{}, cur:null, z:null, vide:[], inst:null, lueurs:undefined, mort:false, crache:0, vu:false };
     r.userData.keep = true; r.userData.rxm = type;
@@ -136,7 +139,7 @@ function rxmPrendre(type){
   return rxmCloner(type);
 }
 function rxmRendre(o){
-  o.mixer.stopAllAction(); o.cur = null; o.mort = false; o.crache = 0; o.z = null; o.vu = false;
+  o.mixer.stopAllAction(); o.cur = null; o.mort = false; o.crache = 0; o.z = null; o.vu = false; o.zInit = null; o.cadavre = false;
   if (o.r.parent) o.r.parent.remove(o.r);
   const R = RXM.reserve[o.type] || (RXM.reserve[o.type] = []);
   if (R.length < RXM_REGL.reserve) R.push(o);
@@ -152,7 +155,9 @@ function rxmDetruire(o){
 /* ---------- Prendre la place des boîtes, puis les rendre ---------- */
 function rxmAttacher(z){
   const o = rxmPrendre(z.type); if (!o) return null;
-  o.z = z; o.inst = z.inst; z.inst = o.vide;
+  o.z = z; o.inst = z.inst;
+  if (Array.isArray(z.inst)) z.inst = o.vide;
+  else { o.vis = []; z.g.traverse(m => { if (m.isMesh){ o.vis.push(m, m.visible); m.visible = false; } }); } // dessiné hors des instances : maillages cachés
   const U = z.g.userData; o.aLueurs = Object.prototype.hasOwnProperty.call(U, 'lueurs'); o.lueurs = U.lueurs;
   if (o.aLueurs) U.lueurs = null;  // js/78 saute un monstre sans repères (yeux et gorge : ceux du modèle les remplacent)
   RXM.parZ.set(z, o); RXM.actifs.push(o);
@@ -160,14 +165,22 @@ function rxmAttacher(z){
   rxmSuivre(o, 0);
   return o;
 }
-function rxmDetacher(o){
+// cadavre vrai : le monstre a été retiré par le jeu, mais son modèle reste à terre le temps de finir « mort » (rien du jeu)
+function rxmDetacher(o, cadavre){
   const z = o.z;
   if (z){
     if (z.inst === o.vide){ z.inst = o.inst; z._rel = false; z._mwF = -1; } // (mort et retiré : js/07 a déjà mis z.inst à null)
+    if (o.vis){ for (let i = 0; i < o.vis.length; i += 2) o.vis[i].visible = o.vis[i + 1]; }
     if (o.aLueurs && z.g.userData.lueurs === null) z.g.userData.lueurs = o.lueurs;
     RXM.parZ.delete(z);
   }
-  o.inst = null; o.lueurs = undefined; o.aLueurs = false;
+  o.inst = null; o.lueurs = undefined; o.aLueurs = false; o.vis = null;
+  if (cadavre){
+    const a = o.act.mort; o.cadavre = true; o.r.position.y = 0;
+    o.finT = (a ? Math.max(0, (a.getClip().duration - a.time) / Math.max(.1, Math.abs(a.timeScale) || 1)) : 0) + RXM_REGL.cadavre;
+    return;
+  }
+  o.cadavre = false;
   const i = RXM.actifs.indexOf(o); if (i >= 0) RXM.actifs.splice(i, 1);
   rxmRendre(o);
 }
@@ -221,7 +234,7 @@ function rxmBelier(o, z, t){
   else rxmJouer(o, 'charge', 'boucle', (MECH_CAM.z - z.g.position.z) > z.mrDist ? V.approche : V.attend);
   rxmLueur(o, 'belier_bosse', bosse); rxmLueur(o, 'belier_yeux', yeux);
 }
-function rxmGrappin(o, z){
+function rxmGrappin(o, z, t){
   const L = RXM_REGL.lueur;
   if (z.dead) rxmMort(o);
   else if (z.mr === 'saut') rxmJouer(o, 'saute', 'fixe', z.mrT / MR2_GRA.saut);
@@ -246,15 +259,21 @@ function rxmMortier(o, z, t, dt){
   rxmLueur(o, 'mortier_gorge', gorge); rxmLueur(o, 'mortier_cratere', cratere); rxmLueur(o, 'mortier_yeux', yeux);
 }
 
+Object.assign(RXM_GENRES, { belier:{ anim:rxmBelier }, grappin:{ anim:rxmGrappin }, mortier:{ anim:rxmMortier } });
+
 /* ---------- Chaque image ---------- */
 function rxmSuivre(o, dt){
-  const z = o.z, g = z.g, T = ZTYPES[z.type];
-  o.r.position.copy(g.position); o.r.rotation.set(0, g.rotation.y, 0);
-  o.r.scale.setScalar(T && T.scale ? (g.scale.y || T.scale) / T.scale : 1);
-  o.r.visible = g.visible;                      // Grappin sur la vitre : caché comme ses boîtes
-  if (z.type === 'belier') rxmBelier(o, z, RXM.t);
-  else if (z.type === 'grappin') rxmGrappin(o, z);
-  else rxmMortier(o, z, RXM.t, dt);
+  const z = o.z, g = z.g, T = ZTYPES[z.type], G = RXM_GENRES[z.type];
+  if (o.cadavre){
+    o.finT -= dt;
+    if (o.finT < RXM_REGL.cadavre * .6) o.r.position.y -= dt * 1.2 * (o.r.scale.y || 1); // il s'enfonce avant de disparaître
+  } else {
+    o.r.position.copy(g.position); o.r.rotation.set(0, g.rotation.y, 0);
+    o.r.scale.setScalar((G.echelle || 1) * (T && T.scale ? (g.scale.y || T.scale) / T.scale : 1));
+    o.r.visible = g.visible;                    // Grappin sur la vitre : caché comme ses boîtes
+    if (G.cadavre && z.dead) o.r.position.y = 0; // le jeu fait couler le corps : le modèle, lui, finit de tomber
+  }
+  G.anim(o, z, RXM.t, dt);
   o.mixer.update(o.vu ? dt : 0);
   o.vu = true;
 }
@@ -266,12 +285,20 @@ function rxmImage(dt){
   if (!RXM.on){ RXM.on = true; rxmCharger(); }
   if (MECH.street !== RXM.rue){ rxmTout(); RXM.rue = MECH.street; }
   // monstres retirés par le jeu (mort, rue vidée)
-  for (let i = RXM.actifs.length - 1; i >= 0; i--){ const o = RXM.actifs[i]; if (zombies.indexOf(o.z) < 0) rxmDetacher(o); }
+  // Un genre « cadavre » (le Titan) garde son modèle à terre le temps de finir « mort » (js/07 retire le corps plus tôt)
+  for (let i = RXM.actifs.length - 1; i >= 0; i--){
+    const o = RXM.actifs[i], G = RXM_GENRES[o.type];
+    if (!rxmGenreOn(G, o.type)){ rxmDetacher(o); continue; }
+    if (o.cadavre){ if (o.finT <= 0) rxmDetacher(o); continue; }
+    if (zombies.indexOf(o.z) >= 0) continue;
+    if (G.cadavre && o.mort){ rxmDetacher(o, true); continue; }
+    rxmDetacher(o);
+  }
   for (let i = 0; i < zombies.length; i++){
-    const z = zombies[i];
-    if (z.dead || !RXM_REGL.types[z.type] || RXM.etat[z.type] !== 'pret' || RXM.parZ.has(z)) continue;
-    if (!Array.isArray(z.inst) || !z.inst.length) continue; // pas par les instances : on ne sait pas le cacher, il reste en boîtes
-    try { rxmAttacher(z); } catch (e) { errNote(e); RXM.etat[z.type] = 'casse'; }
+    const z = zombies[i], G = RXM_GENRES[z.type];
+    if (z.dead || !G || RXM.parZ.has(z) || !rxmGenreOn(G, z.type) || RXM.etat[G.glb || z.type] !== 'pret') continue;
+    if (Array.isArray(z.inst) ? !z.inst.length : z.g.parent !== scene) continue; // rien de connu à cacher : il reste en boîtes
+    try { rxmAttacher(z); } catch (e) { errNote(e); RXM.etat[G.glb || z.type] = 'casse'; }
   }
   const jeu = state === 'mech' && !MECH.paused, d = jeu ? Math.min(.1, dt || 0) : 0;
   RXM.t += d;

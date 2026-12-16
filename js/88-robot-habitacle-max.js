@@ -113,8 +113,8 @@ function hmTexVitre(){
     g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
     const bord = (x, y) => Math.min(1, Math.hypot((x / w - .5) / .5, (y / h - .45) / .55));
     for (let i = 0; i < 2500; i++){ const x = hmRnd() * w, y = hmRnd() * h, k = Math.pow(bord(x, y), 3); if (hmRnd() < k){ g.fillStyle = 'rgba(255,240,220,' + (.08 + hmRnd() * .18) + ')'; g.fillRect(x, y, 1 + hmRnd() * 2, 1 + hmRnd() * 2); } }
-    for (let i = 0; i < 70; i++){
-      const x = hmRnd() * w, y = hmRnd() * h, k = bord(x, y); if (k < .55) continue;
+    for (let i = 0; i < 45; i++){
+      const x = hmRnd() * w, y = hmRnd() * h, k = bord(x, y); if (k < .7) continue;
       const a = hmRnd() * 6.3, l = 10 + hmRnd() * 70; g.strokeStyle = 'rgba(255,245,230,' + (.12 + hmRnd() * .25) * k + ')'; g.lineWidth = hmRnd() < .8 ? 1 : 2;
       g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * .5 + 6, y + Math.sin(a) * l * .5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
     }
@@ -199,6 +199,13 @@ function hmPoutre(parent, a, b, w, d, mat){
   const m = new THREE.Mesh(hmBoite(w, L, d, Math.min(w, d) * .2, 4), mat);
   m.position.copy(A).add(B).multiplyScalar(.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); parent.add(m); return m;
 }
+// Vérin : corps sombre, tige chromée, deux œillets
+function hmVerin(parent, a, b, r, M){
+  const A = new THREE.Vector3().fromArray(a), B = new THREE.Vector3().fromArray(b), m = A.clone().lerp(B, .55);
+  const cyl = (p, q, rr, mat) => { const L = p.distanceTo(q), c = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, L, 14), mat); c.position.copy(p).add(q).multiplyScalar(.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.clone().sub(p).normalize()); parent.add(c); return c; };
+  cyl(A, m, r, M.toleF); cyl(m.clone().lerp(A, .04), B, r * .45, M.chrome);
+  for (const p of [A, B]){ const e = new THREE.Mesh(new THREE.SphereGeometry(r * 1.25, 12, 8), M.toleF); e.position.copy(p); parent.add(e); }
+}
 function hmCable(parent, pts, r, mat){
   const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3().fromArray(p)));
   const m = new THREE.Mesh(new THREE.TubeGeometry(c, 40, r, 8, false), mat); parent.add(m); return m;
@@ -214,7 +221,7 @@ function hmVis(parent, M, x, y, z, rx){ return hmPiece(parent, new THREE.Cylinde
 function hmHabitacle(M){
   HM.voyants = [];
   // Plafond (caché au cell vertical comme la poutre d'origine)
-  const haut = new THREE.Group(); hbRoot.add(haut); HM.neufs.push(haut); HM.haut = haut;
+  const haut = new THREE.Group(); haut.position.y = -.17; hbRoot.add(haut); HM.neufs.push(haut); HM.haut = haut;
   hmPiece(haut, hmBoite(2.3, .2, .42, .03, 4), M.tole, 0, .5, -.88);
   hmPiece(haut, hmBoite(2.2, .05, .1, .015, 3), M.toleF, 0, .38, -1.04);            // lèvre avant
   for (let i = -5; i <= 5; i++) hmPiece(haut, hmBoite(.03, .1, .34, .008, 2), M.toleF, i * .19, .39, -.86);   // nervures
@@ -229,8 +236,7 @@ function hmHabitacle(M){
   [-.1, -.03, .04, .11].forEach((x, i) => hmVoyant(haut, i === 1 ? M.ambre : M.cyan, x, .335, -.94, .018));
   // vérins du plafond vers les montants
   for (const s of [-1, 1]){
-    hmPoutre(haut, [s * .62, .42, -.85], [s * .82, .18, -.86], .05, .05, M.toleF);
-    const t = hmPoutre(haut, [s * .66, .38, -.86], [s * .76, .26, -.86], .022, .022, M.chrome); t.scale.x = t.scale.z = 1;
+    hmVerin(haut, [s * .5, .4, -.9], [s * .8, .22, -.9], .022, M);
     hmCable(haut, [[s * .25, .4, -.8], [s * .4, .33, -.84], [s * .58, .34, -.86], [s * .72, .3, -.9]], .009, s > 0 ? M.cableR : M.cable);
     hmCable(haut, [[s * .2, .42, -.78], [s * .38, .36, -.8], [s * .6, .37, -.82], [s * .78, .2, -.88]], .007, M.cable);
   }
@@ -263,7 +269,7 @@ function hmHabitacle(M){
   const vg = new THREE.Group(); vg.position.set(0, -.7, -.88); vg.rotation.x = .5; hbBas.add(vg); HM.neufs.push(vg);
   for (const x of [-.22, .22]) hmPiece(vg, new THREE.PlaneGeometry(.34, .2), M.verre, x, .045, 0, -Math.PI / 2);
   // Vitre : saletés et rayures
-  const vt = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .95), hmMat({ map:hmTexVitre(), transparent:true, opacity:.7, blending:THREE.AdditiveBlending, depthWrite:false }, THREE.MeshBasicMaterial));
+  const vt = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .95), hmMat({ map:hmTexVitre(), transparent:true, opacity:.3, blending:THREE.AdditiveBlending, depthWrite:false }, THREE.MeshBasicMaterial));
   vt.position.set(0, -.12, -1.0); hbRoot.add(vt); HM.neufs.push(vt); HM.vitre = vt;
 }
 // Écrans des côtés et des coins : une texture redessinée au plus 8 fois par seconde
@@ -320,8 +326,7 @@ function hmBras(M){
     if (lourd){
       // poignée de transport, vérin, tuyaux, voyants
       const p = new THREE.Mesh(new THREE.TorusGeometry(.12, .018, 10, 24, Math.PI), M.toleF); p.position.set(0, .25, 0); p.rotation.y = Math.PI / 2; g.add(p);
-      hmPoutre(g, [-.22, -.1, .2], [-.2, -.05, -.35], .05, .05, M.toleF);
-      hmPoutre(g, [-.215, -.09, .1], [-.205, -.07, -.15], .03, .03, M.chrome);
+      hmVerin(g, [-.24, -.12, .22], [-.22, -.06, -.36], .03, M);
       hmCable(g, [[.2, .1, .25], [.3, .05, 0], [.24, -.02, -.3], [.12, -.08, -.5]], .022, M.cable);
       hmCable(g, [[.22, .0, .25], [.32, -.08, 0], [.2, -.12, -.45]], .016, M.cableR);
       hmVoyant(g, M.rouge, -.15, .14, -.28, .03); hmVoyant(g, M.rouge, -.08, .14, -.28, .03); hmVoyant(g, M.ambre, -.01, .14, -.28, .03);

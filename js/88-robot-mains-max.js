@@ -23,7 +23,10 @@ const HMM = {
     { x:.0095,  y:-.001, z:-.092, r:.0097, L:[.043, .027, .021] },
     { x:.0275,  y:-.003, z:-.083, r:.0087, L:[.034, .021, .019] }
   ],
+  psi:-.5,               // la main tourne autour de la poignée : le dos vers le pilote
+  penche:.22,            // la poignée penche vers l'intérieur
   serre:.07,             // flexion de plus en courant (rad par jointure)
+  pouce:[0, .045, .012, 0, .02, .006, 0, -.002, .002],   // décalages du pouce (le long de l'axe, vers le poignet, vers le dos)
   tir:.28                // flexion de l'index qui presse la gâchette
 };
 
@@ -83,7 +86,7 @@ function hmEnrouler(y0, z0, Ls, cy, cz, rho, ez, th0){
 // s = -1 (gauche, miroir) ou 1 (droite). Rend { racine, doigts, pouce, gach, bouton }.
 function hmMainCreer(s, M){
   const C = HMM, racine = new THREE.Group(), inc = new THREE.Group();
-  racine.scale.setScalar(C.echelle); racine.add(inc); inc.rotation.x = C.inclinaison;
+  racine.scale.setScalar(C.echelle); racine.add(inc); inc.rotation.set(C.inclinaison, 0, -s * C.penche);
   const mir = new THREE.Group(); mir.scale.x = s; inc.add(mir);   // miroir pour la main gauche
   const dos = M.gantDos, paume = M.gantPaume;
   // --- Manette : soufflet, tige, poignée, tête, boutons (repère vertical, pivot en 0)
@@ -116,7 +119,8 @@ function hmMainCreer(s, M){
   const rep = new THREE.Mesh(new THREE.TorusGeometry(R + .004, .004, 10, 32), M.coque); rep.rotation.x = Math.PI / 2; rep.position.y = yb + .004; mir.add(rep);
 
   // --- Main (repère de la main), placée pour que l'axe de la poignée soit vertical
-  const main = new THREE.Group(); mir.add(main); o.main = main;
+  const tour = new THREE.Group(); tour.rotation.y = C.psi; mir.add(tour);
+  const main = new THREE.Group(); tour.add(main); o.main = main;
   const g = C.gamma, a = new THREE.Vector3(Math.cos(g), 0, Math.sin(g)), ny = new THREE.Vector3(0, 1, 0), c3 = new THREE.Vector3().crossVectors(a, ny);
   const Mh = new THREE.Matrix4().makeBasis(a, ny, c3), Mp = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1));
   const Rm = Mp.clone().multiply(Mh.clone().transpose());
@@ -172,12 +176,11 @@ function hmMainCreer(s, M){
   const rev = lath([[.0355, .02], [.038, .022], [.0385, .04], [.036, .043]], 24); rev.rotateX(Math.PI / 2);
   const rm = new THREE.Mesh(rev, M.manche); rm.scale.set(1.28, .84, 1); main.add(rm);
   // pouce : métacarpe, phalange, phalange du bout, du bas de la paume jusqu'au bouton du dessus
-  main.updateMatrixWorld(true); racine.updateMatrixWorld(true);
-  const versMain = q => main.worldToLocal(mir.localToWorld(q.clone()));
-  const Q = new THREE.Vector3(0, yh + .028, -.012);
-  const P0 = new THREE.Vector3(-.030, -.011, -.02);
-  const pose = (dx) => [P0, versMain(new THREE.Vector3(.03, yh - .004 - dx * .3, .03)), versMain(new THREE.Vector3(.014, Q.y + .002 - dx, .010)), versMain(new THREE.Vector3(-.001, Q.y - .004 - dx * 1.4, -.012))];
-  o.pouceRepos = pose(0); o.pouceAppui = pose(.006);
+  // repère de la poignée dans la main : K(t) = point de l'axe (t < 0 vers le haut), c3 vers le poignet
+  const K = (t, dc, dy) => C0.clone().addScaledVector(a, t).addScaledVector(c3, dc).add(new THREE.Vector3(0, dy, 0));
+  const P0 = new THREE.Vector3(-.03, -.011, -.02);
+  const pose = (k) => [P0, K(-.05 + HMM.pouce[0], HMM.pouce[1], HMM.pouce[2]), K(-.072 + HMM.pouce[3] + k * .002, HMM.pouce[4], HMM.pouce[5]), K(-.083 + HMM.pouce[6] + k * .006, HMM.pouce[7], HMM.pouce[8])];
+  o.pouceRepos = pose(0); o.pouceAppui = pose(1);
   const rp = [.0128, .0118, .0108, .0095];
   for (let k = 0; k < 3; k++){
     const L = o.pouceRepos[k].distanceTo(o.pouceRepos[k + 1]);

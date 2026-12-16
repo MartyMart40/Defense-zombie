@@ -109,12 +109,12 @@ function ultraOmbres(on){
   ULT.vsm = on;
   renderer.shadowMap.type = on ? THREE.VSMShadowMap : (isTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap);
   scene.traverse(o => {
-    if (o.isLight && o.shadow){ o.shadow.radius = on ? ULT.regl.ombreFlou : 2; if (o.shadow.map){ o.shadow.map.dispose(); o.shadow.map = null; } }
+    if (o.isLight && o.shadow){ o.shadow.radius = on ? ULT.regl.ombreFlou : 2; styleOmbreLibre(o.shadow); }
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.needsUpdate = true; });
   });
 }
 function ultraResolution(on){
-  const k = on ? 1 : 2;
+  const k = on ? (typeof RMX_REGL !== 'undefined' && RMX_REGL.aoDemi && styleRobotMax() ? 2 : 1) : 2; // robot au maximum : demi-résolution (js/87)
   if (typeof HD !== 'undefined' && HD.aoDiv !== k){ HD.aoDiv = k; HD.w = HD.h = 0; } // la taille est refaite au prochain dessin
 }
 

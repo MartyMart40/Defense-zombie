@@ -106,9 +106,18 @@ function rmxrFacades(L, maisons, lots){
       const txt = RMXR_TEXTES[Math.floor(rmxR() * RMXR_TEXTES.length)], col = RMXR_NEONS[Math.floor(rmxR() * RMXR_NEONS.length)];
       const lw = Math.min(b.d * .6, 7.5), ht = lw * 96 / 512 * 1.4;
       const m = rmxrMat({ color:0x111111, roughness:.4, metalness:.2, emissive:0xffffff, emissiveMap:rmxrEnseigne(txt, col), emissiveIntensity:2.6 });
-      const pl = rmxrAjout(new THREE.Mesh(rmxrGeo(new THREE.PlaneGeometry(lw, ht)), m), false);
-      pl.position.set(ext(.24), 3.35, cz); pl.rotation.y = rot;
-      rmxrPose(lots.metal, ext(.12), 3.35, cz, .2, ht + .15, lw + .15);
+      if (rmxR() < .55){ // enseigne en drapeau, perpendiculaire au mur : on la voit en avançant dans la rue
+        const y = rmxE(4.3, Math.max(4.4, Math.min(b.h - 1.2, 8.5)));
+        m.side = THREE.DoubleSide;
+        const pl = rmxrAjout(new THREE.Mesh(rmxrGeo(new THREE.PlaneGeometry(2.8, .56)), m), false);
+        pl.position.set(ext(1.6), y, cz);
+        rmxrPose(lots.metal, ext(1.6), y, cz - .03, 2.95, .7, .05);         // caisson
+        rmxrPose(lots.metal, ext(.1), y + .45, cz, .2, .06, .06); rmxrPose(lots.metal, ext(.8), y + .45, cz, 1.6, .05, .05); // potence
+      } else {
+        const pl = rmxrAjout(new THREE.Mesh(rmxrGeo(new THREE.PlaneGeometry(lw, ht)), m), false);
+        pl.position.set(ext(.24), 3.35, cz); pl.rotation.y = rot;
+        rmxrPose(lots.metal, ext(.12), 3.35, cz, .2, ht + .15, lw + .15);
+      }
       RMXR.neons.push({ m, base:2.6, gr:rmxR() < .25 ? rmxE(3, 40) : 0, ph:rmxR() * 10 }); // un quart grésille
     }
     // Auvent rayé

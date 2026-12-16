@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai de modèle : zombie</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14171b; color: #d8dde3; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; left: 12px; top: 10px; max-width: 64ch; line-height: 1.45; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #mesure { position: fixed; right: 12px; top: 10px; text-align: right; line-height: 1.45; pointer-events: none; font: 13px ui-monospace, Consolas, monospace; text-shadow: 0 1px 2px #000; }
+  #boutons { position: fixed; left: 12px; bottom: 12px; right: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #222831; color: #e8ecf0; border: 1px solid #3a4350; border-radius: 6px; padding: 8px 12px; font: inherit; }
+  button.on { background: #3a4a2e; border-color: #6c8a4a; }
+  button:active { background: #303846; }
+</style>
+</head>
+<body>
+<div id="info">Zombie généré par Blender (outils/blender/zombie.py). Chargement...</div>
+<div id="mesure"></div>
+<div id="boutons">
+  <button data-a="marche">Marche</button>
+  <button data-a="court">Court</button>
+  <button data-a="frappe">Frappe</button>
+  <button data-a="touche">Touché</button>
+  <button data-a="mort">Mort</button>
+  <button data-a="loin">Niveau loin</button>
+  <button data-a="tourne">Tourner</button>
+  <button data-a="clones">Foule : clones</button>
+  <button data-a="instances">Foule : instances</button>
+  <button data-a="seul">Un seul</button>
+</div>
+<script src="../lib/three.min.js"></script>
+<script src="../lib/three-gltf.js"></script>
+<script src="../lib/three-skeleton.js"></script>
+<script>
+'use strict';
+// Page d'essai autonome : charge modeles/zombie.glb dans Three.js r128.
+// Un seul zombie avec ses 5 animations, ou une foule (60 par défaut) qui marche, de deux façons :
+//   clones    : SkeletonUtils.clone, un squelette et un AnimationMixer par zombie (un appel de dessin chacun) ;
+//   instances : quelques poses de la marche cuites en géométries fixes, une InstancedMesh par pose.
+// Les vêtements sont teintés par zombie grâce au masque (canal rouge de la texture de rugosité).
+// Paramètres : ?foule=clones|instances&n=60&poses=12&anim=marche&fige=mort:1&angle=30&loin=1
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const info = document.getElementById('info'), mesure = document.getElementById('mesure');
+  const ETAT = window.ETAT = { charge: false, erreur: null, animations: [], triangles: {}, os: 0, mode: 'seul', n: 0,
+    appels: 0, trianglesImage: 0, codeMs: 0, animMs: 0, renduMs: 0, images: 0 };
+
+  const rendu = new THREE.WebGLRenderer({ antialias: true });
+  rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  rendu.setSize(innerWidth, innerHeight);
+  rendu.outputEncoding = THREE.sRGBEncoding;
+  rendu.toneMapping = THREE.ACESFilmicToneMapping;
+  rendu.toneMappingExposure = 1.1;
+  rendu.physicallyCorrectLights = true;
+  rendu.shadowMap.enabled = true;
+  rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  rendu.info.autoReset = false;
+  document.body.appendChild(rendu.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x2a3038);
+  scene.fog = new THREE.Fog(0x2a3038, 18, 70);
+  const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
+
+  scene.add(new THREE.HemisphereLight(0x9aa6b5, 0x2c2822, 1.0));
+  const soleil = new THREE.DirectionalLight(0xffe2c0, 3.0);
+  soleil.position.set(-4, 7, 5);
+  soleil.castShadow = true;
+  soleil.shadow.mapSize.set(2048, 2048);
+  Object.assign(soleil.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 25 });
+  soleil.shadow.bias = -0.0005; soleil.shadow.normalBias = 0.02;
+  scene.add(soleil);
+  const contre = new THREE.DirectionalLight(0xb8cfff, 1.4);
+  contre.position.set(3, 3, -6);
+  scene.add(contre);
+
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x3a3732, roughness: 0.95 }));
+  sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true;
+  scene.add(sol);
+
+  // ---------- teinte des vêtements par le masque (R de la texture de rugosité : 1 chemise, 0,5 pantalon)
+  // instances : attributs par instance teinteC / teinteP ; sinon des uniformes par matériau.
+  function teindre(base, parInstance) {
+    const m = base.clone();
+    m.userData.teinte = { uC: { value: new THREE.Color(1, 1, 1) }, uP: { value: new THREE.Color(1, 1, 1) } };
+    m.onBeforeCompile = function (sh) {
+      sh.uniforms.uC = m.userData.teinte.uC; sh.uniforms.uP = m.userData.teinte.uP;
+      sh.vertexShader = (parInstance ? 'attribute vec3 teinteC;\nattribute vec3 teinteP;\n' : 'uniform vec3 uC;\nuniform vec3 uP;\n')
+        + 'varying vec3 vTC;\nvarying vec3 vTP;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n' + (parInstance ? 'vTC = teinteC; vTP = teinteP;' : 'vTC = uC; vTP = uP;'));
+      sh.fragmentShader = 'varying vec3 vTC;\nvarying vec3 vTP;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\n'
+        + '{ float msk = texture2D( roughnessMap, vUv ).r;\n'
+        + '  float kc = smoothstep( 0.7, 0.9, msk ); float kp = smoothstep( 0.3, 0.45, msk ) * ( 1.0 - kc );\n'
+        + '  diffuseColor.rgb *= mix( vec3( 1.0 ), vTC, kc ) * mix( vec3( 1.0 ), vTP, kp ); }');
+    };
+    m.customProgramCacheKey = function () { return parInstance ? 'zombie-teinte-inst' : 'zombie-teinte'; };
+    return m;
+  }
+  // Palette de vêtements (linéaire) : chemises et pantalons usés
+  const CHEMISES = [0x5b3a2e, 0x3d4a5c, 0x6a6a5a, 0x7a2e2e, 0x4b5a3a, 0x8a7a60, 0x3a3a44, 0xb0a890, 0x2f63b8].map(function (h) { return new THREE.Color(h); });
+  const PANTALONS = [0x2b2b33, 0x3a3226, 0x24303a, 0x403a32, 0x5a5040, 0x30343a].map(function (h) { return new THREE.Color(h); });
+  const frac = function (x) { return x - Math.floor(x); };
+  function teinteDe(i, cible) {
+    // sans hasard : pas irrationnels comme zTeinte (js/07-zombies.js)
+    const c = CHEMISES[Math.floor(frac(i * 0.6180339887 + 0.13) * CHEMISES.length)];
+    const p = PANTALONS[Math.floor(frac(i * 0.7548776662 + 0.41) * PANTALONS.length)];
+    const k = 1.4 + 0.5 * frac(i * 0.5698402910 + 0.77);   // le masque multiplie un tissu clair : on éclaircit un peu la teinte
+    cible.c.setRGB(Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k));
+    cible.p.setRGB(Math.min(1, p.r * k), Math.min(1, p.g * k), Math.min(1, p.b * k));
+    return cible;
+  }
+
+  let gltf = null, clips = {}, mixSeul = null, seul = null, actionSeule = null;
+  let foule = null, mode = 'seul', tourne = !Q.has('angle'), angle = Q.has('angle') ? parseFloat(Q.get('angle')) * Math.PI / 180 : 0.5, loin = Q.has('loin');
+  const NB = parseInt(Q.get('n') || '60', 10), NPOSES = parseInt(Q.get('poses') || '12', 10);
+  let vitesseMarche = 0.8;   // m/s à vitesse 1 (rapport du script)
+
+  function maillages(racine) {
+    const r = {};
+    racine.traverse(function (o) { if (o.isSkinnedMesh) r[o.name.indexOf('loin') >= 0 ? 'loin' : 'pres'] = o; });
+    return r;
+  }
+
+  new THREE.GLTFLoader().load('../modeles/zombie.glb', function (g) {
+    gltf = g;
+    g.animations.forEach(function (c) { clips[c.name] = c; ETAT.animations.push(c.name + ' (' + c.duration.toFixed(2) + ' s)'); });
+    g.scene.traverse(function (o) {
+      if (o.isMesh) ETAT.triangles[o.name] = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+      if (o.isBone) ETAT.os++;
+    });
+    ETAT.charge = true;
+    const f = Q.get('foule');
+    if (f === 'clones' || f === 'instances') faireFoule(f); else faireSeul();
+  }, undefined, function (e) {
+    ETAT.erreur = String(e && e.message || e);
+    info.textContent = 'Erreur de chargement : ' + ETAT.erreur;
+  });
+
+  function vider() {
+    if (seul) { scene.remove(seul); seul = null; mixSeul = null; }
+    if (foule) { foule.objets.forEach(function (o) { scene.remove(o); }); foule = null; }
+  }
+
+  // ---------- un seul zombie
+  function faireSeul() {
+    vider(); mode = 'seul'; ETAT.mode = mode; ETAT.n = 1;
+    seul = THREE.SkeletonUtils.clone(gltf.scene);
+    const M = maillages(seul), t = teinteDe(3, { c: new THREE.Color(), p: new THREE.Color() });
+    [M.pres, M.loin].forEach(function (m) {
+      m.material = teindre(m.material, false); m.material.userData.teinte.uC.value.copy(t.c); m.material.userData.teinte.uP.value.copy(t.p);
+      m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+    });
+    M.loin.visible = loin; M.pres.visible = !loin;
+    scene.add(seul);
+    mixSeul = new THREE.AnimationMixer(seul);
+    if (Q.has('fige')) { const p = Q.get('fige').split(':'); jouer(p[0], parseFloat(p[1] || '0')); }
+    else jouer(Q.get('anim') || 'marche');
+    info.textContent = 'Zombie : ' + ETAT.triangles[M.pres.name] + ' triangles (loin : ' + ETAT.triangles[M.loin.name] + '), ' + ETAT.os + ' os. Animations : ' + ETAT.animations.join(', ') + '.';
+  }
+  function jouer(nom, fige) {
+    if (!mixSeul || !clips[nom]) return;
+    mixSeul.stopAllAction();
+    const a = mixSeul.clipAction(clips[nom]);
+    const boucle = nom === 'marche' || nom === 'court';
+    a.reset(); a.setLoop(boucle ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.play();
+    if (fige !== undefined) { a.paused = true; a.time = clips[nom].duration * fige; mixSeul.update(0); }
+    actionSeule = a; actionSeule.userData = { nom: nom };
+  }
+
+  // ---------- la foule
+  // Les zombies avancent vers la caméra sur une bande de 8 m × 40 m et repartent au fond.
+  function placement(i) {
+    return { x: (frac(i * 0.3819660113 + 0.2) - 0.5) * 8, z: -40 + 40 * frac(i * 0.6180339887 + 0.05), v: 0.85 + 0.3 * frac(i * 0.2360679775 + 0.6),
+      ph: frac(i * 0.4142135624 + 0.3), cap: (frac(i * 0.7071067812) - 0.5) * 0.3 };
+  }
+  function faireFoule(type) {
+    vider(); mode = type; ETAT.mode = type; ETAT.n = NB;
+    const marche = clips.marche, objets = [], Z = [];
+    if (type === 'clones') {
+      const base = maillages(gltf.scene).pres.material;
+      for (let i = 0; i < NB; i++) {
+        const o = THREE.SkeletonUtils.clone(gltf.scene), M = maillages(o), t = teinteDe(i, { c: new THREE.Color(), p: new THREE.Color() });
+        [M.pres, M.loin].forEach(function (m) {
+          m.material = teindre(base, false); m.material.userData.teinte.uC.value.copy(t.c); m.material.userData.teinte.uP.value.copy(t.p);
+          m.frustumCulled = false;
+        });
+        const mx = new THREE.AnimationMixer(o), a = mx.clipAction(marche);
+        a.play(); a.time = placement(i).ph * marche.duration;
+        scene.add(o); objets.push(o);
+        Z.push({ o: o, M: M, mx: mx, a: a, p: placement(i) });
+      }
+    } else {
+      // Poses cuites : la peau est calculée une fois sur le processeur pour NPOSES instants de la marche
+      const src = THREE.SkeletonUtils.clone(gltf.scene), M = maillages(src), mx = new THREE.AnimationMixer(src), a = mx.clipAction(marche);
+      a.play();
+      const lots = { pres: [], loin: [] };
+      for (let k = 0; k < NPOSES; k++) {
+        a.time = marche.duration * k / NPOSES; mx.update(0); src.updateMatrixWorld(true);
+        ['pres', 'loin'].forEach(function (cle) {
+          const geo = cuirePose(M[cle]);
+          const mat = teindre(M[cle].material, true);
+          const im = new THREE.InstancedMesh(geo, mat, NB);
+          im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          im.frustumCulled = false; im.count = 0;
+          scene.add(im); objets.push(im); lots[cle].push(im);
+        });
+      }
+      for (let i = 0; i < NB; i++) Z.push({ p: placement(i), t: teinteDe(i, { c: new THREE.Color(), p: new THREE.Color() }) });
+      foule = { type: type, objets: objets, Z: Z, lots: lots, m4: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), un: new THREE.Vector3(1, 1, 1), v: new THREE.Vector3() };
+    }
+    if (!foule) foule = { type: type, objets: objets, Z: Z };
+    info.textContent = 'Foule de ' + NB + ' zombies qui marchent : ' + (type === 'clones' ? 'clones avec squelette (SkeletonUtils.clone + AnimationMixer chacun)' : NPOSES + ' poses cuites de la marche, une InstancedMesh par pose') + '. Au-delà de 22 m : niveau loin.';
+  }
+  // Peau calculée sur le processeur (même calcul que le nuanceur de r128) ; positions et normales dans le repère de la scène du GLB
+  function cuirePose(sm) {
+    sm.skeleton.update();
+    const g = sm.geometry, pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const bm = sm.skeleton.boneMatrices, n = pos.count;
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3);
+    const v = new THREE.Vector3(), w = new THREE.Vector3(), acc = new THREE.Matrix4(), tmp = new THREE.Matrix4(), mon = new THREE.Matrix4();
+    const bind = sm.bindMatrix, bindInv = sm.bindMatrixInverse, monde = sm.matrixWorld, nm = new THREE.Matrix3();
+    for (let i = 0; i < n; i++) {
+      acc.elements.fill(0);
+      for (let j = 0; j < 4; j++) {
+        const wt = sw.getComponent ? sw.getComponent(i, j) : sw.array[i * 4 + j]; if (!wt) continue;
+        const b = si.getComponent ? si.getComponent(i, j) : si.array[i * 4 + j];
+        tmp.fromArray(bm, b * 16);
+        for (let e = 0; e < 16; e++) acc.elements[e] += tmp.elements[e] * wt;
+      }
+      mon.multiplyMatrices(monde, bindInv).multiply(acc).multiply(bind);
+      v.fromBufferAttribute(pos, i).applyMatrix4(mon); P.set([v.x, v.y, v.z], i * 3);
+      nm.getNormalMatrix(mon);
+      w.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); N.set([w.x, w.y, w.z], i * 3);
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    out.setAttribute('uv', g.attributes.uv);
+    if (g.index) out.setIndex(g.index);
+    const NBt = NB;
+    out.setAttribute('teinteC', new THREE.InstancedBufferAttribute(new Float32Array(NBt * 3), 3));
+    out.setAttribute('teinteP', new THREE.InstancedBufferAttribute(new Float32Array(NBt * 3), 3));
+    return out;
+  }
+
+  function majFoule(dt) {
+    const F = foule, D = marcheDuree();
+    for (let i = 0; i < F.Z.length; i++) {
+      const z = F.Z[i], p = z.p;
+      p.z += vitesseMarche * p.v * dt; if (p.z > 6) p.z -= 46;
+      p.ph = frac(p.ph + dt * p.v / D);
+    }
+    const LOIN2 = 22 * 22;
+    if (F.type === 'clones') {
+      for (let i = 0; i < F.Z.length; i++) {
+        const z = F.Z[i], p = z.p;
+        z.o.position.set(p.x, 0, p.z); z.o.rotation.y = p.cap;
+        z.a.timeScale = p.v; z.mx.update(dt);
+        const dx = p.x - cam.position.x, dz = p.z - cam.position.z, l = dx * dx + dz * dz > LOIN2;
+        z.M.pres.visible = !l; z.M.loin.visible = l;
+      }
+    } else {
+      ['pres', 'loin'].forEach(function (c) { F.lots[c].forEach(function (im) { im.count = 0; }); });
+      for (let i = 0; i < F.Z.length; i++) {
+        const z = F.Z[i], p = z.p;
+        const dx = p.x - cam.position.x, dz = p.z - cam.position.z, c = dx * dx + dz * dz > LOIN2 ? 'loin' : 'pres';
+        const im = F.lots[c][Math.floor(p.ph * NPOSES) % NPOSES], k = im.count++;
+        F.e.set(0, p.cap, 0); F.q.setFromEuler(F.e); F.v.set(p.x, 0, p.z);
+        F.m4.compose(F.v, F.q, F.un); F.m4.toArray(im.instanceMatrix.array, k * 16);
+        const tc = im.geometry.attributes.teinteC.array, tp = im.geometry.attributes.teinteP.array;
+        tc[k * 3] = z.t.c.r; tc[k * 3 + 1] = z.t.c.g; tc[k * 3 + 2] = z.t.c.b;
+        tp[k * 3] = z.t.p.r; tp[k * 3 + 1] = z.t.p.g; tp[k * 3 + 2] = z.t.p.b;
+      }
+      ['pres', 'loin'].forEach(function (c) {
+        F.lots[c].forEach(function (im) {
+          im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true;
+          im.geometry.attributes.teinteC.needsUpdate = true; im.geometry.attributes.teinteP.needsUpdate = true;
+        });
+      });
+    }
+  }
+  function marcheDuree() { return clips.marche ? clips.marche.duration : 1.67; }
+
+  document.getElementById('boutons').addEventListener('click', function (ev) {
+    const a = ev.target && ev.target.dataset.a; if (!a || !gltf) return;
+    if (a === 'tourne') { tourne = !tourne; return; }
+    if (a === 'clones' || a === 'instances') { faireFoule(a); return; }
+    if (a === 'seul') { faireSeul(); return; }
+    if (a === 'loin') { loin = !loin; if (seul) { const M = maillages(seul); M.loin.visible = loin; M.pres.visible = !loin; } return; }
+    if (mode !== 'seul') faireSeul();
+    jouer(a);
+  });
+  addEventListener('resize', function () {
+    cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
+    rendu.setSize(innerWidth, innerHeight);
+  });
+
+  // ---------- boucle, avec mesures (moyennes sur 60 images)
+  const horloge = new THREE.Clock();
+  let sCode = 0, sAnim = 0, sRendu = 0, nMes = 0;
+  (function image() {
+    requestAnimationFrame(image);
+    const dt = Math.min(horloge.getDelta(), 0.05);
+    const t0 = performance.now();
+    if (mode === 'seul' && mixSeul) {
+      mixSeul.update(dt);
+      if (actionSeule && !actionSeule.isRunning() && !actionSeule.paused && actionSeule.userData && actionSeule.userData.nom !== 'mort' && actionSeule.loop === THREE.LoopOnce) jouer('marche');
+      if (tourne) angle += dt * 0.4;
+      const r = Q.has('pres') ? 1.1 : 3.6, h = Q.has('pres') ? 1.6 : 1.3;
+      const cy = Q.has('pres') ? 1.55 : 0.85;
+      cam.position.set(Math.sin(angle) * r, h, Math.cos(angle) * r); cam.lookAt(0, cy, 0);
+      soleil.shadow.camera.left = -3; soleil.target.position.set(0, 0, 0);
+    } else if (foule) {
+      majFoule(dt);
+      cam.position.set(0, 3.4, 9); cam.lookAt(0, 0.6, -10);
+    }
+    const t1 = performance.now();
+    scene.updateMatrixWorld();
+    const t2 = performance.now();
+    rendu.info.reset();
+    rendu.render(scene, cam);
+    const t3 = performance.now();
+    sAnim += (t1 - t0) + (t2 - t1); sCode += t3 - t0; sRendu += t3 - t2; nMes++;
+    ETAT.images++;
+    if (nMes >= 60) {
+      ETAT.animMs = sAnim / nMes; ETAT.codeMs = sCode / nMes; ETAT.renduMs = sRendu / nMes;
+      sAnim = sCode = sRendu = nMes = 0;
+    }
+    ETAT.appels = rendu.info.render.calls; ETAT.trianglesImage = rendu.info.render.triangles;
+    mesure.textContent = 'appels de dessin : ' + ETAT.appels + '\ntriangles : ' + ETAT.trianglesImage
+      + '\nanimation + matrices : ' + ETAT.animMs.toFixed(2) + ' ms\nrendu (processeur) : ' + ETAT.renduMs.toFixed(2) + ' ms';
+    mesure.style.whiteSpace = 'pre';
+  })();
+})();
+</script>
+</body>
+</html>

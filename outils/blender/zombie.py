@@ -148,7 +148,6 @@ def zone_cotes(P):
 def cheveux(P):
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     zone = sstep(1688, 1715, z + 0.25 * np.maximum(0, y + 20)) * sstep(-62, -40, y) * (1 - sstep(70, 82, np.abs(x)) * sstep(1700, 1690, z))
-    zone = zone * (1 - sstep(60, 95, y) * sstep(1700, 1660, z))
     plaques = sstep(0.38, 0.55, bruit(P, 22, 81) * 0.7 + bruit(P, 9, 83) * 0.3)
     return zone * plaques
 
@@ -203,7 +202,7 @@ def anatomie(P):
     tete = smin(crane, face, 22)
     for s_ in (1, -1):
         tete = smin(tete, caps(P, (0, -84, 1708), (s_ * 44, -66, 1710), 10, 8), 8)     # arcades
-    tete = smin(tete, ellip(P, (0, -80, 1614), (38, 26, 22)), 12)                        # mâchoire du haut
+    tete = smin(tete, ellip(P, (0, -78, 1616), (34, 22, 18)), 12)                        # mâchoire du haut
     for s in (1, -1):
         tete = smin(tete, ellip(P, (s * 46, -70, 1662), (20, 16, 12)), 8)                # pommettes
         tete = smax(tete, -ellip(P, (s * 44, -86, 1624), (18, 18, 24)), 10)              # joues creuses
@@ -230,7 +229,7 @@ def anatomie(P):
     R['cheveux'] = cheveux(P)
     tete = tete - 2.2 * R['cheveux']
     R['tete_sans_yeux'] = tete
-    yeux = np.minimum(sphere(P, (30, -68, 1683), 10.5), sphere(P, (-30, -68, 1683), 10.5))
+    yeux = np.minimum(sphere(P, (30, -65, 1683), 9.5), sphere(P, (-30, -65, 1683), 9.5))
     dents_h = np.full(len(P), 1e3, np.float32); dents_b = dents_h.copy()
     for i in range(-4, 5):
         a = i * 0.27
@@ -315,7 +314,7 @@ def champ(P, complet=False):
     R, corps = anatomie(P)
     corps = creux_plaies(P, corps)
     # --- chemise
-    plis = (fbm(P, 70, 2, 3) - 0.5) * 7.0
+    plis = (fbm(P * np.array([1, 1, 0.55], np.float32), 55, 3, 3) - 0.5) * 11.0
     base_ch = smin(R['tronc_lisse'], ellip(P, (0, 24, 1110), (134, 92, 200)), 50)
     base_ch = smin(base_ch, smin(R['hb+1'], R['hb-1'], 1), 30)
     base_ch = smin(base_ch, R['cou'] + 6, 18)
@@ -461,9 +460,9 @@ def preparer_rendu(echant=24):
         ld = bpy.data.lights.new(nom, 'AREA'); ld.energy = energie; ld.color = couleur; ld.size = taille
         lo_ = bpy.data.objects.new(nom, ld); scene.collection.objects.link(lo_); lo_.location = pos
         lo_.rotation_euler = (Vector(cible) - Vector(pos)).to_track_quat('-Z', 'Y').to_euler()
-    lampe('cle', (-2.2, -2.6, 3.0), 500, (1.0, 0.88, 0.75), 1.2)
-    lampe('remplissage', (2.8, -1.6, 1.4), 120, (0.7, 0.8, 1.0), 2.0)
-    lampe('contre', (0.8, 3.0, 2.6), 400, (0.85, 0.9, 1.0), 1.0)
+    lampe('cle', (-2.2, -2.6, 3.0), 320, (1.0, 0.88, 0.75), 1.2)
+    lampe('remplissage', (2.8, -1.6, 1.4), 70, (0.7, 0.8, 1.0), 2.0)
+    lampe('contre', (0.8, 3.0, 2.6), 300, (0.85, 0.9, 1.0), 1.0)
     bpy.ops.mesh.primitive_plane_add(size=12, location=(0, 0, 0))
     sol = bpy.context.active_object; sol.name = 'sol_apercu'
     ms = bpy.data.materials.new('sol'); ms.use_nodes = True
@@ -724,6 +723,7 @@ for k, im in IM.items():
 G_.l.new(TN['col'].outputs['Color'], pb.inputs['Base Color'])
 spl = G_.n.new('ShaderNodeSeparateColor'); G_.l.new(TN['rg'].outputs['Color'], spl.inputs[0]); G_.l.new(spl.outputs[1], pb.inputs['Roughness'])
 nm = G_.n.new('ShaderNodeNormalMap'); G_.l.new(TN['nrm'].outputs['Color'], nm.inputs['Color']); G_.l.new(nm.outputs[0], pb.inputs['Normal'])
+jeu.use_backface_culling = True
 bas.data.materials.clear(); bas.data.materials.append(jeu)
 
 scene.render.engine = 'CYCLES'
@@ -970,7 +970,7 @@ def p_marche(ph):
     P.L['torse'] = E(x=14, y=7 + 2 * math.sin(w), z=7 * math.sin(w))
     P.L['cou'] = E(x=-24, y=-4)
     P.L['tete'] = E(x=-4 + 4 * math.sin(2 * w), y=-15, z=9)
-    P.L['machoire'] = E(x=9 + 7 * math.sin(2 * w + 1))
+    P.L['machoire'] = E(x=14 + 6 * math.sin(2 * w + 1))
     o = 0.08 * math.sin(w)
     bras(P, 'g', (0.16, -0.97, -0.06 + o), (0.08, -0.95, -0.24 + o), (0.05, -0.55, -0.85), 6, 10, -70)
     bras(P, 'd', (0.22, -0.78, -0.58 - o), (0.12, -0.62, -0.78 - o), (0.08, -0.3, -0.95), 2, 6, -40)
@@ -1087,22 +1087,25 @@ for nom_, nf_, fn, _ in ANIMS:
             prev[n] = q.copy()
             pbn = arm.pose.bones[n]; pbn.rotation_mode = 'QUATERNION'
             pbn.rotation_quaternion = q
-            pbn.keyframe_insert('rotation_quaternion', frame=f + 1)
+            pbn.keyframe_insert('rotation_quaternion', frame=f)
         pbb = arm.pose.bones['bassin']
         pbb.location = Vector(RF['bassin'][0].T @ P.dep * 0.001)
-        pbb.keyframe_insert('location', frame=f + 1)
+        pbb.keyframe_insert('location', frame=f)
     ACTIONS[nom_] = act
     note('animation %s : %d images (%.2f s)' % (nom_, nf_, nf_ / FPS))
 scene.render.fps = FPS
 
 # vérification : la cinématique numpy doit donner la même chose que Blender
 arm.animation_data.action = ACTIONS['marche']
-scene.frame_set(9); bpy.context.view_layer.update()
+scene.frame_set(8); bpy.context.view_layer.update()
 Dv_ = fk(p_marche(8 / 40)); ecart = 0.0
 for n in noms:
     t_np = Dv_[n][0] @ np.array(OSD[n][2], float) + Dv_[n][1]
     ecart = max(ecart, np.linalg.norm(np.array(arm.matrix_world @ arm.pose.bones[n].tail) * 1000 - t_np))
 note('écart cinématique numpy / Blender : %.3f mm' % ecart)
+Dm = fk(ANIMS[4][2](1.0))
+note('mort, fin : bassin %s, genou g %s, pied g %s, tête %s' % tuple(np.round(Dm[n][0] @ np.array(OSD[n][2 if n != 'bassin' else 1], float) + Dm[n][1]).astype(int)
+                                                                   for n in ('bassin', 'cuisse_g', 'pied_g', 'tete')))
 # pas de la marche : distance parcourue par cycle (pied au sol qui recule)
 ys = [fk(p_marche(f / 40))['pied_g'][0] @ SEMELLE['g'][1] + fk(p_marche(f / 40))['pied_g'][1] for f in range(40)]
 ys = np.array([v[1] for v in ys])
@@ -1144,18 +1147,21 @@ if APERCUS:
     cam = preparer_rendu(24)
     def poser(action, frame):
         arm.animation_data.action = ACTIONS[action]; scene.frame_set(frame); bpy.context.view_layer.update()
-    poser('marche', 1)
+    poser('marche', 0)
     photo(cam, APERCUS, 'face', (0.3, -4.0, 1.05), (0, -0.1, 0.88), 50)
     photo(cam, APERCUS, 'profil', (4.0, -0.3, 1.05), (0, -0.1, 0.88), 50)
     photo(cam, APERCUS, 'dos', (-0.3, 4.0, 1.05), (0, 0, 0.88), 50)
     photo(cam, APERCUS, 'visage', (0.32, -0.95, 1.62), (0, -0.16, 1.55), 70)
     photo(cam, APERCUS, 'marche-1', (2.6, -2.9, 1.2), (0, -0.1, 0.85), 50)
-    poser('marche', 21)
+    poser('marche', 20)
     photo(cam, APERCUS, 'marche-2', (2.6, -2.9, 1.2), (0, -0.1, 0.85), 50)
-    poser('court', 5)
+    poser('court', 4)
     photo(cam, APERCUS, 'court-genou', (3.2, -1.6, 1.0), (0, -0.1, 0.8), 50)
-    poser('frappe', 10)
+    poser('frappe', 9)
     photo(cam, APERCUS, 'frappe-bras-leves', (2.4, -3.0, 1.4), (0, -0.1, 1.0), 45)
-    poser('mort', 37)
+    poser('mort', 36)
     photo(cam, APERCUS, 'mort', (2.2, -2.2, 2.0), (0, 0.5, 0.15), 45)
+    photo(cam, APERCUS, 'mort-profil', (3.6, 0.4, 0.35), (0, 0.4, 0.2), 40)
+    poser('mort', 17)
+    photo(cam, APERCUS, 'mort-chute', (3.6, 0.0, 0.9), (0, 0.2, 0.6), 40)
 note('fini')

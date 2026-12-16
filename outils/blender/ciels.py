@@ -3,6 +3,7 @@
 #   --apercu   : petit rendu de réglage (512 x 256, 4 échantillons), écrit seulement le JPG d'aperçu
 #   sans --apercu : rendu final, écrit hdri/ciel-<nom>.exr (2048 x 1024, fond) et hdri/ciel-<nom>-512.exr (lumière)
 #   --apercus DOSSIER : où mettre les JPG tonemappés (par défaut : rien d'autre que les EXR)
+#   --sans-astre : la version 512 (lumière) est écrite sans le disque du soleil ou de la lune (si le jeu garde son soleil)
 # Méthode : le fond du monde est le ciel physique de Blender (texture Sky « Multiple Scattering », sans disque)
 # passé dans un nuanceur OSL (outils/blender/ciel.osl) qui ajoute soleil ou lune, nuages en volume par marche de
 # rayon, couche haute, étoiles, brume et silhouettes de ville. Une caméra panoramique équirectangulaire rend tout.
@@ -24,6 +25,7 @@ def arg(nom, defaut=None):
     return ARGS[ARGS.index(nom) + 1] if nom in ARGS else defaut
 APERCU = '--apercu' in ARGS
 APERCUS = arg('--apercus')
+SANS_ASTRE = '--sans-astre' in ARGS
 LARG = int(arg('--larg', 512 if APERCU else 2048))
 ECH = int(arg('--ech', 4 if APERCU else 8))
 FILS = int(arg('--fils', 1))
@@ -56,7 +58,7 @@ CIELS = {
     titre='Nuit claire', lum=0.12, ratio=3.0, u=0.62, elev=32., rayon=0.0075, lune=True, expo=0.9,
     sky=None, SkyK=0.0, GradK=1.0, Zenith=(0.004, 0.008, 0.022), Horizon=(0.03, 0.04, 0.07),
     teinte=(0.75, 0.82, 1.0), AureoleL=0.05, aureole=0.06,
-    Base=1800., Haut=2400., Couv=0.1, Dens=0.004, Echelle=0.0005, Erosion=0.8, Det=4.0, Etirement=2.5,
+    Base=1800., Haut=2400., Couv=0.07, Dens=0.004, Echelle=0.0005, Erosion=0.8, Det=4.0, Etirement=2.5,
     Cisaille=0.3, Graine=11.0, VarCouv=0.9, Forme=1.0, Gain=0.8, Diffus=0.3,
     AmbHaut=(0.6, 0.7, 1.0), AmbBas=(1.6, 0.9, 0.5), Poudre=0.3, NuageCiel=0.3, DistBrume=50000.,
     Etoiles=1.0, VoieLactee=0.035, VoieN=(0.35, -0.55, 0.75),
@@ -339,7 +341,8 @@ def main():
             if APERCUS: apercu_jpg(a, os.path.join(APERCUS, 'essai-%s.jpg' % nom), expo)
             continue
         fond = plafonner(a)
-        lum = plafonner(reduire(a, LARG // 512)) if LARG > 512 else fond
+        src = sans if SANS_ASTRE else a
+        lum = plafonner(reduire(src, LARG // 512)) if LARG > 512 else plafonner(src)
         d = os.path.join(DEPOT, 'hdri')
         ecrire_exr(fond, os.path.join(d, 'ciel-%s.exr' % nom), sc)
         ecrire_exr(lum, os.path.join(d, 'ciel-%s-512.exr' % nom), sc)

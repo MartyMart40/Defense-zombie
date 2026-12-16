@@ -1,0 +1,418 @@
+'use strict';
+/* ================= Robot au maximum : habitacle, manettes, bras et jambes en matériaux physiques (dossier 134) ================= */
+// Seulement quand styleRobotMax() est vrai (choix « Ultra », ordi, mode robot : js/57). Ce que le pilote voit de près :
+//   - mains gantées et manettes détaillées (js/88-robot-mains-max.js) ;
+//   - habitacle qui encadre la vue : plafond épais (voyants rouges, vérins, câbles), montants massifs avec boîtiers,
+//     interrupteurs et voyants, afficheurs lumineux dans les coins du bas, verre des écrans qui reflète ;
+//   - vitre : saletés et rayures légères sur les bords, centre dégagé pour viser ;
+//   - bras du robot remontés dans le coin du bas, gros carter détaillé à droite (pochoirs, poignée, tuyaux), canons qui
+//     rougissent quand le bras gauche chauffe ; pièces d'origine (habitacle, bras, jambes) en métal usé physique.
+// Les pièces d'origine de js/39 et js/40 sont cachées (jamais détruites) et reviennent en quittant le style ; tout ce
+// qui est créé ici est libéré en quittant (géométries, matériaux, textures). Lumières à moi dans vmScene (clé chaude,
+// remplissage froid, voyants) ; si vmScene.environment existe (js/87, dossier 133), il remplace mon reflet d'ambiance.
+// Visuel seulement : tout est créé dans hmCalme (Math.random prêté à mon générateur), aucun chiffre du jeu ne change.
+
+const HMX = {
+  on:true,
+  basY:.035,          // le tableau de bord et les manettes remontent un peu (les mains se voient en entier)
+  brasY:.3, brasX:.22, // bras du robot remontés et rapprochés : on les voit dans les coins du bas
+  lumiere:{ cle:1.55, remplissage:.45, ciel:.55, contour:.6, ecran:.5, rouge:.7 },
+  env:.9
+};
+const HM = { pret:false, on:false, neufs:[], caches:[], vus:new Map(), mats:[], geos:[], texs:[], swap:new Map(), lum:[], vmLum:[], t:0, ecrT:0, chaud:0, mains:null, envTex:null };
+
+/* ---------- Hasard à part ---------- */
+let hmGr = 1;
+const hmRnd = () => { hmGr = (hmGr * 16807) % 2147483647; return (hmGr - 1) / 2147483646; };
+function hmCalme(fn){ const R = Math.random; Math.random = hmRnd; try { return fn(); } finally { Math.random = R; } }
+
+/* ---------- Textures dessinées par le code (couleur, rugosité, relief) ---------- */
+function hmCanvas(w, h, fn){ const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; }
+function hmTex(cv, rx, ry){
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx || 1, ry || 1);
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); HM.texs.push(t); return t;
+}
+// Carte de relief (canal rouge = hauteur) vers carte de normales
+function hmNormales(hc, force){
+  const w = hc.width, h = hc.height, src = hc.getContext('2d').getImageData(0, 0, w, h).data;
+  return hmCanvas(w, h, (g) => {
+    const img = g.createImageData(w, h), d = img.data, H = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
+      const dx = (H(x + 1, y) - H(x - 1, y)) * force, dy = (H(x, y + 1) - H(x, y - 1)) * force, l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
+      d[i] = (-dx / l * .5 + .5) * 255; d[i + 1] = (dy / l * .5 + .5) * 255; d[i + 2] = (1 / l * .5 + .5) * 255; d[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  });
+}
+const hmGris = v => { v = Math.round(clamp(v, 0, 255)); return 'rgb(' + v + ',' + v + ',' + v + ')'; };
+// Gant : tissu croisé (sergé), coutures sur les côtés des doigts (u = .25 et .75), taches d'usure
+function hmTexGant(){
+  const N = 256;
+  const haut = hmCanvas(N, N, (g) => {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++){ g.fillStyle = hmGris(128 + 34 * Math.sin((x + y) * Math.PI / 3) + 18 * Math.sin(y * Math.PI / 1.5) + (hmRnd() - .5) * 30); g.fillRect(x, y, 1, 1); }
+    for (const cx of [64, 192]){ g.fillStyle = hmGris(40); g.fillRect(cx - 2, 0, 4, N); for (let y = 0; y < N; y += 8){ g.fillStyle = hmGris(225); g.fillRect(cx - 1, y, 3, 5); } }
+  });
+  const coul = hmCanvas(N, N, (g) => {
+    g.fillStyle = hmGris(205); g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 3000; i++){ g.fillStyle = 'rgba(' + (hmRnd() < .5 ? '255,255,255' : '0,0,0') + ',' + (.05 + hmRnd() * .08) + ')'; g.fillRect(hmRnd() * N, hmRnd() * N, 1 + hmRnd() * 2, 1); }
+    for (let i = 0; i < 14; i++){ const x = hmRnd() * N, y = hmRnd() * N, r = 10 + hmRnd() * 30, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(40,30,20,.25)'); gr.addColorStop(1, 'rgba(40,30,20,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    for (const cx of [64, 192]){ g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(cx - 2, 0, 4, N); for (let y = 0; y < N; y += 8){ g.fillStyle = 'rgb(232,226,205)'; g.fillRect(cx - 1, y, 2, 5); } }
+  });
+  const rug = hmCanvas(N, N, (g) => { g.fillStyle = hmGris(215); g.fillRect(0, 0, N, N); for (let i = 0; i < 1500; i++){ g.fillStyle = hmGris(180 + hmRnd() * 75); g.fillRect(hmRnd() * N, hmRnd() * N, 2, 2); } });
+  return { map:hmTex(coul, 2, 1), roughnessMap:hmTex(rug, 2, 1), normalMap:hmTex(hmNormales(haut, 2.2), 2, 1) };
+}
+// Métal peint usé : rayures claires et lisses, coulures sombres, tôle un peu bosselée
+function hmTexMetal(){
+  const N = 256;
+  const coul = hmCanvas(N, N, (g) => {
+    g.fillStyle = hmGris(214); g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 40; i++){ const x = hmRnd() * N, w = 2 + hmRnd() * 8; const gr = g.createLinearGradient(0, 0, 0, N); gr.addColorStop(0, 'rgba(30,25,20,0)'); gr.addColorStop(.3 + hmRnd() * .4, 'rgba(30,25,20,' + (.08 + hmRnd() * .12) + ')'); gr.addColorStop(1, 'rgba(30,25,20,0)'); g.fillStyle = gr; g.fillRect(x, 0, w, N); }
+    for (let i = 0; i < 4000; i++){ g.fillStyle = 'rgba(' + (hmRnd() < .5 ? '255,255,255' : '0,0,0') + ',.06)'; g.fillRect(hmRnd() * N, hmRnd() * N, 1, 1); }
+    g.strokeStyle = 'rgba(255,250,240,.5)'; g.lineWidth = 1;
+    for (let i = 0; i < 60; i++){ const x = hmRnd() * N, y = hmRnd() * N, a = hmRnd() * 6.3, l = 4 + hmRnd() * 26; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  });
+  const rug = hmCanvas(N, N, (g) => {
+    g.fillStyle = hmGris(150); g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 2500; i++){ g.fillStyle = hmGris(120 + hmRnd() * 80); g.fillRect(hmRnd() * N, hmRnd() * N, 2, 2); }
+    g.strokeStyle = hmGris(70); for (let i = 0; i < 60; i++){ const x = hmRnd() * N, y = hmRnd() * N, a = hmRnd() * 6.3, l = 4 + hmRnd() * 26; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  });
+  const haut = hmCanvas(N, N, (g) => {
+    g.fillStyle = hmGris(128); g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 20; i++){ const x = hmRnd() * N, y = hmRnd() * N, r = 10 + hmRnd() * 40, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    g.strokeStyle = hmGris(70); for (let i = 0; i < 50; i++){ const x = hmRnd() * N, y = hmRnd() * N, a = hmRnd() * 6.3, l = 4 + hmRnd() * 20; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  });
+  return { map:hmTex(coul, 2, 2), roughnessMap:hmTex(rug, 2, 2), normalMap:hmTex(hmNormales(haut, 1.5), 2, 2) };
+}
+// Caoutchouc et tissu de la manche : grain fin
+function hmTexGrain(N, pas, force){
+  const haut = hmCanvas(N, N, (g) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++){ g.fillStyle = hmGris(128 + (pas ? 40 * Math.sin(x * Math.PI / pas) * Math.sin(y * Math.PI / pas) : 0) + (hmRnd() - .5) * 60); g.fillRect(x, y, 1, 1); } });
+  return hmTex(hmNormales(haut, force), 3, 3);
+}
+// Pochoir et bandes d'avertissement du carter du bras droit
+function hmTexPochoir(){
+  const cv = hmCanvas(512, 256, (g, w, h) => {
+    g.fillStyle = '#3a3d36'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 3000; i++){ g.fillStyle = 'rgba(' + (hmRnd() < .5 ? '255,255,255' : '0,0,0') + ',.07)'; g.fillRect(hmRnd() * w, hmRnd() * h, 2, 1); }
+    g.save(); g.beginPath(); g.rect(0, 190, w, 50); g.clip();
+    for (let x = -60; x < w + 60; x += 40){ g.fillStyle = '#c8a020'; g.beginPath(); g.moveTo(x, 240); g.lineTo(x + 20, 240); g.lineTo(x + 70, 190); g.lineTo(x + 50, 190); g.fill(); }
+    g.restore();
+    g.fillStyle = 'rgba(225,220,200,.85)'; g.font = 'bold 64px monospace'; g.fillText('BD-07', 24, 90);
+    g.font = 'bold 26px monospace'; g.fillText('CHARGE LOURDE', 24, 140); g.fillText('▲ RECUL', 300, 90);
+    g.fillStyle = 'rgba(160,30,20,.9)'; g.fillRect(380, 120, 110, 40); g.fillStyle = 'rgba(240,230,210,.9)'; g.font = 'bold 22px monospace'; g.fillText('DANGER', 392, 148);
+    for (let i = 0; i < 80; i++){ g.fillStyle = 'rgba(58,61,54,' + (.4 + hmRnd() * .6) + ')'; g.fillRect(hmRnd() * w, hmRnd() * 180, 2 + hmRnd() * 10, 1 + hmRnd() * 3); }
+  });
+  return hmTex(cv);
+}
+// Halo des voyants
+function hmTexHalo(){
+  return hmTex(hmCanvas(64, 64, (g, w) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); }));
+}
+// Vitre : rayures fines et poussière vers les bords, centre propre
+function hmTexVitre(){
+  return hmTex(hmCanvas(512, 256, (g, w, h) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    const bord = (x, y) => Math.min(1, Math.hypot((x / w - .5) / .5, (y / h - .45) / .55));
+    for (let i = 0; i < 2500; i++){ const x = hmRnd() * w, y = hmRnd() * h, k = Math.pow(bord(x, y), 3); if (hmRnd() < k){ g.fillStyle = 'rgba(255,240,220,' + (.08 + hmRnd() * .18) + ')'; g.fillRect(x, y, 1 + hmRnd() * 2, 1 + hmRnd() * 2); } }
+    for (let i = 0; i < 70; i++){
+      const x = hmRnd() * w, y = hmRnd() * h, k = bord(x, y); if (k < .55) continue;
+      const a = hmRnd() * 6.3, l = 10 + hmRnd() * 70; g.strokeStyle = 'rgba(255,245,230,' + (.12 + hmRnd() * .25) * k + ')'; g.lineWidth = hmRnd() < .8 ? 1 : 2;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * .5 + 6, y + Math.sin(a) * l * .5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+    }
+    const gr = g.createLinearGradient(0, h, 0, h * .6); gr.addColorStop(0, 'rgba(255,230,200,.22)'); gr.addColorStop(1, 'rgba(255,230,200,0)'); g.fillStyle = gr; g.fillRect(0, h * .6, w, h * .4);
+  }));
+}
+
+/* ---------- Reflet d'ambiance (si js/87 n'en donne pas) ---------- */
+function hmEnv(){
+  const sc = new THREE.Scene(), sg = new THREE.SphereGeometry(10, 32, 16), col = [], p = sg.attributes.position;
+  for (let i = 0; i < p.count; i++){
+    const y = p.getY(i) / 10, x = p.getX(i) / 10, z = p.getZ(i) / 10;
+    let c = y > 0 ? [.55 + .3 * (1 - y), .62 + .25 * (1 - y), .78] : [.16, .13, .11];
+    const sol = Math.max(0, -x * .5 + y * .4 - z * .75); const k = Math.pow(sol, 24) * 14;   // soleil bas, chaud
+    c = [c[0] + k, c[1] + k * .75, c[2] + k * .45];
+    col.push(c[0], c[1], c[2]);
+  }
+  sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const sm = new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.BackSide });
+  sc.add(new THREE.Mesh(sg, sm));
+  const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(sc, .02);
+  pm.dispose(); sg.dispose(); sm.dispose();
+  HM.envRT = rt; return rt.texture;
+}
+
+/* ---------- Matériaux ---------- */
+function hmMat(o, cls){ const m = new (cls || THREE.MeshStandardMaterial)(Object.assign({ fog:false }, o)); HM.mats.push(m); return m; }
+// Lueur des couleurs « plus fortes que 1 » des pièces d'origine (voyants de js/39 et js/40)
+function hmLueur(m){
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\n totalEmissiveRadiance += max(vColor - 1.0, 0.0) * 0.5;\n#endif'); };
+  m.customProgramCacheKey = () => 'hmLueur1';
+  return m;
+}
+function hmMateriaux(){
+  const tg = hmTexGant(), tm = hmTexMetal(), env = HM.envTex;
+  const n1 = hmTexGrain(128, 0, 3), n2 = hmTexGrain(128, 3, 2.5);
+  const M = {
+    gantDos:[.36, .3, .21], gantPaume:[.075, .07, .065], gantPanneau:[.3, .25, .17],
+    gant:hmMat({ vertexColors:true, map:tg.map, roughnessMap:tg.roughnessMap, normalMap:tg.normalMap, normalScale:new THREE.Vector2(.9, .9), roughness:.95, metalness:0, envMap:env, envMapIntensity:.35 }),
+    renfort:hmMat({ color:0x1b1c1e, roughness:.42, metalness:.05, normalMap:n1, normalScale:new THREE.Vector2(.4, .4), envMap:env, envMapIntensity:.8 }),
+    manche:hmMat({ color:0x3d4330, roughness:1, metalness:0, normalMap:n2, normalScale:new THREE.Vector2(1, 1), envMap:env, envMapIntensity:.25 }),
+    caoutchouc:hmMat({ color:0x111113, roughness:.75, metalness:0, normalMap:n1, normalScale:new THREE.Vector2(.6, .6), envMap:env, envMapIntensity:.5 }),
+    poignee:hmMat({ color:0x19191b, roughness:.7, metalness:0, normalMap:n1, normalScale:new THREE.Vector2(1.2, 1.2), envMap:env, envMapIntensity:.5 }),
+    coque:hmMat({ color:0x2a2c30, roughness:.38, metalness:.25, envMap:env, envMapIntensity:1 }),
+    metal:hmMat({ color:0x8d9096, map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.8, metalness:.85, envMap:env, envMapIntensity:1.1 }),
+    metalClair:hmMat({ color:0xb8bcc2, roughness:.3, metalness:1, envMap:env, envMapIntensity:1.2 }),
+    boutonRouge:hmMat({ color:0x9a140c, emissive:0x5a0804, roughness:.3, metalness:0, envMap:env }),
+    // pièces d'origine (couleurs par sommet de js/04, arêtes usées comprises) en métal physique
+    vieux:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.9, 1.9, 1.9), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.55, envMap:env, envMapIntensity:1 })),
+    jambes:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.6, 1.6, 1.6), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.8, metalness:.5 })),
+    tole:hmMat({ color:0x34373b, map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.7, envMap:env, envMapIntensity:1 }),
+    toleF:hmMat({ color:0x222428, map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.8, metalness:.75, envMap:env, envMapIntensity:1 }),
+    pochoir:hmMat({ map:hmTexPochoir(), roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.8, metalness:.4, envMap:env, envMapIntensity:.9 }),
+    cable:hmMat({ color:0x141416, roughness:.55, metalness:0, envMap:env, envMapIntensity:.6 }),
+    cableR:hmMat({ color:0x5a1610, roughness:.5, metalness:0, envMap:env, envMapIntensity:.6 }),
+    chrome:hmMat({ color:0xd0d4da, roughness:.12, metalness:1, envMap:env, envMapIntensity:1.4 }),
+    rouge:hmMat({ color:0xff2a14 }, THREE.MeshBasicMaterial), ambre:hmMat({ color:0xffa020 }, THREE.MeshBasicMaterial),
+    cyan:hmMat({ color:0x30e8ff }, THREE.MeshBasicMaterial), vert:hmMat({ color:0x2aff8a }, THREE.MeshBasicMaterial),
+    halo:hmTexHalo()
+  };
+  M.verre = hmMat({ color:0x000000, roughness:.05, metalness:0, envMap:env, envMapIntensity:1.2, transparent:true, opacity:.35, depthWrite:false });
+  return M;
+}
+
+/* ---------- Lumières (dans vmScene ; celles de js/04 sont éteintes pendant le maximum) ---------- */
+function hmLumieres(){
+  const L = HMX.lumiere, add = (l, x, y, z) => { if (x != null) l.position.set(x, y, z); vmScene.add(l); HM.lum.push(l); HM.neufs.push(l); return l; };
+  add(new THREE.HemisphereLight(0xbcd4ff, 0x2a2018, L.ciel));
+  HM.cle = add(new THREE.DirectionalLight(0xffc48a, L.cle), -1.2, 1.4, -1.6);
+  add(new THREE.DirectionalLight(0x9fb8ff, L.remplissage), .6, .3, 1.2);
+  add(new THREE.DirectionalLight(0xffe2c0, L.contour), 1.5, .8, -.5);
+  HM.ecranL = add(new THREE.PointLight(0x2aff8a, L.ecran, .9, 2), 0, -.45, -.62); vmCam.add(HM.ecranL);
+  HM.rougeL = [-.42, .42].map(x => { const l = add(new THREE.PointLight(0xff2a14, L.rouge, .9, 2), x, .3, -.8); vmCam.add(l); return l; });
+  HM.cyanL = [-1, 1].map(s => { const l = add(new THREE.PointLight(0x30e8ff, .5, .8, 2), s * .6, -.2, -.65); vmCam.add(l); return l; });
+}
+
+/* ---------- Pièces de l'habitacle ---------- */
+function hmPiece(parent, geo, mat, x, y, z, rx, ry, rz){ const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0); parent.add(m); return m; }
+// Poutre arrondie d'un point à un autre (montants)
+function hmPoutre(parent, a, b, w, d, mat){
+  const A = new THREE.Vector3().fromArray(a), B = new THREE.Vector3().fromArray(b), L = A.distanceTo(B);
+  const m = new THREE.Mesh(hmBoite(w, L, d, Math.min(w, d) * .2, 4), mat);
+  m.position.copy(A).add(B).multiplyScalar(.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); parent.add(m); return m;
+}
+function hmCable(parent, pts, r, mat){
+  const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3().fromArray(p)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(c, 40, r, 8, false), mat); parent.add(m); return m;
+}
+function hmVoyant(parent, mat, x, y, z, t, coul){
+  const m = hmPiece(parent, hmBoite(t || .016, t * .6 || .01, t || .016, .003, 2), mat, x, y, z);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:HM.M.halo, color:coul || mat.color, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true, opacity:.8, fog:false }));
+  HM.mats.push(sp.material); sp.scale.setScalar((t || .016) * 4.5); sp.position.set(x, y, z); parent.add(sp);
+  HM.voyants.push({ m, sp, k:HM.voyants.length });
+  return m;
+}
+function hmVis(parent, M, x, y, z, rx){ return hmPiece(parent, new THREE.CylinderGeometry(.006, .006, .004, 6), M.metalClair, x, y, z, rx == null ? Math.PI / 2 : rx); }
+function hmHabitacle(M){
+  HM.voyants = [];
+  // Plafond (caché au cell vertical comme la poutre d'origine)
+  const haut = new THREE.Group(); hbRoot.add(haut); HM.neufs.push(haut); HM.haut = haut;
+  hmPiece(haut, hmBoite(2.3, .2, .42, .03, 4), M.tole, 0, .5, -.88);
+  hmPiece(haut, hmBoite(2.2, .05, .1, .015, 3), M.toleF, 0, .38, -1.04);            // lèvre avant
+  for (let i = -5; i <= 5; i++) hmPiece(haut, hmBoite(.03, .1, .34, .008, 2), M.toleF, i * .19, .39, -.86);   // nervures
+  for (let i = -4; i <= 4; i++) if (i) hmVis(haut, M, i * .2, .377, -1.095);
+  // boîtiers de voyants rouges au plafond
+  for (const x of [-.42, .42]){
+    hmPiece(haut, hmBoite(.2, .06, .1, .012, 3), M.toleF, x, .37, -.94);
+    hmVoyant(haut, M.rouge, x - .05, .34, -.95, .03); hmVoyant(haut, M.rouge, x + .05, .34, -.95, .03);
+    hmPiece(haut, hmBoite(.02, .02, .02, .005, 2), M.metalClair, x + .085, .345, -.94);
+  }
+  hmPiece(haut, hmBoite(.34, .05, .12, .012, 3), M.toleF, 0, .36, -.92);
+  [-.1, -.03, .04, .11].forEach((x, i) => hmVoyant(haut, i === 1 ? M.ambre : M.cyan, x, .335, -.94, .018));
+  // vérins du plafond vers les montants
+  for (const s of [-1, 1]){
+    hmPoutre(haut, [s * .62, .42, -.85], [s * .82, .18, -.86], .05, .05, M.toleF);
+    const t = hmPoutre(haut, [s * .66, .38, -.86], [s * .76, .26, -.86], .022, .022, M.chrome); t.scale.x = t.scale.z = 1;
+    hmCable(haut, [[s * .25, .4, -.8], [s * .4, .33, -.84], [s * .58, .34, -.86], [s * .72, .3, -.9]], .009, s > 0 ? M.cableR : M.cable);
+    hmCable(haut, [[s * .2, .42, -.78], [s * .38, .36, -.8], [s * .6, .37, -.82], [s * .78, .2, -.88]], .007, M.cable);
+  }
+  // Montants massifs et boîtiers de côté
+  const cadre = new THREE.Group(); hbRoot.add(cadre); HM.neufs.push(cadre);
+  for (const s of [-1, 1]){
+    hmPoutre(cadre, [s * .8, .42, -.95], [s * 1.0, -.66, -.82], .16, .14, M.tole);
+    hmPoutre(cadre, [s * .74, .36, -.99], [s * .93, -.62, -.87], .03, .03, M.toleF);    // joint de la vitre
+    for (let i = 0; i < 7; i++){ const k = i / 6; hmVis(cadre, M, s * (.79 + .19 * k) - s * .065, .38 - 1.0 * k, -1.03 + .12 * k, 0); }
+    // boîtier : écran, interrupteurs, voyants
+    const b = new THREE.Group(); b.position.set(s * .74, -.2, -.72); b.rotation.y = -s * .5; cadre.add(b);
+    hmPiece(b, hmBoite(.2, .34, .14, .015, 3), M.tole, 0, 0, 0);
+    hmPiece(b, hmBoite(.16, .1, .01, .004, 2), M.toleF, 0, .09, .07);
+    const ec = hmPiece(b, new THREE.PlaneGeometry(.14, .08), null, 0, .09, .0765); HM.ecrCote = HM.ecrCote || []; HM.ecrCote.push(ec);
+    for (let i = 0; i < 3; i++){ hmPiece(b, new THREE.CylinderGeometry(.007, .007, .012, 10), M.metalClair, -.05 + i * .05, -.02, .075, Math.PI / 2); hmPiece(b, hmBoite(.006, .022, .006, .002, 2), M.chrome, -.05 + i * .05, -.012, .088, .5); }
+    for (let i = 0; i < 4; i++) hmVoyant(b, i % 2 ? M.cyan : (i === 0 ? M.vert : M.ambre), -.06 + i * .04, -.08, .072, .014);
+    hmPiece(b, hmBoite(.14, .03, .03, .008, 2), M.renfort || M.toleF, 0, -.14, .06);
+    for (const x of [-.085, .085]) for (const y of [-.155, .155]) hmVis(b, M, x, y, .071);
+    hmCable(cadre, [[s * .7, -.37, -.7], [s * .66, -.48, -.66], [s * .6, -.58, -.6]], .01, M.cable);
+  }
+  // Afficheurs lumineux des coins du bas
+  HM.coin = [-1, 1].map(s => {
+    const g = new THREE.Group(); g.position.set(s * .56, -.4, -.72); g.rotation.set(-.55, -s * .45, 0); cadre.add(g);
+    hmPiece(g, hmBoite(.24, .15, .03, .01, 3), M.toleF, 0, 0, -.016);
+    const e = hmPiece(g, new THREE.PlaneGeometry(.21, .12), null, 0, 0, .0005);
+    hmPiece(g, new THREE.PlaneGeometry(.21, .12), M.verre, 0, 0, .002);
+    return e;
+  });
+  // Verre sur les écrans du tableau de bord (reflet)
+  const vg = new THREE.Group(); vg.position.set(0, -.7, -.88); vg.rotation.x = .5; hbBas.add(vg); HM.neufs.push(vg);
+  for (const x of [-.22, .22]) hmPiece(vg, new THREE.PlaneGeometry(.34, .2), M.verre, x, .045, 0, -Math.PI / 2);
+  // Vitre : saletés et rayures
+  const vt = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .95), hmMat({ map:hmTexVitre(), transparent:true, opacity:.7, blending:THREE.AdditiveBlending, depthWrite:false }, THREE.MeshBasicMaterial));
+  vt.position.set(0, -.12, -1.0); hbRoot.add(vt); HM.neufs.push(vt); HM.vitre = vt;
+}
+// Écrans des côtés et des coins : une texture redessinée au plus 8 fois par seconde
+function hmAfficheurs(){
+  const cv = hmCanvas(256, 128, () => {}), t = hmTex(cv);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; HM.affCv = cv;
+  const mk = (u0, u1, v0, v1) => { const m = hmMat({ map:t, transparent:false }, THREE.MeshBasicMaterial); return { m, u:[u0, u1, v0, v1] }; };
+  const parts = [mk(0, .5, .5, 1), mk(.5, 1, .5, 1), mk(0, .5, 0, .5), mk(.5, 1, 0, .5)];
+  const pose = (mesh, p) => { const uv = mesh.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.u[0] + uv.getX(i) * (p.u[1] - p.u[0]), p.u[2] + uv.getY(i) * (p.u[3] - p.u[2])); mesh.material = p.m; };
+  HM.coin.forEach((e, i) => pose(e, parts[i]));
+  HM.ecrCote.forEach((e, i) => pose(e, parts[2 + i]));
+}
+function hmDessinerAff(){
+  const g = HM.affCv.getContext('2d'), W = 128, H = 64, t = HM.t;
+  const ar = S ? clamp(S.bar / Math.max(1, S.barMax), 0, 1) : 1, heat = clamp(MECH.heat || 0, 0, 1);
+  const cy = '#30e8ff', am = '#ffb030', ro = '#ff4a3a', ve = '#2aff8a';
+  g.fillStyle = '#021418'; g.fillRect(0, 0, 256, 128);
+  g.font = 'bold 10px monospace'; g.textBaseline = 'top';
+  // coin gauche : radar qui balaie
+  g.save(); g.translate(0, 0);
+  g.strokeStyle = cy; g.globalAlpha = .7; for (const r of [10, 20, 28]){ g.beginPath(); g.arc(40, 34, r, 0, 6.3); g.stroke(); }
+  g.beginPath(); g.moveTo(12, 34); g.lineTo(68, 34); g.moveTo(40, 6); g.lineTo(40, 62); g.stroke();
+  const a = t * 2.2; g.globalAlpha = .9; g.beginPath(); g.moveTo(40, 34); g.lineTo(40 + Math.cos(a) * 28, 34 + Math.sin(a) * 28); g.stroke();
+  g.globalAlpha = 1; g.fillStyle = cy; g.fillText('RADAR', 76, 6); g.fillText('RUE ' + MECH.street, 76, 22); g.fillText(Math.max(0, Math.ceil(MECH_LEN - MECH.dist)) + ' m', 76, 38);
+  g.restore();
+  // coin droit : bras et chaleur
+  const hot = MECH.hot > 0, cH = hot ? ro : heat > .7 ? am : cy;
+  g.fillStyle = cH; g.fillText(hot ? 'SURCHAUFFE' : 'BRAS G', W + 6, 6);
+  for (let i = 0; i < 10; i++){ g.fillStyle = i < Math.round(heat * 10) ? cH : 'rgba(48,232,255,.15)'; g.fillRect(W + 6 + i * 11, 22, 9, 14); }
+  g.fillStyle = cy; g.fillText('BRAS D ' + (((MECH_W[mW('R')] || {}).name || '').split(' ')[0].toUpperCase()), W + 6, 44);
+  // côtés : blindage et onde
+  const cA = ar < .3 ? ro : ar < .6 ? am : ve;
+  g.fillStyle = cA; g.fillText('BLINDAGE', 6, H + 4); g.fillRect(6, H + 20, Math.round(116 * ar), 10); g.strokeStyle = cA; g.strokeRect(6, H + 20, 116, 10);
+  g.fillText(Math.round(ar * 100) + ' %', 6, H + 38);
+  g.strokeStyle = ve; g.beginPath(); for (let x = 0; x < 120; x += 2){ const y = H + 32 + Math.sin(x * .15 + t * 6) * 8 * (.4 + .6 * Math.sin(x * .03 + t)); x ? g.lineTo(W + 4 + x, y) : g.moveTo(W + 4 + x, y); } g.stroke();
+  g.fillStyle = ve; g.fillText('MOTEUR', W + 6, H + 4);
+  // lignes de balayage
+  g.fillStyle = 'rgba(0,0,0,.3)'; for (let y = 0; y < 128; y += 3) g.fillRect(0, y, 256, 1);
+  const by = (t * 40) % 128; g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(0, by, 256, 6);
+  HM.coin[0].material.map.needsUpdate = true;
+}
+
+/* ---------- Bras du robot : carters détaillés, canons qui rougissent ---------- */
+function hmBras(M){
+  HM.carter = [-1, 1].map(s => {
+    const g = new THREE.Group(); mechCk.add(g); HM.neufs.push(g);
+    const lourd = s > 0;
+    // gros carter (épaule et avant-bras) derrière l'arme
+    hmPiece(g, hmBoite(lourd ? .5 : .4, lourd ? .4 : .32, .55, .04, 4), lourd ? M.pochoir : M.tole, 0, 0, 0);
+    hmPiece(g, hmBoite(lourd ? .54 : .44, .06, .5, .02, 3), M.toleF, 0, lourd ? .22 : .18, 0);
+    hmPiece(g, hmBoite(.06, lourd ? .3 : .24, .58, .02, 3), M.toleF, -s * (lourd ? .26 : .21), 0, 0);
+    for (let i = 0; i < 4; i++) hmPiece(g, hmBoite(.02, lourd ? .34 : .28, .03, .006, 2), M.toleF, -s * (lourd ? .275 : .225), 0, -.2 + i * .13);
+    for (const x of [-.18, .18]) for (const z of [-.22, .22]) hmVis(g, M, x * (lourd ? 1.15 : .95), lourd ? .2 : .16, z, 0);
+    if (lourd){
+      // poignée de transport, vérin, tuyaux, voyants
+      const p = new THREE.Mesh(new THREE.TorusGeometry(.12, .018, 10, 24, Math.PI), M.toleF); p.position.set(0, .25, 0); p.rotation.y = Math.PI / 2; g.add(p);
+      hmPoutre(g, [-.22, -.1, .2], [-.2, -.05, -.35], .05, .05, M.toleF);
+      hmPoutre(g, [-.215, -.09, .1], [-.205, -.07, -.15], .03, .03, M.chrome);
+      hmCable(g, [[.2, .1, .25], [.3, .05, 0], [.24, -.02, -.3], [.12, -.08, -.5]], .022, M.cable);
+      hmCable(g, [[.22, .0, .25], [.32, -.08, 0], [.2, -.12, -.45]], .016, M.cableR);
+      hmVoyant(g, M.rouge, -.15, .14, -.28, .03); hmVoyant(g, M.rouge, -.08, .14, -.28, .03); hmVoyant(g, M.ambre, -.01, .14, -.28, .03);
+    } else {
+      hmCable(g, [[-.18, .08, .25], [-.25, 0, 0], [-.18, -.05, -.4]], .018, M.cable);
+      hmVoyant(g, M.cyan, .12, .12, -.28, .024);
+    }
+    return { g, s, x:lourd ? 1.12 : -1.05, y:lourd ? -.9 : -.92, z:-.8 };
+  });
+  // canons du minigun : lueur rouge quand le bras chauffe
+  HM.chaudMat = hmMat({ color:0x2a2c30, roughness:.5, metalness:.8, emissive:0xff3008, emissiveIntensity:0, envMap:HM.envTex });
+}
+const hmBrasRef = { L:{ y:-.9, fy:-.9 }, R:{ y:-.85 } };
+function hmBrasPlacer(on){
+  const dy = on ? HMX.brasY : 0, dxx = on ? HMX.brasX : 0;
+  Object.keys(mechArmsG).forEach(id => { const W = MECH_W[id]; if (!W) return; const g = mechArmsG[id]; g.position.y = dy; if (on) g.position.x = (W.side === 'L' ? HB.dx : -HB.dx) + (W.side === 'L' ? dxx : -dxx); });
+  if (on){
+    mechFlashL.position.set(-1.05 + HB.dx + dxx, -.9 + dy, -2.62); mechFlashR.position.set(1.1 - HB.dx - dxx, -.85 + dy, -2);
+    HM.carter.forEach(c => { c.g.position.set(c.x + (c.s > 0 ? -HB.dx - dxx : HB.dx + dxx), c.y + dy, c.z); });
+  } else { mechFlashL.position.y = -.9; mechFlashR.position.y = -.85; HB.aspect = 0; }
+}
+
+/* ---------- Allumer, éteindre, libérer ---------- */
+function hmCacher(o){ if (!HM.vus.has(o)) HM.vus.set(o, o.visible); o.visible = false; }
+function hmSwap(root, mat, test){
+  root.traverse(o => { if (o.isMesh && test(o.material) && !HM.swap.has(o)){ HM.swap.set(o, o.material); o.material = mat; } });
+}
+function hmCreer(){
+  hmGr = 134;
+  hmCalme(() => {
+    HM.envTex = hmEnv();
+    const M = HM.M = hmMateriaux();
+    hmLumieres();
+    hmHabitacle(M);
+    hmAfficheurs();
+    hmBras(M);
+    if (typeof hmMainsCreer === 'function') hmMainsCreer(HM, M);
+  });
+  // lumières de js/04 éteintes, pièces d'origine en matériaux physiques
+  vmScene.children.forEach(o => { if (o.isLight && HM.lum.indexOf(o) < 0) hmCacher(o); });
+  vmCam.children.forEach(o => { if (o.isLight && HM.lum.indexOf(o) < 0 && o !== vmFlashLight) hmCacher(o); });
+  hmCacher(hbHaut); hmCacher(hbVitre);
+  HM.caches.forEach(hmCacher);
+  const vieux = m => m === vmMat;
+  hmSwap(hbRoot, HM.M.vieux, vieux); hmSwap(mechCk, HM.M.vieux, vieux);
+  hmSwap(hbJ, HM.M.jambes, m => m === hbMatJ);
+  if (mechBarrels) mechBarrels.traverse(o => { if (o.isMesh && HM.swap.has(o)) o.material = HM.chaudMat; });
+  HM.pret = true; HM.on = true;
+}
+function hmLiberer(){
+  HM.vus.forEach((v, o) => { o.visible = v; }); HM.vus.clear();
+  HM.swap.forEach((m, o) => { o.material = m; }); HM.swap.clear();
+  if (HM.neufs.length || HM.pret) hbBas.position.y = 0;
+  if (HM.carter) hmBrasPlacer(false);
+  const vu = new Set();
+  HM.neufs.forEach(o => {
+    if (o.parent) o.parent.remove(o);
+    o.traverse(c => { if (c.geometry && !vu.has(c.geometry)){ vu.add(c.geometry); c.geometry.dispose(); } if (c.material && c.isSprite) c.material.dispose(); });
+  });
+  HM.mats.forEach(m => m.dispose()); HM.texs.forEach(t => t.dispose());
+  if (HM.envRT) HM.envRT.dispose();
+  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null });
+}
+// Reflet d'ambiance : celui de js/87 (vmScene.environment) s'il existe, sinon le mien
+function hmEnvSuivre(){
+  const ext = vmScene.environment || null, k = ext ? 'ext' : 'moi';
+  if (HM.envK === k) return; HM.envK = k;
+  HM.mats.forEach(m => { if (m.isMeshStandardMaterial && m !== HM.M.jambes){ m.envMap = ext ? null : HM.envTex; m.needsUpdate = true; } });
+}
+function hmImage(dt){
+  const on = HMX.on && typeof styleRobotMax === 'function' && styleRobotMax() && MECH.on && (state === 'mech' || state === 'mechover');
+  if (!on){ if (HM.pret) hmLiberer(); return; }
+  if (!HM.pret) hmCreer();
+  HM.t += dt;
+  hmEnvSuivre();
+  hbBas.position.y = HMX.basY;
+  if (HM.haut) HM.haut.visible = hbForme() !== 'vertical';
+  hbHaut.visible = false; hbVitre.visible = false;
+  hmBrasPlacer(true);
+  // voyants qui respirent, rouges du plafond qui clignotent doucement, minigun qui chauffe
+  const t = HM.t, alerte = MECH.hot > 0 || (S && S.bar < S.barMax * .3);
+  HM.voyants.forEach(v => { v.sp.material.opacity = .55 + .3 * Math.sin(t * (1.3 + (v.k % 5) * .4) + v.k); });
+  HM.rougeL.forEach((l, i) => { l.intensity = HMX.lumiere.rouge * (alerte ? .6 + .6 * Math.max(0, Math.sin(t * 9 + i * 3)) : .75 + .15 * Math.sin(t * 2 + i)); });
+  HM.chaud += (clamp(MECH.heat || 0, 0, 1) - HM.chaud) * Math.min(1, dt * 3);
+  HM.chaudMat.emissiveIntensity = Math.pow(HM.chaud, 2) * 2.2;
+  HM.ecranL.intensity = HMX.lumiere.ecran * (.9 + .1 * Math.sin(t * 30));
+  HM.cle.intensity = HMX.lumiere.cle * (1 + (typeof flashT === 'number' && flashT > 0 ? .25 : 0));
+  HM.ecrT -= dt; if (HM.ecrT <= 0){ HM.ecrT = .12; hmDessinerAff(); }
+  if (typeof hmMainsImage === 'function') hmMainsImage(dt, HM);
+}
+Jeu.on('image', dt => { try { hmImage(dt); } catch (e) { errNote(e); } });
+
+// Accès pour les tests automatiques
+window.__habitacleMax = { HMX, HM, hmCreer, hmLiberer, hmImage, hmCalme, hmRnd };

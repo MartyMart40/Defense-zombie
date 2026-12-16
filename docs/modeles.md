@@ -52,3 +52,77 @@ Pour voir la page : servir le dépôt (`python3 -m http.server`) et ouvrir `essa
 - **Arme** : formes dures aussi, plus de précision (canon, culasse, viseurs). Champ de distance à 0,3 mm ou maillage direct, et des os seulement pour les pièces qui bougent (culasse, gâchette, chargeur).
 - **Monstre** : la méthode de la main convient (formes organiques fondues, poids par membre), mais il faut un squelette plus grand (colonne, cou, mâchoire), des animations de marche et d'attaque (à calculer ou à écrire clé par clé) et plus de détails de peau. C'est le plus long.
 - Brancher dans le jeu : charger `lib/three-gltf.js` au besoin (comme `lib/three-hd.js`), et mettre la main sur les manettes du robot seulement en Haute définition ou Ultra, sur ordi.
+
+## Le module du jeu (dossier 136)
+`js/83-modeles.js` et `js/83-modeles-foule.js` : tout ce qu'il faut pour brancher un modèle `modeles/<nom>.glb` dans le jeu. Le module ne fait rien tant que personne ne l'appelle. Réglages : `MDL_REGL` en haut de `js/83-modeles.js` (`on` coupe tout). Tests : `tests/t-modeles-glb.js`. Page d'essai : `essais/foule.html`.
+
+### Brancher un modèle (ce qu'un prochain agent appelle)
+```js
+modele('zombie')                                   // promesse du GLB analysé une seule fois (null si absent : garder les boîtes)
+mdlClone('titan', { parent:world, anim:'marche' }) // copie à soi (squelette, mélangeur) : boss, monstre, arme, habitacle
+  h.jouer('frappe', { fondu:.2, boucle:false }); h.fini(); h.os('main_d'); h.figer('serre', .6); h.liberer();
+mdlInstances('auto', world, 40)                    // décor sans animation : un InstancedMesh par matériau
+  const id = h.ajouter(); h.poser(id, x, 0, z, ry, 1); h.teinter(id, 0x884422); h.cacher(id); h.retirer(id);
+mdlFoule('zombie', 150, { parent:world, anim:'marche', maillages:['zombie'], habits:true })   // foule animée :
+  const id = h.ajouter(); h.poser(id, x, 0, z, ry, 1.15); h.habits(id, chemise, pantalon);
+  h.anim(id, 'touche', { fondu:.1, boucle:false, puis:'marche' }); h.anim(id, 'mort', { boucle:false }); h.fini(id); h.retirer(id);
+mdlLiberer()                                       // retire et libère tout (aussi fait seul en quittant le maximum)
+```
+- `maillages` : noms des maillages pris (le zombie a `zombie`, 4 197 triangles, et `zombie_loin`, 794 : sans ce choix, les deux seraient dessinés l'un sur l'autre). Une copie cache les autres ; une foule ne réunit que ceux-là (deux foules pour deux niveaux de détail).
+- `habits:true` : chemise et pantalon teints par zombie, d'après le masque du rouge de la texture de rugosité (1 chemise, 0,5 pantalon, 0 peau) ; couleurs données en sRGB comme dans le jeu. Copie : `h.habits(chemise, pantalon)` (matériau à soi, programme partagé) ; foule : `h.habits(id, chemise, pantalon)` (deux attributs d'instance).
+- `puis` : animation reprise avec fondu au bout d'une animation sans boucle (touche ou frappe, puis marche). Toutes les animations du GLB sont cuites, donc frappe, touche et mort marchent aussi dans la foule, pour chaque zombie.
+- Toutes les fonctions rendent une promesse de poignée, ou `null` si le modèle manque ou si tout a été libéré pendant le chargement.
+- `h.objet` est l'objet à placer (déjà ajouté à `parent` si donné). Les animations avancent seules à chaque image (`Jeu.on('image')`, arrêtées pendant la pause) ; `auto:false` pour appeler `h.maj(dt)` soi-même.
+- Vie : par défaut une poignée vit tant que `styleRobotMax()` est vrai ; dès que c'est faux (quitter le robot, changer de style), elle est libérée, puis le cache aussi quand il ne reste rien. `garde:null` à la création pour la garder (on la libère alors soi-même), ou `garde:() => ...` pour une autre règle.
+- Chemins : tout part du dossier du script (`js/`), donc juste depuis le jeu, `tests/` et `essais/`. `lib/three-gltf.js` et `lib/three-squelette.js` (SkeletonUtils de r128) sont chargés à la demande, jamais par `index.html`.
+
+### Hasard
+Three.js tire 4 nombres de `Math.random` pour chaque objet créé. Toute création synchrone du module passe par `mdlCalme` (générateur à part). Pendant l'analyse asynchrone d'un fichier, `Math.random` est prêté (`mdlPretFn`) : seuls les appels dont la pile passe par `three-gltf`, `three-squelette` ou `83-modeles` vont au générateur à part, le jeu tire comme avant. La texture d'os de chaque copie est créée tout de suite (Three.js la créerait au premier dessin, en tirant). Test : chargement, 50 copies, instances, foule et premier dessin sans un seul tirage dans le `Math.random` du jeu.
+
+### Lumière et couleurs (chaîne du maximum, `js/87-robot-max.js`)
+- Le jeu garde ses couleurs en sRGB et la Haute définition les passe en linéaire juste avant chaque image (`styleHDAvant`). Les couleurs d'un GLB sont déjà linéaires : le module les remet en sRGB une fois au chargement (couleur et émission), sinon elles seraient converties deux fois (trop sombres).
+- Les textures de couleur du GLB sont en sRGB (le chargeur les marque) : justes dans la chaîne linéaire du maximum. Hors Haute définition (sortie non linéaire), elles sortiraient un peu sombres : le module vise le maximum.
+- Reflets : `envMapIntensity = HD_REGL.env × 1,3`, comme le décor de la rue du maximum ; la lumière HDR vient de `scene.environment`. Ombres projetées et reçues partout (`ombres:false` pour couper) ; la foule a ses matériaux de profondeur (soleil et lampes ; pas encore essayée avec les ombres douces VSM d'Ultra).
+
+### Foule : la voie choisie, poses cuites dans une texture d'os
+Au premier `mdlFoule`, chaque animation est jouée une fois sur le modèle source et les matrices de tous ses os sont écrites, 30 images par seconde, dans une texture flottante (une ligne par image, 4 texels par os ; ligne 0 = pose de repos). Chaque zombie ne porte que 3 nombres : où il en est dans son animation, où il en était dans celle d'avant, et le poids du fondu. Le nuanceur (`onBeforeCompile` sur une copie du matériau du GLB) lit les 4 os de chaque sommet et mêle les deux images voisines : mouvement lisse, fondus entre animations. Les maillages rigides d'un modèle suivent leur propre nœud (une « entrée » de plus), animé ou non.
+
+Écartées :
+- **Un squelette et un mélangeur par zombie** (`mdlClone` × 150) : un appel de dessin par zombie et par matériau, 150 mélangeurs et 150 textures d'os renvoyées à chaque image.
+- **Instances avec texture d'os calculée à chaque image** : il faut toujours 150 mélangeurs sur le processeur (le plus cher), seule la partie dessin baisse.
+- **Poses cuites en géométries** (N maillages par animation, la pose la plus proche) : un appel de dessin par pose affichée, pas de fondu, saut d'une pose à l'autre, mémoire N fois le maillage.
+
+Mesures (`essais/foule.html`, 150 mains gantées de 16 000 triangles, Chromium sans carte graphique sur une machine très chargée) :
+
+| | Foule (poses cuites) | Copies à squelette |
+|---|---|---|
+| Appels de dessin avec l'ombre du soleil (sol compris) | 3 | 301 |
+| Appels de dessin sans ombres (sol compris) | 2 | 151 |
+| Code d'animation par image : animer 150 | 0,011 ms (`maj`) | 7,3 ms (mélangeurs) + 4,9 ms (squelettes) |
+| Code d'animation par image : poser 150 | 0,09 ms | (dans le graphe de scène) |
+| Page d'essai, poser + animer, moyenne sur 30 images | 0,44 ms | 13,6 ms |
+| `render()` côté processeur, avec ombres | 29 ms | 93 ms |
+
+Avec le vrai zombie (`modeles/zombie.glb`, maillage proche de 4 197 triangles, 19 os, 5 animations, habits teints, échelle 1,15) :
+
+| 150 zombies, ombre du soleil | Foule (poses cuites) | Copies à squelette |
+|---|---|---|
+| Appels de dessin (sol compris) | 3 | 301 |
+| Page d'essai, poser + animer, moyenne sur 30 images | 0,33 ms | 9,7 ms |
+| `render()` côté processeur | 16 ms | 70 ms |
+
+Texture des poses du zombie : 80 × 167 texels (20 os, 5 animations à 30 images par seconde), 214 Ko. La fiche `docs/modeles-zombie.md` proposait un mélange (squelettes pour les proches, poses cuites pour les autres) parce que ses poses cuites étaient 12 géométries de la marche seule : ici chaque zombie de la foule a toutes les animations, interpolées entre deux images à 30 par seconde, avec fondus ; le mélange n'est plus nécessaire pour frapper, sursauter et mourir. Il reste utile seulement pour ce que la foule ne sait pas faire : perdre la tête ou un bras, ou suivre un os précis (mains d'un grappin).
+
+Les mesures de `render()` comprennent le dessin par le processeur (pas de carte graphique dans le banc) : seul l'écart compte. Le dessin de 150 × 16 000 triangles est lent sans carte graphique ; un zombie de jeu aura moins de triangles. La texture des poses de la main : 68 × 57 texels (17 os, 2 animations à 30 images par seconde), 62 Ko.
+
+### Limites connues de la foule
+- Ombres de contact (SSAO de la Haute définition) : la passe des normales dessine la scène avec un matériau unique (`overrideMaterial`), sans le nuanceur de la foule : la foule y est dans sa pose de repos. Petit défaut d'ombre de contact possible autour des membres qui bougent ; non vu à l'image.
+- `frustumCulled` coupé : toutes les instances visibles sont envoyées à la carte, même hors de l'écran (le coût est dans les sommets, pas dans les appels).
+- Pas d'accès à un os précis par zombie (arme dans la main, tête qui tombe) : pour ça, une copie `mdlClone`.
+- Pas essayé avec les ombres douces VSM d'Ultra (matériau de profondeur fourni, comme Three.js le fait).
+
+### Libération
+`mdlLiberer()` : toutes les poignées (copies : squelettes, mélangeurs, matériaux propres ; instances et foules : maillages, géométries, matériaux et attributs d'instance), puis le cache (géométries, matériaux, textures et images, squelettes, texture des poses). Les octets du fichier restent gardés pour ne pas le relire (`mdlLiberer({ tout:true })` les oublie aussi). Test : trois allers-retours, `renderer.info.memory` et le nombre de programmes reviennent au départ.
+
+### Plus tard : les mains de `js/88-robot-mains-max.js`
+`hmGlbCharger` et `hmGlbParse` peuvent devenir `mdlClone('main-gantee', { parent:o.mir, brume:false, garde:null })` deux fois ; `hmGlbPoser` garde son calcul de pose sur `h.objet`, `h.figer('serre', duree)` remplace l'action figée, et `h.melangeur.clipAction(h.clip('presse'))` donne l'action mêlée au tir ; `h.liberer()` dans `hmLiberer` remplace la liste des squelettes et textures.

@@ -7,6 +7,7 @@ Les 10 dernières tâches faites sont ici ; les plus anciennes sont dans `docs/h
 
 | # | Tâche | Statut | Note |
 |---|-------|--------|------|
+| 143 | Robot au maximum : l’habitacle cache trop la vue (constat de Martin au cell : les armes passent devant le tableau de bord, on voit à peine les zombies). Budget d’écran par format, armes sous la ligne du tableau, mise en page qui suit le format (couché, vertical), niveau de vue du milieu (js/88) | En cours | Sous-agent, lancé le 2026-12-16 |
 
 ## À faire
 

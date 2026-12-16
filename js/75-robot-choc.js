@@ -331,7 +331,7 @@ function rcLourd(z){
 function rcRecule(d){
   if (!(d > 0) || typeof mechTread !== 'function') return;
   const MZ = MECH_CAM.z, fixes = zombies.filter(z => !z.dead && z.st === 'attack' && !z.mechBack && z.g.position.z < MZ);
-  mechTread(-d); MECH.dist -= d;
+  mechTread(-d); MECH.dist -= d; RCH.pd = MECH.dist;
   fixes.forEach(z => { z.g.position.z += d; });
 }
 function rcAutoPercute(a, ux, uz){
@@ -340,7 +340,7 @@ function rcAutoPercute(a, ux, uz){
     if (!a.carcassePayee){ a.carcassePayee = true; rcBlesse(A.coutCarcasse * S.barMax, 'carcasse', .5); rcSon('caisse', 1); }
     return;
   }
-  RCH.stats.autos++;
+  RCH.stats.autos++; a.carcassePayee = true;                            // déjà payée en l'écrasant
   rcAutoPos(a, rcV);
   const lat = (rcV.x - MECH.x) * uz - (rcV.z - MECH_CAM.z) * ux;           // à gauche ou à droite du sens de la marche
   rcHitOff(a.px); a.fumeur = a.burnt ? 1 : a.fumeur;

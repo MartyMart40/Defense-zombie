@@ -18,7 +18,7 @@
 // lumineuses posées sur les boîtes cachées sont aplaties (remises en sortant).
 
 const RMXI_REGL = {
-  on:true,
+  on:false, // coupé en attendant les tests et les captures (dossier 139 pas fini)
   allume:{ etage:.2, rdc:.3, maison:.35, nuit:2.6, crepuscule:1.5, jour:0 }, // part des modules aux vitres allumées, éclat selon le moment
   teinte:[.5, .95],  // force de la couleur de la ville sur la brique (tirée par immeuble entre ces bornes)
   variation:.08,     // écart de clarté d'un immeuble à l'autre
@@ -240,7 +240,7 @@ function rmxiInstances(P){
         l.forEach((p, i) => { im.setMatrixAt(i, p.m); if (teinte) im.setColorAt(i, p[teinte] || p.tMur); });
         im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
         im.frustumCulled = false; // les instances couvrent toute la rue (la sphère de la géométrie est celle d'un seul module)
-        im.castShadow = !!RMXI_OMBRE[mat.name]; im.receiveShadow = true; im.name = 'rmxi:' + nom + ':' + m.name;
+        im.castShadow = !!RMXI_OMBRE[mat.name] && !/^coin_/.test(nom); im.receiveShadow = true; im.name = 'rmxi:' + nom + ':' + m.name; // chaînages : trop de triangles pour l'ombre
         rmxiAjout(im);
         st.maillages++; if (im.castShadow) st.ombres++;
         st.triangles += l.length * (g.index ? g.index.count : g.attributes.position.count) / 3;

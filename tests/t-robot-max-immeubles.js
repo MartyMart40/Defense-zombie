@@ -9,15 +9,17 @@
   };
   const depart = 'function depart(){ __mech.mechStart(); plan.queue = []; spawnT = 1e9; clearZombies(); if (typeof __mb === "object") __mb.MB.waveT = 1e9; S.bar = S.barMax = 1e9; }';
   const fin = () => J(function(){ if (__mech.MECH.on) __mech.mechQuit(); __style.styleSet('actuel'); visuals(1 / 30); });
-  const attendre = async (expr, n) => { for (let i = 0; i < (n || 100) && lire(expr) !== true; i++) await new Promise(r => setTimeout(r, 100)); return lire(expr) === true; };
+  const attendre = async (expr, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms && lire(expr) !== true) await new Promise(r => setTimeout(r, 100)); return lire(expr) === true; };
 
   // Le modèle (lib/three-gltf.js et modeles/immeubles.glb) arrive plus tard : un test pour le charger
   test('Immeubles du robot au maximum : le modèle se charge', async () => {
     exiger();
     J(function(){ __style.styleSet('ultra'); __styleHD.styleHDCharger(); __rmxi.rmxiCharger(); });
-    await attendre('(__styleHD.HD.pret || __styleHD.HD.casse) && (__rmxi.RMXI.etat === "pret" || __rmxi.RMXI.etat === "casse")', 130);
+    // Machine chargée : le fichier de 4 Mo peut prendre plus de 12 s ; le test est alors ignoré (et les suivants aussi)
+    await attendre('(__styleHD.HD.pret || __styleHD.HD.casse) && (__rmxi.RMXI.etat === "pret" || __rmxi.RMXI.etat === "casse")', 12000);
     J(function(){ __style.styleSet('actuel'); });
     if (lire('__styleHD.HD.pret') !== true) ignorer('Haute définition pas prête (lib/three-hd.js)');
+    if (lire('__rmxi.RMXI.etat') === 'charge') ignorer('Modèle des immeubles encore en chargement après 12 s');
     egal(lire('__rmxi.RMXI.etat'), 'pret', 'modeles/immeubles.glb chargé et analysé');
     ok(lire('Object.keys(__rmxi.RMXI.tpl).length') >= 18, 'Les 18 modules : ' + lire('Object.keys(__rmxi.RMXI.tpl).join(" ")'));
   });

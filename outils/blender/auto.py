@@ -151,9 +151,10 @@ def stations():
 ST = stations()
 note('stations :', len(ST))
 
-def caisse(echelle=1.0, zdec=0.0, tmin=None, tmax=None):
+def caisse(echelle=1.0, zdec=0.0, tmin=None, tmax=None, pas=1):
     """maillage de la caisse lissée ; renvoie V, F et des infos par face"""
     ts = [t for t in ST if (tmin is None or t >= tmin) and (tmax is None or t <= tmax)]
+    ts = ts[::pas] if ts[::pas][-1] == ts[-1] else ts[::pas] + [ts[-1]]
     V, F, info = [], [], []
     n = 2 * NB_SEC - 2
     for i, t in enumerate(ts):
@@ -487,7 +488,7 @@ for sx in (-1, 1):
 # ---------------------------------------------------------------- 7. roues
 def roue(nom, cx, cy, cz, sx, a_plat=False, fondu=False):
     """pneu et jante par révolution d'un profil (r, x) ; sx : côté extérieur"""
-    seg = 22
+    seg = 18
     pneu = [(0.235, -0.105), (0.285, -0.118), (0.33, -0.112), (0.352, -0.09), ((ROUE_R, -0.045)), (ROUE_R, 0.045),
             (0.352, 0.09), (0.33, 0.112), (0.285, 0.118), (0.235, 0.105)]
     jante = [(0.235, 0.105), (0.225, 0.11), (0.215, 0.095), (0.17, 0.085), (0.075, 0.075), (0.05, 0.085), (0.0, 0.085)]
@@ -540,7 +541,7 @@ PIECES.append(boite('essieu', (0, ROUE_Y, ROUE_R), (1.5, 0.08, 0.08), M_PIECE, S
 PIECES.append(boite('echappement', (0.45, 0.6, 0.17), (0.07, 3.0, 0.07), M_PIECE, SORTES['dessous'], 0.02, 1))
 
 # ---------------------------------------------------------------- 8. intérieur (habitacle sombre, sièges, tableau de bord)
-Vi, Fi, _, tsi = caisse(echelle=0.93, zdec=-0.02, tmin=TW0 - 0.25, tmax=TR1 - 0.15)
+Vi, Fi, _, tsi = caisse(echelle=0.93, zdec=-0.02, tmin=TW0 - 0.25, tmax=TR1 - 0.15, pas=3)
 ni = 2 * NB_SEC - 2
 Vi = np.array(Vi)
 Fi = [f[::-1] for f in Fi]   # normales vers l'intérieur
@@ -765,18 +766,19 @@ def mat_carrosserie(mat):
     col = N.mix(nu, col, srgb('#8c8b88'))
     col = N.mix(rouille, col, c_rouille)
     col = N.mix(N.mul(coul, 0.35), col, srgb('#6a6050'))
-    col = N.mix(N.mul(pous, 0.55), col, srgb('#a69a84'))
+    col = N.mix(N.mul(pous, 0.4), col, srgb('#a49c8e'))
     col = N.mix(N.mul(boue, 0.85), col, srgb('#4d4234'))
     col = N.mix(N.mul(joint, 0.85), col, srgb('#141210'))
     col = N.mix(dessous, col, srgb('#24211d'))
     if BRULEE:
         suie = N.lisse(N.add(N.mul(nb, 0.6), N.mul(nm, 0.5), N.mul(N.lisse(Z, 0.4, 1.2), 0.5), -0.55), 0.0, 0.25)
-        c_ch = N.mix(N.lisse(nm, 0.3, 0.7), srgb('#121110'), srgb('#2a2522'))
-        c_cendre = N.mix(nf, srgb('#6a6560'), srgb('#8a847c'))
-        col = N.mix(N.lisse(N.add(nm2, N.mul(nf, 0.3), -0.55), 0.0, 0.1), c_ch, c_cendre)
-        col = N.mix(N.mul(N.inv(suie), N.lisse(nb, 0.45, 0.6)), col, srgb('#5c2f17'))      # tôle bleuie et rouillée par la chaleur
-        col = N.mix(N.mul(rouille, 0.8), col, c_rouille)
-        col = N.mix(N.mul(bas, N.lisse(nm, 0.55, 0.7), 0.7), col, srgb('#3e3d3a'))          # restes de peinture en bas
+        c_ch = N.mix(N.lisse(nm, 0.3, 0.7), srgb('#0f0e0d'), srgb('#24211e'))
+        c_cendre = N.mix(nf, srgb('#3e3b38'), srgb('#5a5651'))
+        col = N.mix(N.mul(N.lisse(N.add(nm2, N.mul(nf, 0.3), -0.70), 0.0, 0.08), N.lisse(Nz, 0.2, 0.6)), c_ch, c_cendre)   # cendre sur le dessus
+        chaleur = N.mul(N.lisse(N.add(N.mul(nb, 1.0), N.mul(nm, 0.15), N.mul(N.lisse(Z, 0.7, 1.3), 0.35), -0.95), 0.0, 0.25), N.inv(suie))
+        col = N.mix(N.mul(chaleur, 0.75), col, N.mix(N.lisse(nf, 0.3, 0.7), srgb('#2e180c'), srgb('#553018')))      # tôle rouillée par la chaleur
+        col = N.mix(N.mul(rouille, 0.25), col, c_rouille)
+        col = N.mix(N.mul(bas, N.lisse(nm, 0.55, 0.7), 0.6), col, srgb('#34322f'))          # restes de peinture en bas
         col = N.mix(N.mul(joint, 0.6), col, srgb('#050505'))
     rg = N.add(0.38, N.mul(nb, 0.12))
     rg = N.mixf(eclat, rg, 0.75); rg = N.mixf(nu, rg, 0.42); rg = N.mixf(rouille, rg, N.add(0.82, N.mul(npit, 0.15)))
@@ -843,9 +845,9 @@ def mat_pieces(mat):
               N.mul(e['calandre'], N.mul(lattes, 0.004)), N.mul(e['plaque'], N.mul(car, 0.0012)), N.mul(e['tissu'], N.mul(nf, 0.0015)),
               N.mul(N.bruit(P, 40, 3, 0.5), 0.0002))
     if BRULEE:
-        cendre = N.lisse(N.add(nm, N.mul(nf, 0.4), -0.5), 0.0, 0.2)
-        col = N.mix(N.inv(e['jante']), srgb('#0e0d0c'), srgb('#3a3632'))
-        col = N.mix(N.mul(cendre, N.inv(e['jante'])), col, srgb('#6a6660'))
+        cendre = N.mul(N.lisse(N.add(nm, N.mul(nf, 0.4), -0.72), 0.0, 0.15), 0.4)
+        col = N.mix(N.mul(N.inv(e['jante']), N.lisse(nb, 0.3, 0.8)), srgb('#0b0a0a'), srgb('#24211f'))
+        col = N.mix(N.mul(cendre, N.inv(e['jante'])), col, srgb('#4a4744'))
         col = N.mix(e['jante'], col, N.mix(nm, srgb('#3a2214'), srgb('#5e3a22')))
         rg = N.add(0.85, N.mul(nf, 0.1)); mt = N.mul(e['jante'], 0.3)
     finir_source(N, mat, col, rg, mt, h)
@@ -890,10 +892,10 @@ def mat_phares(mat):
     c_av = N.mix(N.mul(N.lisse(nb, 0.5, 0.8), 0.6), c_av, srgb('#b0a070'))                 # glace jaunie
     # feu : rouge à côtes, clignotant orange vers l'intérieur, recul blanc
     cotes = N.lisse(N.m('SINE', N.mul(Wv, 2 * math.pi * 5)), -0.3, 0.6)
-    ext = N.lisse(N.m('ABSOLUTE', X), 0.62, 0.64)
+    ext = N.lisse(N.m('ABSOLUTE', X), 0.58, 0.60)
     c_ar = N.mix(cotes, srgb('#4a0606'), srgb('#9a1410'))
     c_ar = N.mix(N.inv(ext), c_ar, N.mix(cotes, srgb('#8a4a08'), srgb('#d07a12')))
-    c_ar = N.mix(N.mul(N.inv(N.lisse(N.m('ABSOLUTE', X), 0.56, 0.58)), 1.0), c_ar, srgb('#d8d6d0'))
+    c_ar = N.mix(N.mul(N.inv(N.lisse(N.m('ABSOLUTE', X), 0.50, 0.52)), 1.0), c_ar, srgb('#d8d6d0'))
     col = N.mix(arriere, c_av, c_ar)
     col = N.mix(N.lisse(Rb, 0.5, 0.6), col, srgb('#1a1a1a'))                                  # rebord
     # fêlure d'un phare
@@ -924,8 +926,7 @@ def image(nom, taille, couleur, alpha=False):
 
 def cuire_tout():
     passes = ('col', 'rg', 'mt', 'alpha', 'NORMAL', 'AO')
-    for mat in MATS:
-        t = TEX[mat.name.replace('_brulee', '').replace('pieces_brulees', 'pieces')] if mat.name in TEX or True else 512
+    for mat, t in zip(MATS, (TEX['carrosserie'], TEX['vitres'], TEX['pieces'], TEX['phares'])):
         IMGS[mat.name] = {p: image('%s_%s' % (mat.name, p), t, p == 'col') for p in passes}
         IMGS[mat.name]['_nodes'] = {}
         N = SRC[mat.name]['N']

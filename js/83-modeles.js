@@ -42,7 +42,11 @@ function mdlPreter(){
   if (MDL.prets++ > 0) return;
   const R = Math.random; MDL.R = R; MDL.pile = Error.stackTraceLimit;
   Error.stackTraceLimit = 40;
-  MDL.pretFn = function(){ return MDL_PILE.test(new Error().stack || '') ? mdlRnd() : R.apply(this, arguments); };
+  // La pile sans ses deux premières lignes (« Error » et mdlPretFn elle-même, qui est dans ce fichier)
+  MDL.pretFn = function mdlPretFn(){
+    const st = new Error().stack || '', i = st.indexOf('\n', st.indexOf('\n') + 1);
+    return i > 0 && MDL_PILE.test(st.slice(i)) ? mdlRnd() : R.apply(this, arguments);
+  };
   Math.random = MDL.pretFn;
 }
 function mdlRendre(){

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai : foule animée</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101317; color: #d8dde3; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; left: 12px; top: 10px; max-width: 64ch; line-height: 1.45; pointer-events: none; white-space: pre-line; }
+  #boutons { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  a.b { background: #222831; color: #e8ecf0; border: 1px solid #3a4350; border-radius: 6px; padding: 8px 12px; text-decoration: none; }
+</style>
+</head>
+<body>
+<div id="info">Chargement...</div>
+<div id="boutons">
+  <a class="b" href="?voie=foule&n=150">Foule (poses cuites), 150</a>
+  <a class="b" href="?voie=copies&n=150">Copies à squelette, 150</a>
+  <a class="b" href="?voie=foule&n=150&ombres=0">Foule sans ombres</a>
+</div>
+<script src="../lib/three.min.js"></script>
+<script>
+'use strict';
+// Le module du jeu (js/83-modeles.js) est chargé tel quel : il lui faut seulement errNote, qui vient de js/00-base.js dans le jeu
+window.JOURNAL = [];
+function errNote(e){ JOURNAL.push(String(e && e.message || e)); console.error(e); return true; }
+</script>
+<script src="../js/83-modeles.js"></script>
+<script src="../js/83-modeles-foule.js"></script>
+<script>
+'use strict';
+// Page d'essai : 150 copies animées de modeles/main-gantee.glb (ou du modèle ?modele=nom), de deux façons :
+//   ?voie=foule  : mdlFoule, poses cuites dans une texture d'os (un appel de dessin par matériau) ;
+//   ?voie=copies : mdlClone, une copie avec son squelette et son mélangeur par zombie (la façon ordinaire de Three.js).
+// window.MESURE donne, en moyenne sur les dernières images : appels de dessin, temps du code d'animation, temps de render().
+(function(){
+  const Q = new URLSearchParams(location.search);
+  const voie = Q.get('voie') || 'foule', N = +(Q.get('n') || 150), nom = Q.get('modele') || 'main-gantee', ombres = Q.get('ombres') !== '0';
+  const ech = +(Q.get('echelle') || 3);
+  const info = document.getElementById('info');
+  const MESURE = window.MESURE = { pret:false, voie, n:N, appels:0, tris:0, msCode:0, msRendu:0, images:0, erreur:null };
+  __modeles.MDL_REGL.garde = null; __modeles.MDL_REGL.pause = null;
+
+  const rendu = new THREE.WebGLRenderer({ antialias:true });
+  rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); rendu.setSize(innerWidth, innerHeight);
+  rendu.outputEncoding = THREE.sRGBEncoding; rendu.toneMapping = THREE.ACESFilmicToneMapping;
+  rendu.shadowMap.enabled = true; rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  rendu.info.autoReset = false;
+  document.body.appendChild(rendu.domElement);
+  __modeles.MDL.rendu = rendu;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2028); scene.fog = new THREE.Fog(0x1b2028, 8, 30);
+  const cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, .1, 100); cam.position.set(0, 4.5, 9); cam.lookAt(0, 0, -1);
+  scene.add(new THREE.HemisphereLight(0x9fb0c8, 0x302820, .9));
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color:0x3a3e44, roughness:.9 }));
+  sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; scene.add(sol);
+  const soleil = new THREE.DirectionalLight(0xffe2c0, 2.2); soleil.position.set(4, 8, 5); soleil.castShadow = ombres;
+  soleil.shadow.mapSize.set(2048, 2048); Object.assign(soleil.shadow.camera, { left:-10, right:10, top:10, bottom:-10, near:1, far:30 });
+  scene.add(soleil);
+  addEventListener('resize', () => { rendu.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+
+  // Placement : un cercle de marcheurs qui tournent lentement (aucun hasard)
+  const place = i => { const a = i / N * Math.PI * 2, r = 2 + (i % 5) * .9; return { a, r }; };
+  let foule = null, copies = [], t = 0, anims = [];
+  const poser = (i, tt) => {
+    const p = place(i), a = p.a + tt * .05 * (i % 2 ? 1 : -1);
+    return { x:Math.cos(a) * p.r, z:Math.sin(a) * p.r - 1, ry:-a };
+  };
+  const creer = () => voie === 'copies'
+    ? Promise.all(Array.from({ length:N }, () => __modeles.mdlClone(nom, { auto:false, ombres }))).then(hs => {
+        copies = hs.filter(Boolean);
+        copies.forEach((h, i) => { h.objet.scale.setScalar(ech); scene.add(h.objet); h.jouer(anims[i % anims.length], { fondu:0 }); h.maj(i * .037); });
+      })
+    : __modeles.mdlFoule(nom, N, { auto:false, ombres, parent:scene }).then(f => {
+        foule = f;
+        for (let i = 0; i < N; i++){ const id = f.ajouter(); f.anim(id, anims[i % anims.length], { fondu:0, temps:i * .037 }); }
+      });
+  __modeles.modele(nom).then(g => {
+    if (!g) throw new Error('Modèle introuvable : ' + nom);
+    anims = g.animations.map(a => a.name); if (!anims.length) anims = ['repos'];
+    return creer();
+  }).then(() => { MESURE.pret = true; requestAnimationFrame(image); })
+    .catch(e => { MESURE.erreur = String(e && e.message || e); info.textContent = MESURE.erreur; });
+
+  let cumulCode = 0, cumulRendu = 0, nb = 0, derniere = performance.now();
+  function image(){
+    const now = performance.now(), dt = Math.min(.05, (now - derniere) / 1000); derniere = now; t += dt;
+    const t0 = performance.now();
+    if (foule){
+      for (let i = 0; i < N; i++){ const p = poser(i, t); foule.poser(i, p.x, 0, p.z, p.ry, ech); }
+      foule.maj(dt);
+    } else copies.forEach((h, i) => { const p = poser(i, t); h.objet.position.set(p.x, 0, p.z); h.objet.rotation.y = p.ry; h.maj(dt); });
+    const t1 = performance.now();
+    rendu.info.reset(); rendu.render(scene, cam);
+    const t2 = performance.now();
+    cumulCode += t1 - t0; cumulRendu += t2 - t1; nb++;
+    MESURE.appels = rendu.info.render.calls; MESURE.tris = rendu.info.render.triangles; MESURE.images++;
+    if (nb >= 30){
+      MESURE.msCode = cumulCode / nb; MESURE.msRendu = cumulRendu / nb; cumulCode = cumulRendu = nb = 0;
+      info.textContent = (voie === 'foule' ? 'Foule, poses cuites dans une texture d\'os' : 'Copies avec squelette et mélangeur') + ' : ' + N + ' × ' + nom
+        + '\nAppels de dessin : ' + MESURE.appels + (ombres ? ' (ombres comprises)' : '') + ', triangles : ' + MESURE.tris
+        + '\nCode d\'animation : ' + MESURE.msCode.toFixed(3) + ' ms par image, render() : ' + MESURE.msRendu.toFixed(2) + ' ms';
+    }
+    requestAnimationFrame(image);
+  }
+})();
+</script>
+</body>
+</html>

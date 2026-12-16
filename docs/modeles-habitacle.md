@@ -55,7 +55,7 @@ Le centre de la vue reste vide : au regard de départ, la vitre libre va d'envir
 - 43 400 triangles (structure 38 300, socles 2 × 1 000, vitre 1 360, voyants 1 700, aiguilles 60).
 - 10 objets, 10 appels de dessin dans la page d'essai (structure, 2 socles, 2 aiguilles, 4 voyants, vitre).
 - Textures : 3 images 2048 (couleur, rugosité et métal, normales), en JPEG dans le GLB.
-- Poids et temps : voir le rapport de la dernière cuisson plus bas.
+- GLB : 5,5 Mo. Script : environ 27 minutes avec la cuisson 2048 sur un fil (machine très chargée), 3 s en `--rapide`.
 
 ## Brancher dans le jeu (quand `styleRobotMax()` est vrai)
 La voie réaliste, sans toucher à la logique, passe entièrement par `js/88-robot-habitacle-max.js` (et un petit fichier à côté si besoin) :
@@ -73,4 +73,6 @@ Pièges :
 - **Champ plus large** (écran 21:9) : les montants restent visibles, mais on voit plus loin sur les côtés, où le modèle s'arrête (il est fait pour 16:9 et 16:10).
 
 ## Limites franches
-Voir le rapport de la dernière version plus bas : ce qui marche, ce qui ne marche pas.
+- Allure : vu du pilote, l'ensemble se lit comme un vrai habitacle (cadre épais, boîtiers, vérins, câbles, usure), au niveau d'un bon jeu indépendant, pas d'un jeu AAA. Les petites étiquettes vues de biais deviennent des taches claires illisibles.
+- L'image n'est remplie qu'à environ 45 % : le plafond arrière et des milliers de petits îlots (vis, interrupteurs) gaspillent la place, donc la texture est plus floue qu'elle pourrait l'être. Un tour suivant (non cuit, non vérifié) est gardé à part : retirer les faces jamais dans le champ, superposer les UV des petites pièces dans un coin, détails sur les joues du tableau.
+- Pas branché dans le jeu, pas vu avec les vraies mains, les carters des bras ni la lumière du jeu.

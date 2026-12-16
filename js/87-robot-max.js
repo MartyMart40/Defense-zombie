@@ -1,0 +1,257 @@
+'use strict';
+/* ================= Robot au maximum : l'image (dossier 133) ================= */
+// Quand styleRobotMax() est vrai (choix « Ultra », ordi, mode robot), la chaîne Haute définition et Ultra du toit
+// (js/58 à 61) tourne aussi dans la rue du robot, et on pousse plus loin :
+//   - rapport de pixels de l'écran complet, et même un peu plus (suréchantillonnage), carte d'ombre du soleil de 4096 ;
+//   - brume de hauteur : l'air près du sol s'épaissit avec la distance et s'éclaire du côté du soleil (profondeur) ;
+//   - flou de mouvement discret quand le robot tourne (seulement la rue, jamais l'habitacle) ;
+//   - l'habitacle (vmScene) est dessiné DANS l'image : même lumière d'ambiance HDR (vmScene.environment), un soleil
+//     placé comme celui de la rue, mêmes couleurs linéaires, même éclat et même courbe ACES ; il reste sombre et métallique ;
+//   - couleurs plus denses (exposition, contraste, éclat fort sur les feux et les voyants), lentille : légère
+//     aberration sur les bords, coins assombris, grain ;
+//   - la rue mouillée (Reflector d'Ultra) et les lampadaires de nuit suivent le robot qui avance.
+// Le décor chargé de la rue est dans js/87-robot-max-rue.js. Visuel seulement : aucun tirage dans Math.random
+// (les objets sont créés avec styleCalme, js/57). Tout est rendu et libéré en quittant le robot ou en changeant de style.
+
+const RMX_REGL = {
+  on:true,
+  pr:1.25, prMax:2,                                   // rapport de pixels : écran × 1,25 (au plus 2)
+  grade:{ expo:1.32, con:1.14, sat:1.1, vig:.2, grain:.012 },
+  bloom:[.85, .55, .82],                              // force, rayon, seuil (le toit : .5, .5, .92)
+  brume:{ dens:.016, haut:7, ciel:.35, soleil:.9 },
+  flou:{ force:2.2, max:.03 },
+  lentille:{ aber:.0028, vig:.34, grain:.03 },
+  vm:{ remplir:.3, soleil:1.6, env:.9 }                // habitacle : lumières d'appoint baissées, soleil de la rue, reflets HDR
+};
+const RMX = { actif:false, pr:0, vmPass:null, brume:null, flou:null, lentille:null, vmFait:false, sauve:null,
+  vmLum:[], vmSoleil:null, yaw:0, vit:0, rangs:-1, v:new THREE.Vector3(), v2:new THREE.Vector3() };
+const rmxActif = () => RMX_REGL.on && typeof styleRobotMax === 'function' && styleRobotMax() && typeof HD !== 'undefined' && HD.pret && !HD.casse;
+// La boucle (js/15-boucle.js) demande si l'habitacle est déjà dessiné dans l'image de cette image-ci
+function rmxVmFait(){ const f = RMX.vmFait; RMX.vmFait = false; return f; }
+
+/* ---------- Brume de hauteur ---------- */
+const RMX_BRUME = {
+  uniforms:{ tDiffuse:{ value:null }, tDepth:{ value:null }, invProj:{ value:new THREE.Matrix4() }, camMonde:{ value:new THREE.Matrix4() },
+    camY:{ value:5 }, dens:{ value:.016 }, haut:{ value:7 }, ciel:{ value:.35 }, couleur:{ value:new THREE.Color() }, soleilCol:{ value:new THREE.Color() },
+    soleilDir:{ value:new THREE.Vector3(0, .3, -1) }, soleilF:{ value:.9 } },
+  vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader:[
+    'uniform sampler2D tDiffuse, tDepth; uniform mat4 invProj, camMonde; uniform float camY, dens, haut, ciel, soleilF; uniform vec3 couleur, soleilCol, soleilDir; varying vec2 vUv;',
+    'void main(){',
+    '  vec4 c = texture2D(tDiffuse, vUv); float z = texture2D(tDepth, vUv).x;',
+    '  vec4 p = invProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); p /= p.w;',
+    '  vec3 dirV = normalize(p.xyz); vec3 dir = normalize((camMonde * vec4(dirV, 0.0)).xyz);',
+    '  float sol = pow(max(dot(dir, soleilDir), 0.0), 6.0);',
+    '  vec3 air = couleur + soleilCol * sol * soleilF;',
+    '  float f;',
+    '  if (z >= .99999) f = ciel * (1.0 - smoothstep(0.0, .22, dir.y));', // le ciel s'efface dans la brume à l'horizon
+    '  else {',
+    '    float d = length(p.xyz); float y = camY + dir.y * d;',
+    '    float h = max(.5 * (camY + y), 0.0);',
+    '    f = 1.0 - exp(-d * dens * exp(-h / haut));',
+    '  }',
+    '  gl_FragColor = vec4(mix(c.rgb, air, clamp(f, 0.0, .85)), c.a);',
+    '}'].join('\n')
+};
+
+/* ---------- Flou de mouvement en tournant (la rue seulement) ---------- */
+const RMX_FLOU = {
+  uniforms:{ tDiffuse:{ value:null }, dx:{ value:0 } },
+  vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader:[
+    'uniform sampler2D tDiffuse; uniform float dx; varying vec2 vUv;',
+    'void main(){',
+    '  float bord = smoothstep(.05, .55, abs(vUv.x - .5)) * .7 + .3;', // le centre (la visée) reste plus net
+    '  vec4 s = vec4(0.0);',
+    '  for (int i = 0; i < 9; i++){ float k = float(i) / 8.0 - .5; s += texture2D(tDiffuse, vUv + vec2(dx * bord * k, 0.0)); }',
+    '  gl_FragColor = s / 9.0;',
+    '}'].join('\n')
+};
+
+/* ---------- Lentille : aberration sur les bords, coins assombris, grain ---------- */
+const RMX_LENTILLE = {
+  uniforms:{ tDiffuse:{ value:null }, aber:{ value:.0028 }, vig:{ value:.34 }, grain:{ value:.03 }, t:{ value:0 } },
+  vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader:[
+    'uniform sampler2D tDiffuse; uniform float aber, vig, grain, t; varying vec2 vUv;',
+    'void main(){',
+    '  vec2 d = vUv - .5; float r2 = dot(d, d);',
+    '  vec2 o = d * aber * r2 * 4.0;',
+    '  vec3 c = vec3(texture2D(tDiffuse, vUv - o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + o).b);',
+    '  c *= 1.0 - vig * smoothstep(.12, .62, r2 * 2.0);',
+    '  float n = fract(sin(dot(vUv * 1000.0 + t, vec2(12.9898, 78.233))) * 43758.5453);',
+    '  float l = dot(c, vec3(.299, .587, .114));',
+    '  c += (n - .5) * grain * (1.0 - l * .6);', // le grain se voit surtout dans les ombres, comme sur un vrai capteur
+    '  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);',
+    '}'].join('\n')
+};
+
+/* ---------- L'habitacle dessiné dans l'image ---------- */
+// Couleurs de l'habitacle passées en linéaire, comme la rue (js/58 styleHDAvant) ; styleHDApres les remet après l'image
+function rmxVmLineaire(){
+  vmScene.traverseVisible(o => {
+    if (o.isLight){ styleHDCouleur(o.color); if (o.groundColor) styleHDCouleur(o.groundColor); return; }
+    const mm = o.material; if (!mm) return;
+    (Array.isArray(mm) ? mm : [mm]).forEach(m => {
+      if (!m || HD.mVus.has(m) || m.isShaderMaterial) return;
+      HD.mVus.add(m);
+      if (styleHDCouleur(m.color) && (m.isMeshBasicMaterial || m.isSpriteMaterial || m.isPointsMaterial))
+        m.color.multiplyScalar(m.blending === THREE.AdditiveBlending ? HD_REGL.sansOmbre[1] : HD_REGL.sansOmbre[2]);
+      if (m.emissive) styleHDCouleur(m.emissive);
+      styleHDTex(m.map, m); styleHDTex(m.emissiveMap, m);
+    });
+  });
+}
+function rmxVmPasse(){
+  const p = new THREE.Pass(); p.needsSwap = false;
+  p.setSize = () => {};
+  p.render = function(r, ecrire, lire){
+    rmxVmLineaire();
+    const ac = r.autoClear; r.autoClear = false;
+    r.setRenderTarget(lire); r.clearDepth();
+    r.render(vmScene, vmCam);
+    r.autoClear = ac; RMX.vmFait = true;
+  };
+  return p;
+}
+// Lumières de l'habitacle : les appoints (js/04) baissés pour garder l'habitacle sombre, plus un soleil placé comme celui de la rue
+function rmxVmLumiere(on){
+  if (typeof vmScene === 'undefined') return;
+  if (on && !RMX.vmLum.length){
+    vmScene.children.forEach(o => { if (o.isLight && !o.userData.rmx){ RMX.vmLum.push([o, o.intensity]); o.intensity *= RMX_REGL.vm.remplir; } });
+    const s = new THREE.DirectionalLight(0xffffff, 0); s.userData.rmx = true; vmScene.add(s); vmScene.add(s.target); RMX.vmSoleil = s;
+  }
+  if (!on && RMX.vmLum.length){
+    RMX.vmLum.forEach(([o, i]) => { o.intensity = i; }); RMX.vmLum = [];
+    if (RMX.vmSoleil){ vmScene.remove(RMX.vmSoleil); vmScene.remove(RMX.vmSoleil.target); RMX.vmSoleil.dispose && RMX.vmSoleil.dispose(); RMX.vmSoleil = null; }
+  }
+  if (on){
+    if (vmScene.environment !== HD.env) vmScene.environment = HD.env;
+  } else if (vmScene.environment && vmScene.environment === HD.env) vmScene.environment = null;
+}
+function rmxVmSoleil(sun){
+  const s = RMX.vmSoleil; if (!s) return;
+  if (!sun){ s.intensity = 0; return; }
+  // Direction du soleil vue de la caméra (l'habitacle est attaché à la caméra de l'arme en main, qui ne tourne pas)
+  const d = RMX.v.copy(sun.position).sub(sun.target.position).normalize();
+  d.transformDirection(camera.matrixWorldInverse);
+  s.position.copy(d).multiplyScalar(5); s.target.position.set(0, 0, 0);
+  s.color.copy(sun.color); s.intensity = sun.intensity * RMX_REGL.vm.soleil;
+}
+
+/* ---------- Ordre des passes ---------- */
+// Toit : [rendu, ssao, éclat, rayons, (flou de visée), couleurs, lissage] comme avant (nos passes coupées).
+// Robot au maximum : [rendu, ssao, brume, flou, rayons, habitacle, éclat, ..., couleurs, lissage, lentille].
+function rmxDeplacer(P, p, apres){
+  if (!p) return; const i = P.indexOf(p); if (i >= 0) P.splice(i, 1);
+  const j = apres ? P.indexOf(apres) : -1; P.splice(j + 1, 0, p);
+}
+function rmxOrdre(on){
+  const c = HD.comp, P = c.passes, base = HD.ssao, ray = typeof ULT !== 'undefined' ? ULT.rayons : null;
+  if (on){
+    rmxDeplacer(P, RMX.brume, base); rmxDeplacer(P, RMX.flou, RMX.brume);
+    if (ray) rmxDeplacer(P, ray, RMX.flou);
+    rmxDeplacer(P, RMX.vmPass, ray || RMX.flou); rmxDeplacer(P, HD.bloom, RMX.vmPass);
+    const i = P.indexOf(RMX.lentille); if (i !== P.length - 1){ if (i >= 0) P.splice(i, 1); P.push(RMX.lentille); }
+  } else {
+    rmxDeplacer(P, HD.bloom, base); if (ray) rmxDeplacer(P, ray, HD.bloom);
+  }
+}
+function rmxPasses(){
+  if (RMX.vmPass || !HD.comp || !HD.ssao) return !!RMX.vmPass;
+  const c = HD.comp;
+  RMX.brume = new THREE.ShaderPass(RMX_BRUME); RMX.flou = new THREE.ShaderPass(RMX_FLOU); RMX.lentille = new THREE.ShaderPass(RMX_LENTILLE);
+  RMX.vmPass = rmxVmPasse();
+  [RMX.brume, RMX.flou, RMX.vmPass, RMX.lentille].forEach(p => { p.enabled = false; c.addPass(p); });
+  return true;
+}
+
+/* ---------- Réglages de l'image (gardés pour les remettre au toit) ---------- */
+function rmxReglages(on){
+  if (on && !RMX.sauve){
+    const u = HD.grade.uniforms, b = HD.bloom;
+    RMX.sauve = { expo:u.expo.value, con:u.con.value, sat:u.sat.value, vig:u.vig.value, grain:u.grain.value, b:[b.strength, b.radius, b.threshold] };
+    const G = RMX_REGL.grade; u.expo.value = G.expo; u.con.value = G.con; u.sat.value = G.sat; u.vig.value = G.vig; u.grain.value = G.grain;
+    b.strength = RMX_REGL.bloom[0]; b.radius = RMX_REGL.bloom[1]; b.threshold = RMX_REGL.bloom[2];
+  } else if (!on && RMX.sauve){
+    const u = HD.grade.uniforms, s = RMX.sauve, b = HD.bloom;
+    u.expo.value = s.expo; u.con.value = s.con; u.sat.value = s.sat; u.vig.value = s.vig; u.grain.value = s.grain;
+    b.strength = s.b[0]; b.radius = s.b[1]; b.threshold = s.b[2];
+    RMX.sauve = null;
+  }
+}
+// Rapport de pixels : l'écran complet, un peu suréchantillonné ; remis par le réglage Graphismes en sortant
+function rmxPixels(on){
+  if (on){
+    const pr = Math.min(RMX_REGL.prMax, Math.max(1, (window.devicePixelRatio || 1) * RMX_REGL.pr));
+    if (RMX.pr !== pr || renderer.getPixelRatio() !== pr){ RMX.pr = pr; renderer.setPixelRatio(pr); if (typeof resize === 'function') resize(); }
+  } else if (RMX.pr){ RMX.pr = 0; if (typeof gfxApply === 'function') gfxApply(); }
+}
+
+/* ---------- Ce qui suit le robot qui avance ---------- */
+const rmxCamZ = () => camera.position.z - (world ? world.position.z : 0); // la caméra dans le repère de la rue
+function rmxSuivre(){
+  // Rue mouillée : le miroir couvre toujours les 125 m devant le robot
+  if (typeof ULT !== 'undefined' && ULT.refl && ULT.refl.parent === world) ULT.refl.position.z = rmxCamZ() - 60;
+  // Lampadaires de nuit (js/58) : les 4 rangées de projecteurs vont aux 4 rangées de lampadaires devant le robot
+  const N = HD.nuit; if (!N.lum.length) { RMX.rangs = -1; return; }
+  const cz = rmxCamZ(); let n0 = 0;
+  while (n0 < 5 && -20 - 26 * n0 > cz + 8) n0++;
+  if (n0 === RMX.rangs) return; RMX.rangs = n0;
+  HD_NUIT.zs.forEach((z0, k) => {
+    const n = n0 + k, z = -20 - 26 * n, la = n <= 5;
+    [0, 1].forEach(s => {
+      const l = N.lum[k * 2 + s], c = N.cones[k * 2 + s]; if (!l) return;
+      l.position.z = z; l.target.position.z = z - 1.5; l.intensity = la ? HD_NUIT.force : 0;
+      if (c){ c.position.z = z - .6; c.visible = la; }
+    });
+  });
+}
+function rmxLampesRemettre(){
+  const N = HD.nuit; if (RMX.rangs < 0 || !N.lum.length) { RMX.rangs = -1; return; }
+  HD_NUIT.zs.forEach((z, k) => [0, 1].forEach(s => {
+    const l = N.lum[k * 2 + s], c = N.cones[k * 2 + s]; if (!l) return;
+    l.position.z = z; l.target.position.z = z - 1.5; l.intensity = HD_NUIT.force; if (c){ c.position.z = z - .6; c.visible = true; }
+  }));
+  RMX.rangs = -1;
+}
+
+/* ---------- Chaque image ---------- */
+function rmxImage(dt){
+  const on = rmxActif() && !!HD.comp && !!HD.ssao;
+  if (on !== RMX.actif){
+    RMX.actif = on;
+    if (!on){ rmxReglages(false); rmxVmLumiere(false); rmxLampesRemettre(); }
+  }
+  rmxPixels(rmxActif());
+  if (!HD.comp || !HD.ssao) return;
+  if (!rmxPasses()) return;
+  [RMX.brume, RMX.flou, RMX.vmPass, RMX.lentille].forEach(p => { p.enabled = on; });
+  rmxOrdre(on);
+  if (!on) return;
+  styleCalme(() => { rmxReglages(true); rmxVmLumiere(true); });
+  const sun = world && world.children.find(o => o.isDirectionalLight);
+  rmxVmSoleil(sun);
+  rmxSuivre();
+  // Brume : couleur de la brume de la ville, soleil de la rue
+  const u = RMX.brume.uniforms, B = RMX_REGL.brume, ss = HD.ssao;
+  u.tDepth.value = ss.normalRenderTarget.depthTexture;
+  u.invProj.value.copy(camera.projectionMatrixInverse); u.camMonde.value.copy(camera.matrixWorld);
+  u.camY.value = camera.getWorldPosition(RMX.v2).y;
+  const nuit = typeof AMB !== 'undefined' && typeof WEATHERS !== 'undefined' && WEATHERS[AMB.weather] && WEATHERS[AMB.weather].night;
+  u.dens.value = B.dens * (scene.fog ? clamp(60 / Math.max(20, scene.fog.far - scene.fog.near), .6, 2.2) : 1);
+  u.haut.value = B.haut; u.ciel.value = B.ciel;
+  if (scene.fog) u.couleur.value.copy(scene.fog.color).convertSRGBToLinear().multiplyScalar(nuit ? .6 : 1.05);
+  if (sun){ u.soleilCol.value.copy(sun.color).convertSRGBToLinear().multiplyScalar(sun.intensity * .5); u.soleilDir.value.copy(sun.position).sub(sun.target.position).normalize(); }
+  u.soleilF.value = nuit ? .2 : B.soleil;
+  // Flou en tournant : vitesse du regard (lissée), discret
+  const dyaw = yaw - RMX.yaw; RMX.yaw = yaw;
+  const vit = dt > 0 ? dyaw / dt : 0; RMX.vit += (vit - RMX.vit) * Math.min(1, (dt || 0) * 12);
+  const fx = clamp(RMX.vit * RMX_REGL.flou.force * .01, -RMX_REGL.flou.max, RMX_REGL.flou.max);
+  RMX.flou.uniforms.dx.value = fx; RMX.flou.enabled = Math.abs(fx) > .0015;
+  const L = RMX.lentille.uniforms; L.aber.value = RMX_REGL.lentille.aber; L.vig.value = RMX_REGL.lentille.vig; L.grain.value = RMX_REGL.lentille.grain; L.t.value = STY.t % 100;
+}
+Jeu.on('image', dt => { try { rmxImage(dt || 0); } catch (e) { errNote(e); } });
+
+// Accès pour les tests automatiques
+window.__rmx = { RMX, RMX_REGL, rmxActif, rmxVmFait, rmxImage, rmxOrdre };

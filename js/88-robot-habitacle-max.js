@@ -17,7 +17,7 @@ const HMX = {
   basY:.06,          // le tableau de bord et les manettes remontent un peu (les mains se voient en entier)
   brasY:.62, brasX:.3, brasZ:.3, carter:.8,
   manettes:.8,        // les manettes se rapprochent du centre (les coins restent aux bras du robot) // bras du robot remontés et rapprochés : on les voit dans les coins du bas
-  lumiere:{ cle:1.55, remplissage:.45, ciel:.55, contour:.6, ecran:.5, rouge:.7 },
+  lumiere:{ cle:1.05, remplissage:.3, ciel:.35, contour:.35, ecran:.5, rouge:.7 },
   env:.9
 };
 const HM = { pret:false, on:false, neufs:[], caches:[], vus:new Map(), mats:[], geos:[], texs:[], swap:new Map(), lum:[], vmLum:[], t:0, ecrT:0, chaud:0, mains:null, envTex:null };
@@ -129,7 +129,7 @@ function hmEnv(){
   for (let i = 0; i < p.count; i++){
     const y = p.getY(i) / 10, x = p.getX(i) / 10, z = p.getZ(i) / 10;
     let c = y > 0 ? [.55 + .3 * (1 - y), .62 + .25 * (1 - y), .78] : [.16, .13, .11];
-    const sol = Math.max(0, -x * .5 + y * .4 - z * .75); const k = Math.pow(sol, 24) * 14;   // soleil bas, chaud
+    const sol = Math.max(0, -x * .5 + y * .4 - z * .75); const k = Math.pow(sol, 24) * 3.5;   // soleil bas, chaud
     c = [c[0] + k, c[1] + k * .75, c[2] + k * .45];
     col.push(c[0], c[1], c[2]);
   }
@@ -164,7 +164,8 @@ function hmMateriaux(){
     metalClair:hmMat({ color:0xb8bcc2, roughness:.3, metalness:1, envMap:env, envMapIntensity:1.2 }),
     boutonRouge:hmMat({ color:0x9a140c, emissive:0x5a0804, roughness:.3, metalness:0, envMap:env }),
     // pièces d'origine (couleurs par sommet de js/04, arêtes usées comprises) en métal physique
-    vieux:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.1, 1.1, 1.1), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.55, envMap:env, envMapIntensity:1 })),
+    vieux:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.1, 1.1, 1.1), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.55, envMap:env, envMapIntensity:.55 })),
+    bras:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(.62, .62, .6), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.75, metalness:.6, envMap:env, envMapIntensity:.7 })),
     jambes:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.6, 1.6, 1.6), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.8, metalness:.5 })),
     tole:hmMat({ color:0x34373b, map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.7, envMap:env, envMapIntensity:1 }),
     toleF:hmMat({ color:0x222428, map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.8, metalness:.75, envMap:env, envMapIntensity:1 }),
@@ -379,7 +380,7 @@ function hmCreer(){
   hmCacher(hbHaut); hmCacher(hbVitre);
   HM.caches.forEach(hmCacher);
   const vieux = m => m === vmMat;
-  hmSwap(hbRoot, HM.M.vieux, vieux); hmSwap(mechCk, HM.M.vieux, vieux);
+  hmSwap(hbRoot, HM.M.vieux, vieux); Object.keys(mechArmsG).forEach(id => hmSwap(mechArmsG[id], HM.M.bras, vieux)); hmSwap(mechCk, HM.M.vieux, vieux);
   hmSwap(hbJ, HM.M.jambes, m => m === hbMatJ);
   if (mechBarrels) mechBarrels.traverse(o => { if (o.isMesh && HM.swap.has(o)) o.material = HM.chaudMat; });
   HM.pret = true; HM.on = true;

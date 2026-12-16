@@ -20,7 +20,7 @@
 const RMXI_REGL = {
   on:true,
   allume:{ etage:.2, rdc:.3, maison:.35, nuit:2.6, crepuscule:1.5, jour:0 }, // part des modules aux vitres allumées, éclat selon le moment
-  teinte:[.35, .9],  // force de la couleur de la ville sur la brique (tirée par immeuble entre ces bornes)
+  teinte:[.5, .95],  // force de la couleur de la ville sur la brique (tirée par immeuble entre ces bornes)
   variation:.08,     // écart de clarté d'un immeuble à l'autre
   coinsMax:8,        // chaînages d'angle seulement jusqu'à ce nombre d'étages (au-delà, trop de triangles pour une tour)
   env:.8, envVitre:1.6, // reflets de la lumière HDR
@@ -136,7 +136,7 @@ function rmxiTeinte(hex, nom, k){
   const lc = Math.max(rmxiLum(c), 1e-3), lb = rmxiLum(base);
   const t = new THREE.Color(c.r / lc * lb / Math.max(base.r, .01), c.g / lc * lb / Math.max(base.g, .01), c.b / lc * lb / Math.max(base.b, .01));
   t.lerp(new THREE.Color(1, 1, 1), 1 - k);
-  const f = clamp(Math.pow(lc / .06, .3), .7, 1.15) * (1 + rmxiE(-RMXI_REGL.variation, RMXI_REGL.variation));
+  const f = clamp(Math.pow(lc / .08, .4), .55, 1.1) * (1 + rmxiE(-RMXI_REGL.variation, RMXI_REGL.variation));
   return t.multiplyScalar(f);
 }
 

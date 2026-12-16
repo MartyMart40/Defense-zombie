@@ -9,9 +9,11 @@
 //   1. Zombies ordinaires : quand le robot marche (plus de zone.vitesse m/s), ceux qui sont dans la zone devant ses pieds (dans le
 //      sens où il marche) sont écrasés : ecrasePV « points de vie de base » de dégâts (tue d'un coup tout zombie dont la vie de base
 //      est d'au plus 200 : marcheur, coureur, rampant, araignée, cracheur, gonflé, bouclier ; costaud et rôdeur : deux pas). Mort par
-//      damage() et kill() (récompense, compteur, Jeu.emit('tue')). Coût : coutZombie × les dégâts d'un coup de ce zombie (il frappe
-//      une fois toutes les 1,1 s environ : à peu près 2,5 s de ses coups). À l'arrêt, rien. Au plus jetons.max d'un coup, un jeton
-//      revient toutes les jetons.recharge s.
+//      damage() et kill() (récompense, compteur, Jeu.emit('tue')). Coût : coutZombie × les dégâts d'un coup de ce zombie. La cible
+//      de départ (2,3 coups, ce que le zombie fait en 2 à 3 s) punissait le joueur qui avance en tirant : le robot pousse devant lui
+//      ceux qui le frappent de face (mechTread), ils sont donc sous ses pieds dès qu'il marche, alors qu'abattus ils meurent souvent
+//      avant leur premier coup (banc : 5,1 rues sans les chocs, 2,8 avec). Gardé : 0,35 coup (docs/robot.md, dossier 145).
+//      À l'arrêt, rien. Au plus jetons.max d'un coup, un jeton revient toutes les jetons.recharge s.
 //   2. Monstres à parade, boss, Titan, abomination, colosse : jamais écrasés. Les percuter en marchant : lourd.deg de leur vie, coût
 //      lourd.cout × leurs dégâts, le robot recule de lourd.recul m et ne peut plus avancer pendant lourd.bloque s. Leurs états (z.mr)
 //      ne sont pas touchés.
@@ -19,7 +21,7 @@
 //      les prend par le flanc (elles blessent les zombies qu'elles touchent). Coût auto.cout du blindage maximum, auto.coutFeu pour
 //      une auto en feu, presque rien pour une carcasse. Les autos du boss (bossCars, js/19-boss.js) ne sont pas concernées.
 //   4. Caisses : cassent sans coût. Barils : explosent par rueBarrelBlow (js/23-rue.js, même fonction, mêmes dégâts aux zombies),
-//      l'explosion blesse le robot s'il est dedans. Placés à chaque rue avec un hasard à part (ni Math.random, ni simulateur dérangé).
+//      l'explosion blesse le robot à moins de baril.portee m. Placés à chaque rue avec un hasard à part (ni Math.random, ni simulateur dérangé).
 //   5. Tirs du robot sur le décor : autos et caisses ont des points de vie (×MECH.pow, la force des armes de la rue : les temps ne
 //      changent pas d'une rue à l'autre). Dégâts : ceux de l'arme du robot (wDmg × MECH.pow × k de MECH_W × amélioration), fois un
 //      multiplicateur par famille (famille). Balles, laser, canon, arc : la balle abîme et continue (userData.traverse, js/08-tir.js) :

@@ -18,9 +18,10 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 DEPOT = os.path.normpath(os.path.join(ICI, '..', '..'))
 ARGS = sys.argv[1:]
 BRULEE = '--brulee' in ARGS
+CAMION = '--camionnette' in ARGS   # deuxième carrosserie : petite camionnette à benne ouverte (cabine simple)
 FORME = '--forme' in ARGS
 APERCUS = ARGS[ARGS.index('--apercus') + 1] if '--apercus' in ARGS else None
-SORTIE = os.path.join(DEPOT, 'modeles', 'auto-brulee.glb' if BRULEE else 'auto.glb')
+SORTIE = os.path.join(DEPOT, 'modeles', ('camionnette' if CAMION else 'auto') + ('-brulee' if BRULEE else '') + '.glb')
 TEX = {'carrosserie': 2048, 'pieces': 1024, 'vitres': 512, 'phares': 512}
 TRIS_LOIN = 1500
 RNG = np.random.default_rng(7)
@@ -57,11 +58,18 @@ L2 = 2.15            # demi-longueur (4,30 m hors tout, comme les autos du jeu)
 W0 = 0.93            # demi-largeur de la caisse (1,86 m ; 2,06 m avec les rétroviseurs)
 RC = 0.46            # rayon des coins en plan
 ROUE_Y, ROUE_X, ROUE_R, ROUE_L = 1.40, 0.80, 0.355, 0.235   # roues : empattement 2,80 m, voie 1,60 m
+if CAMION: ROUE_R = 0.375
 ARC_R = 0.415        # rayon des passages de roue
 TW0, TW1 = -0.90, -0.10      # pare-brise : bas (auvent) et haut (avant du toit)
 TB0, TB1 = 0.30, 0.40        # montant central
 TR0, TR1 = 0.86, 1.50        # lunette arrière : haut et bas
 TD2 = 0.97                   # arrière de la portière arrière
+if CAMION:
+    TW0, TW1 = -0.95, -0.28
+    TB0, TB1 = 0.16, 0.24        # arrière de la portière, montant de la cabine
+    TR0, TR1 = 0.33, 0.45        # lunette verticale du dos de la cabine
+    TD2 = TB0
+ZPC = 0.10 if CAMION else 0.0   # pare-chocs plus hauts sur la camionnette
 
 def lisse_courbe(pts, sigma):
     T = np.linspace(-L2, L2, 4301)
@@ -73,14 +81,23 @@ def lisse_courbe(pts, sigma):
         z = np.convolve(zp, g, 'valid')
     return T, z
 
-C_TOP = lisse_courbe([(-2.15, 0.66), (-2.12, 0.76), (-2.04, 0.83), (-1.8, 0.875), (-1.2, 0.925), (TW0, 0.945),
+if CAMION:
+    C_TOP = lisse_courbe([(-2.15, 0.78), (-2.12, 0.90), (-2.04, 0.97), (-1.8, 1.01), (-1.2, 1.05), (TW0, 1.07),
+                          (TW1 - 0.05, 1.57), (TW1 + 0.05, 1.60), (0.15, 1.61), (TR0 - 0.02, 1.60), (TR0 + 0.02, 1.56),
+                          (TR1, 1.14), (0.6, 1.135), (2.05, 1.13), (2.12, 1.10), (2.15, 0.98)], 0.025)
+    C_BELT = lisse_courbe([(-2.15, 0.74), (-2.10, 0.85), (-2.0, 0.92), (-1.7, 0.97), (TW0, 1.0), (TR1, 1.04),
+                           (1.9, 1.07), (2.08, 1.06), (2.15, 0.95)], 0.03)
+    C_BOT = lisse_courbe([(-2.15, 0.50), (-2.08, 0.42), (-1.85, 0.36), (-1.5, 0.33), (1.5, 0.33), (1.85, 0.36),
+                          (2.08, 0.42), (2.15, 0.52)], 0.03)
+    ROOF_H = 1.61
+C_TOP = C_TOP if CAMION else lisse_courbe([(-2.15, 0.66), (-2.12, 0.76), (-2.04, 0.83), (-1.8, 0.875), (-1.2, 0.925), (TW0, 0.945),
                       (TW1 - 0.06, 1.40), (TW1 + 0.05, 1.435), (0.45, 1.445), (TR0 - 0.05, 1.425),
                       (TR1, 1.03), (1.62, 1.01), (2.02, 1.005), (2.10, 0.97), (2.15, 0.84)], 0.035)
-C_BELT = lisse_courbe([(-2.15, 0.62), (-2.10, 0.73), (-2.0, 0.80), (-1.7, 0.845), (TW0, 0.885), (0.9, 0.925),
+C_BELT = C_BELT if CAMION else lisse_courbe([(-2.15, 0.62), (-2.10, 0.73), (-2.0, 0.80), (-1.7, 0.845), (TW0, 0.885), (0.9, 0.925),
                        (1.9, 0.955), (2.08, 0.93), (2.15, 0.80)], 0.03)
-C_BOT = lisse_courbe([(-2.15, 0.40), (-2.08, 0.31), (-1.85, 0.25), (-1.5, 0.215), (1.5, 0.215), (1.85, 0.26),
+C_BOT = C_BOT if CAMION else lisse_courbe([(-2.15, 0.40), (-2.08, 0.31), (-1.85, 0.25), (-1.5, 0.215), (1.5, 0.215), (1.85, 0.26),
                       (2.08, 0.33), (2.15, 0.42)], 0.03)
-ROOF_H = 1.445
+ROOF_H = 1.61 if CAMION else 1.445
 
 def prof(C, t):
     return float(np.interp(t, C[0], C[1]))
@@ -193,8 +210,8 @@ def zone(i, row, side, t):
     if side_band:
         if TW0 < t < TB0: return M_VITRE, 0               # vitre avant (avec le petit triangle)
         if TB0 < t < TB1: return M_PIECE, SORTES['noir']   # montant central noir
-        if TB1 < t < 1.06: return M_VITRE, 0              # vitre arrière
-    if row == P7 and TW0 < t < 1.06: return M_PIECE, SORTES['noir']   # joint noir autour des vitres
+        if TB1 < t < 1.06 and not CAMION: return M_VITRE, 0              # vitre arrière
+    if row == P7 and TW0 < t < (TR0 if CAMION else 1.06): return M_PIECE, SORTES['noir']   # joint noir autour des vitres
     if row == P6 - 0 and TW0 < t < 1.06 and side_band is False and False: return M_PIECE, SORTES['noir']
     return M_CARRO, SORTES['peint']
 
@@ -230,7 +247,7 @@ def bosses(ob, liste):
                 v.co += dirn * (-prof_ * w)
 BOSSES = [((0.80, -2.0, 0.62), 0.22, 0.06, (0.6, -0.8, 0)),      # coin avant droit enfoncé
           ((-0.92, 0.70, 0.55), 0.20, 0.035, (1, 0, 0)),         # portière arrière gauche
-          ((0.20, 0.35, 1.46), 0.30, 0.05, (0, 0, 1)),           # toit écrasé par une chute
+          ((0.20, (0.0 if CAMION else 0.35), ROOF_H + 0.01), 0.30, 0.05, (0, 0, 1)),           # toit écrasé par une chute
           ((-0.55, 1.95, 1.00), 0.16, 0.03, (0, 0, 1)),          # coffre
           ((0.0, 2.15, 0.55), 0.25, 0.04, (0, 1, 0))]            # arrière
 if BRULEE:
@@ -340,6 +357,24 @@ R = Matrix.Translation(charn) @ Matrix.Rotation(ang, 4, 'Z') @ Matrix.Translatio
 porte.data.transform(R)
 note('portière : %d faces' % len(porte.data.polygons))
 
+if CAMION:   # benne ouverte : on retire le dessus entre la cabine et le hayon, on borde, on pose un caisson intérieur
+    bm = bmesh.new(); bm.from_mesh(carro.data)
+    rg = bm.faces.layers.float.get('rangee')
+    trou = [f for f in bm.faces if f[rg] >= P6 and 0.52 < f.calc_center_median().y < 2.06 and f.calc_center_median().z > 0.9]
+    bmesh.ops.delete(bm, geom=trou, context='FACES')
+    bords = [e for e in bm.edges if e.is_boundary and all(v.co.y > 0.45 for v in e.verts)]
+    ext = bmesh.ops.extrude_edge_only(bm, edges=bords)
+    for v in [g for g in ext['geom'] if isinstance(g, bmesh.types.BMVert)]: v.co.z -= 0.07
+    bm.to_mesh(carro.data); bm.free()
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts: v.co = Vector((v.co.x * 1.62, 0.54 + (v.co.y + 0.5) * 1.50, 0.72 + (v.co.z + 0.5) * 0.40))
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z > 0.9], context='FACES')
+    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    me = bpy.data.meshes.new('caisson'); bm.to_mesh(me); bm.free()
+    caisson = bpy.data.objects.new('caisson', me); scene.collection.objects.link(caisson); slots(caisson)
+    for p in me.polygons: p.material_index = M_CARRO
+    garde_p0(caisson)
+
 # ---------------------------------------------------------------- 6. lancer de rayons sur la carrosserie (détails conformés)
 def arbre(ob):
     bm = bmesh.new(); bm.from_mesh(ob.data); t = BVHTree.FromBMesh(bm); bm.free(); return t
@@ -393,15 +428,15 @@ def plaque_conforme(nom, x0, x1, z0, z1, avant, decal, nx=6, nz=3, prof_=0.03, m
     bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(ob.data); bm.free()
     return ob
 
-PIECES_CARRO, PIECES = [carro, porte], []
+PIECES_CARRO, PIECES = [carro, porte] + ([caisson] if CAMION else []), []
 for sx in (-1, 1):
     a, b = (0.44, 0.80) if sx > 0 else (-0.80, -0.44)
-    PIECES.append(plaque_conforme('phare', a, b, 0.665, 0.80, True, 0.012, 6, 3, mat=M_PHARE))
-    a, b = (0.44, 0.86) if sx > 0 else (-0.86, -0.44)
-    PIECES.append(plaque_conforme('feu', a, b, 0.76, 0.93, False, 0.01, 6, 3, mat=M_PHARE))
-PIECES.append(plaque_conforme('calandre', -0.40, 0.40, 0.60, 0.78, True, 0.008, 6, 2, sorte=SORTES['calandre']))
-PIECES.append(plaque_conforme('plaque_av', -0.25, 0.25, 0.40, 0.52, True, 0.045, 2, 1, sorte=SORTES['plaque']))
-PIECES.append(plaque_conforme('plaque_ar', -0.25, 0.25, 0.70, 0.82, False, 0.01, 2, 1, sorte=SORTES['plaque']))
+    PIECES.append(plaque_conforme('phare', a, b, 0.665 + ZPC * 1.2, 0.80 + ZPC * 1.2, True, 0.012, 6, 3, mat=M_PHARE))
+    a, b = ((0.44, 0.86) if not CAMION else (0.70, 0.88)) if sx > 0 else ((-0.86, -0.44) if not CAMION else (-0.88, -0.70))
+    PIECES.append(plaque_conforme('feu', a, b, 0.76 if not CAMION else 0.74, 0.93 if not CAMION else 1.02, False, 0.01, 6, 3, mat=M_PHARE))
+PIECES.append(plaque_conforme('calandre', -0.40, 0.40, 0.60 + ZPC, 0.78 + ZPC * 1.3, True, 0.008, 6, 2, sorte=SORTES['calandre']))
+PIECES.append(plaque_conforme('plaque_av', -0.25, 0.25, 0.40 + ZPC, 0.52 + ZPC, True, 0.045, 2, 1, sorte=SORTES['plaque']))
+PIECES.append(plaque_conforme('plaque_ar', -0.25, 0.25, 0.70 + ZPC * 1.5, 0.82 + ZPC * 1.5, False, 0.01, 2, 1, sorte=SORTES['plaque']))
 
 # pare-chocs : barre balayée le long du contour en plan, à la hauteur des pare-chocs
 def balayage(nom, chemin, normales, profil, ferme=False, mat=M_PIECE, sorte=SORTES['noir']):
@@ -436,7 +471,7 @@ def pare_chocs(nom, avant):
     cy = sgn * (L2 - 0.75)
     for a in np.linspace(-math.pi / 2, math.pi / 2, 19):
         d = Vector((math.sin(a), sgn * math.cos(a), 0)).normalized()
-        o = Vector((0, cy, 0.47))
+        o = Vector((0, cy, 0.47 + ZPC))
         r = BVH.ray_cast(o + d * 3.0, -d, 3.2)
         if r[0] is None: continue
         pts.append((r[0].x, r[0].y))
@@ -448,7 +483,7 @@ def pare_chocs(nom, avant):
         tg = b - a; nn = np.array([tg[1], -tg[0]]); nn /= np.linalg.norm(nn) + 1e-9
         if (nn @ (pts[i] - np.array([0, cy]))) < 0: nn = -nn
         N.append(nn)
-    prof_ = [(-0.02, 0.37), (0.035, 0.375), (0.055, 0.40), (0.06, 0.47), (0.05, 0.54), (0.025, 0.565), (-0.02, 0.565)]
+    prof_ = [(o_, z + ZPC) for o_, z in [(-0.02, 0.37), (0.035, 0.375), (0.055, 0.40), (0.06, 0.47), (0.05, 0.54), (0.025, 0.565), (-0.02, 0.565)]]
     return balayage(nom, pts, N, prof_)
 PIECES.append(pare_chocs('pare_chocs_av', True))
 PIECES.append(pare_chocs('pare_chocs_ar', False))
@@ -479,7 +514,7 @@ for sx in (-1, 1):
     if sx > 0: PIECES[-1].data.transform(R)
     PIECES.append(boite('retro_bras', (sx * (W0 + 0.02), -0.80, zb + 0.07), (0.07, 0.04, 0.03), M_PIECE, SORTES['noir'], 0.008, 1))
     if sx > 0: PIECES[-1].data.transform(R)
-    for ty in (0.12, 0.80):
+    for ty in ((0.02,) if CAMION else (0.12, 0.80)):
         zp = prof(C_BELT, ty) - 0.085
         h = boite('poignee', (sx * (W0 - 0.005), ty, zp), (0.03, 0.15, 0.035), M_PIECE, SORTES['chrome'], 0.012, 2)
         if sx > 0 and ty < 0.3: h.data.transform(R)
@@ -541,7 +576,7 @@ PIECES.append(boite('essieu', (0, ROUE_Y, ROUE_R), (1.5, 0.08, 0.08), M_PIECE, S
 PIECES.append(boite('echappement', (0.45, 0.6, 0.17), (0.07, 3.0, 0.07), M_PIECE, SORTES['dessous'], 0.02, 1))
 
 # ---------------------------------------------------------------- 8. intérieur (habitacle sombre, sièges, tableau de bord)
-Vi, Fi, _, tsi = caisse(echelle=0.93, zdec=-0.02, tmin=TW0 - 0.25, tmax=TR1 - 0.15, pas=3)
+Vi, Fi, _, tsi = caisse(echelle=0.93, zdec=-0.02, tmin=TW0 - 0.25, tmax=(TR0 + 0.02 if CAMION else TR1 - 0.15), pas=(2 if CAMION else 3))
 ni = 2 * NB_SEC - 2
 Vi = np.array(Vi)
 Fi = [f[::-1] for f in Fi]   # normales vers l'intérieur
@@ -555,14 +590,15 @@ hab = objet('habitacle', Vi, Fi, M_PIECE)
 attr_face(hab, 'sorte', [SORTES['tissu']] * len(hab.data.polygons))
 PIECES.append(hab)
 for sx in (-1, 1):
-    PIECES.append(boite('siege', (sx * 0.38, -0.05, 0.52), (0.50, 0.52, 0.16), M_PIECE, SORTES['tissu'], 0.05, 2))
-    PIECES.append(boite('dossier', (sx * 0.38, 0.24, 0.88), (0.50, 0.13, 0.62), M_PIECE, SORTES['tissu'], 0.05, 2,
+    DY, DZ = (-0.16, 0.12) if CAMION else (0.0, 0.0)
+    PIECES.append(boite('siege', (sx * 0.38, -0.05 + DY, 0.52 + DZ), (0.50, 0.52, 0.16), M_PIECE, SORTES['tissu'], 0.05, 2))
+    PIECES.append(boite('dossier', (sx * 0.38, 0.24 + DY, 0.88 + DZ), (0.50, 0.13, 0.62), M_PIECE, SORTES['tissu'], 0.05, 2,
                         rot=Matrix.Rotation(math.radians(-14), 3, 'X')))
-    PIECES.append(boite('appuie_tete', (sx * 0.38, 0.33, 1.25), (0.26, 0.10, 0.16), M_PIECE, SORTES['tissu'], 0.04, 1))
-PIECES.append(boite('banquette', (0, 0.80, 0.50), (1.40, 0.50, 0.16), M_PIECE, SORTES['tissu'], 0.05, 2))
-PIECES.append(boite('dossier_ar', (0, 1.08, 0.82), (1.40, 0.14, 0.52), M_PIECE, SORTES['tissu'], 0.05, 2,
+    PIECES.append(boite('appuie_tete', (sx * 0.38, 0.33 + DY, 1.25 + DZ), (0.26, 0.10, 0.16), M_PIECE, SORTES['tissu'], 0.04, 1))
+if not CAMION: PIECES.append(boite('banquette', (0, 0.80, 0.50), (1.40, 0.50, 0.16), M_PIECE, SORTES['tissu'], 0.05, 2))
+if not CAMION: PIECES.append(boite('dossier_ar', (0, 1.08, 0.82), (1.40, 0.14, 0.52), M_PIECE, SORTES['tissu'], 0.05, 2,
                     rot=Matrix.Rotation(math.radians(-18), 3, 'X')))
-PIECES.append(boite('tableau', (0, -0.68, 0.86), (1.55, 0.36, 0.20), M_PIECE, SORTES['tableau'], 0.06, 2))
+PIECES.append(boite('tableau', (0, -0.68 - (0.05 if CAMION else 0), 0.86 + DZ), (1.55, 0.36, 0.20), M_PIECE, SORTES['tableau'], 0.06, 2))
 # volant : tore bas
 Vv, Fv = [], []
 for i in range(14):
@@ -576,7 +612,7 @@ for i in range(14):
         a_ = i * 5 + j; b_ = ((i + 1) % 14) * 5 + j; c_ = ((i + 1) % 14) * 5 + (j + 1) % 5; d_ = i * 5 + (j + 1) % 5
         Fv.append((a_, b_, c_, d_))
 volo = objet('volant', Vv, Fv, M_PIECE)
-volo.data.transform(Matrix.Translation((0.38, -0.52, 1.0)) @ Matrix.Rotation(math.radians(62), 4, 'X'))
+volo.data.transform(Matrix.Translation((0.38, -0.52 - (0.05 if CAMION else 0), 1.0 + DZ)) @ Matrix.Rotation(math.radians(62), 4, 'X'))
 attr_face(volo, 'sorte', [SORTES['tableau']] * len(volo.data.polygons))
 PIECES.append(volo)
 
@@ -587,7 +623,7 @@ retirer = []
 for f in vit:
     c = f.calc_center_median()
     if BRULEE: retirer.append(f); continue
-    if c.x < -0.3 and TB1 < c.y < 1.06: retirer.append(f)                   # vitre arrière droite absente
+    if c.x < -0.3 and TB1 < c.y < 1.06 and not CAMION: retirer.append(f)                   # vitre arrière droite absente
 bmesh.ops.delete(bm, geom=retirer, context='FACES')
 bm.to_mesh(carro.data); bm.free()
 for ob in PIECES_CARRO + PIECES:
@@ -734,7 +770,7 @@ def mat_carrosserie(mat):
     arcs = N.add(*[N.inv(N.lisse(N.m('ABSOLUTE', N.m('SUBTRACT', N.vec('LENGTH', N.vec('SUBTRACT', N.comb(0, Y, Z), (0, sy * ROUE_Y, PNEU_Z + 0.02))), ARC_R)), 0.0, 0.09)) for sy in (-1, 1)])
     # joints des panneaux (portières, capot, coffre)
     cote = N.mul(N.lisse(AX, 0.70, 0.80), N.entre(Z, 0.30, prof(C_BELT, 0) + 0.01))
-    jp = N.add(*[N.ligne(Y, c, 0.0045) for c in (-0.93, TB0 + 0.005, TB1 - 0.005, TD2)])
+    jp = N.add(*[N.ligne(Y, c, 0.0045) for c in ((TW0 - 0.01, TB0 + 0.005, 0.50) if CAMION else (-0.93, TB0 + 0.005, TB1 - 0.005, TD2))])
     jp = N.mul(jp, cote)
     dessus = N.lisse(Nz, 0.45, 0.7)
     capot = N.add(N.mul(N.ligne(Y, TW0 - 0.04, 0.0045), N.lisse(Z, 0.8, 0.85), N.inv(N.lisse(AX, 0.74, 0.76))),

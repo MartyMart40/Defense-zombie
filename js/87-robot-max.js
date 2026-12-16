@@ -16,9 +16,9 @@
 const RMX_REGL = {
   on:true,
   pr:1.25, prMax:2,                                   // rapport de pixels : écran × 1,25 (au plus 2)
-  grade:{ expo:1.32, con:1.14, sat:1.1, vig:.2, grain:.012 },
-  bloom:[.85, .55, .82],                              // force, rayon, seuil (le toit : .5, .5, .92)
-  brume:{ dens:.016, haut:7, ciel:.35, soleil:.9 },
+  grade:{ expo:1.0, con:1.22, sat:1.08, vig:.2, grain:.012 },
+  bloom:[.6, .5, .9],                                 // force, rayon, seuil (le toit : .5, .5, .92)
+  brume:{ dens:.005, haut:6, ciel:.08, soleil:.3, max:.45, teinte:.75 }, rayons:.4,
   flou:{ force:2.2, max:.03 },
   lentille:{ aber:.0028, vig:.34, grain:.03 },
   vm:{ remplir:.3, soleil:1.6, env:.9 }                // habitacle : lumières d'appoint baissées, soleil de la rue, reflets HDR
@@ -32,16 +32,16 @@ function rmxVmFait(){ const f = RMX.vmFait; RMX.vmFait = false; return f; }
 /* ---------- Brume de hauteur ---------- */
 const RMX_BRUME = {
   uniforms:{ tDiffuse:{ value:null }, tDepth:{ value:null }, invProj:{ value:new THREE.Matrix4() }, camMonde:{ value:new THREE.Matrix4() },
-    camY:{ value:5 }, dens:{ value:.016 }, haut:{ value:7 }, ciel:{ value:.35 }, couleur:{ value:new THREE.Color() }, soleilCol:{ value:new THREE.Color() },
+    camY:{ value:5 }, fmax:{ value:.55 }, dens:{ value:.016 }, haut:{ value:7 }, ciel:{ value:.35 }, couleur:{ value:new THREE.Color() }, soleilCol:{ value:new THREE.Color() },
     soleilDir:{ value:new THREE.Vector3(0, .3, -1) }, soleilF:{ value:.9 } },
   vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader:[
-    'uniform sampler2D tDiffuse, tDepth; uniform mat4 invProj, camMonde; uniform float camY, dens, haut, ciel, soleilF; uniform vec3 couleur, soleilCol, soleilDir; varying vec2 vUv;',
+    'uniform sampler2D tDiffuse, tDepth; uniform mat4 invProj, camMonde; uniform float camY, fmax, dens, haut, ciel, soleilF; uniform vec3 couleur, soleilCol, soleilDir; varying vec2 vUv;',
     'void main(){',
     '  vec4 c = texture2D(tDiffuse, vUv); float z = texture2D(tDepth, vUv).x;',
     '  vec4 p = invProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); p /= p.w;',
     '  vec3 dirV = normalize(p.xyz); vec3 dir = normalize((camMonde * vec4(dirV, 0.0)).xyz);',
-    '  float sol = pow(max(dot(dir, soleilDir), 0.0), 6.0);',
+    '  float sol = pow(max(dot(dir, soleilDir), 0.0), 12.0);',
     '  vec3 air = couleur + soleilCol * sol * soleilF;',
     '  float f;',
     '  if (z >= .99999) f = ciel * (1.0 - smoothstep(0.0, .22, dir.y));', // le ciel s'efface dans la brume à l'horizon
@@ -50,7 +50,7 @@ const RMX_BRUME = {
     '    float h = max(.5 * (camY + y), 0.0);',
     '    f = 1.0 - exp(-d * dens * exp(-h / haut));',
     '  }',
-    '  gl_FragColor = vec4(mix(c.rgb, air, clamp(f, 0.0, .85)), c.a);',
+    '  gl_FragColor = vec4(mix(c.rgb, air, clamp(f, 0.0, fmax)), c.a);',
     '}'].join('\n')
 };
 
@@ -233,6 +233,7 @@ function rmxImage(dt){
   const sun = world && world.children.find(o => o.isDirectionalLight);
   rmxVmSoleil(sun);
   rmxSuivre();
+  if (typeof ULT !== 'undefined' && ULT.rayons) ULT.rayons.uniforms.force.value *= RMX_REGL.rayons; // rayons de js/61 plus discrets (le robot regarde vers le soleil)
   // Brume : couleur de la brume de la ville, soleil de la rue
   const u = RMX.brume.uniforms, B = RMX_REGL.brume, ss = HD.ssao;
   u.tDepth.value = ss.normalRenderTarget.depthTexture;
@@ -240,9 +241,9 @@ function rmxImage(dt){
   u.camY.value = camera.getWorldPosition(RMX.v2).y;
   const nuit = typeof AMB !== 'undefined' && typeof WEATHERS !== 'undefined' && WEATHERS[AMB.weather] && WEATHERS[AMB.weather].night;
   u.dens.value = B.dens * (scene.fog ? clamp(60 / Math.max(20, scene.fog.far - scene.fog.near), .6, 2.2) : 1);
-  u.haut.value = B.haut; u.ciel.value = B.ciel;
-  if (scene.fog) u.couleur.value.copy(scene.fog.color).convertSRGBToLinear().multiplyScalar(nuit ? .6 : 1.05);
-  if (sun){ u.soleilCol.value.copy(sun.color).convertSRGBToLinear().multiplyScalar(sun.intensity * .5); u.soleilDir.value.copy(sun.position).sub(sun.target.position).normalize(); }
+  u.haut.value = B.haut; u.ciel.value = B.ciel; u.fmax.value = B.max;
+  if (scene.fog) u.couleur.value.copy(scene.fog.color).convertSRGBToLinear().multiplyScalar(nuit ? .5 : B.teinte);
+  if (sun){ u.soleilCol.value.copy(sun.color).convertSRGBToLinear().multiplyScalar(Math.min(1.5, sun.intensity) * .5); u.soleilDir.value.copy(sun.position).sub(sun.target.position).normalize(); }
   u.soleilF.value = nuit ? .2 : B.soleil;
   // Flou en tournant : vitesse du regard (lissée), discret
   const dyaw = yaw - RMX.yaw; RMX.yaw = yaw;

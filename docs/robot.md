@@ -243,6 +243,28 @@ Seulement visuel : aucun chiffre de jeu (vie, dégâts, vitesses, temps des para
 
 **À regarder en jouant** : la poussière de la charge (discrète, surtout derrière lui), la taille de l'anneau qui se resserre, le Mortier de nuit quand il ne tire pas (seule la bouche du tube luit).
 
+## Dossier 135 (2026-12-16) : robot au maximum, tirs, explosions, fumée et zombies
+Seulement quand `styleRobotMax()` est vrai (style Ultra, ordi, mode robot) : `js/89-robot-max-fx.js` et `js/89-robot-max-fx2.js`.
+Visuel seulement, aucun crochet réaffecté : `Jeu.on('image')` lit ce que le jeu a fait (balles du bras gauche dans `S.ammo`, que
+le robot remet pleines au début de chaque image ; roquettes, explosions et flammes dans `ARM`), `Jeu.on('tue')` et
+`Jeu.on('monstre')` donnent les morts, l'obus du Mortier (point d'impact dans `mr2V`) et le Bélier contre la façade.
+- Tout ce qui vole est dans une seule géométrie par instances (4 200 bouffées), tout ce qui est au sol dans une deuxième (260
+  marques). Fumée et feu : bruit fractal dans le nuanceur, la fumée a son ombre propre, le soleil et la lueur du feu dedans ; les
+  couleurs du feu passent au-dessus de 1 (`RXX_REGL.feu`) pour que l'éclat les prenne. Tout suit le tapis roulant de la rue.
+- Tirs : étoile à la bouche (placée à l'écran au même endroit que la flamme de l'habitacle), fumée des canons, traçantes,
+  impacts (étincelles, poussière, éclats, trous au sol, sang sur les zombies). Le point d'impact est recalculé à part (même
+  dispersion, autre hasard) : il ne sert qu'à l'image.
+- Roquettes : vrai corps en métal qui suit la roquette du jeu (les boîtes d'origine, enfants du groupe, sont cachées ; le
+  groupe, que le jeu lit, ne change pas), flamme, traînée de fumée épaisse qui reste 4 à 7 s et dérive au vent.
+- Explosions : éclair, boule de feu en lobes, fumée noire en colonne puis grise et basse qui cache la rue (6 à 14 s), étincelles,
+  débris qui rebondissent (certains fument ou brûlent), braises, poussière soufflée, onde, trace brûlée avec braises (26 s).
+- 8 lumières ponctuelles en nombre fixe (2 bouches, 4 explosions, 2 roquettes), mises dans la scène seulement en entrant,
+  retirées en sortant (ajouter une lumière recompile les matériaux : une seule fois).
+- Pas du robot : poussière et fissures. Morts : brume et gouttes de sang, morceaux, flaque. Gros monstres : vapeur du dos.
+- Zombies : matériaux physiques (textures de `js/60`) et ombres portées ; nuit : lueur des yeux. Air : poussières en suspens,
+  cendres, papiers soulevés au passage, trois autos qui brûlent par rue (choisies sans hasard).
+- Hasard propre (`rxR`), objets créés dans `rxCalme`. Interrupteur `RXX_REGL.on`. Tests : `tests/t-robot-max-fx.js`.
+
 ## Succès
 Briseur de rues (5, 15, 30 rues en une course) et Broyeur (500, 5 000, 25 000 zombies), cachés tant que le robot est verrouillé (`js/51-succes-modes.js`). Dossier 102 : Course réussie (1, 5, 20 courses) et Grimpeur de tours (tours 3, 6, 10), repris de `P.mechFin` au chargement.
 

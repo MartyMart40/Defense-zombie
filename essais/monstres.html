@@ -101,7 +101,9 @@
           info_.triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
           info_.materiaux.push(o.material.name);
           o.material.envMapIntensity = 0.8;
-          o.material.userData.emis = o.material.emissive ? o.material.emissive.clone() : null;
+          // force de la lueur par matière (le jeu la règlerait selon l'état : bosse du Bélier sonné, gorge du Mortier qui gonfle)
+          const k = /_yeux$/.test(o.material.name) ? 3 : /_cratere$/.test(o.material.name) ? 2.2 : /_(bosse|gorge)$/.test(o.material.name) ? 1.2 : 1;
+          o.material.userData.emis = o.material.emissive ? o.material.emissive.clone().multiplyScalar(k) : null;
         }
         if (o.isBone) info_.os++;
       });

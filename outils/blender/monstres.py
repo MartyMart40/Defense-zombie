@@ -600,7 +600,7 @@ def def_mortier():
     D = dict(nom='mortier', voxel=0.04, lo=(-3.3, -0.05, -3.1), hi=(3.3, 8.6, 3.2), tris=8500,
              cage=0.09, ao=0.8, lisse=2)
     S = (1, -1); NS = {1: 'G', -1: 'D'}
-    AXE_B = np.array([0, 4.9, -0.85]); AXE_H = np.array([0, 7.05, -1.45])     # axe de la bosse et du cratère (penché vers l'arrière)
+    AXE_B = np.array([0, 4.8, -1.1]); AXE_H = np.array([0, 6.85, -1.95])     # axe de la bosse et du cratère (penché vers l'arrière)
     OS = [('racine', (0, 0, 0), (0, 0, 0.8), (0, 1, 0), None),
           ('corps', (0, 1.4, 0), (0, 3.4, 0), (0, 0, 1), 'racine'),
           ('ventre', (0, 2.4, 0.2), (0, 3.4, 0.2), (0, 0, 1), 'corps'),
@@ -622,9 +622,9 @@ def def_mortier():
     def corps(c):
         c.u(ellipsoide((0, 2.5, 0.1), (2.55, 2.15, 2.45)), 0, 'peau', CORPS)
         c.u(ellipsoide((0, 1.55, 0.4), (2.3, 1.25, 2.1)), 0.5, 'peau', 'ventre')
-        c.u(bosse_dos(), 1.0, 'peau', CORPS)
+        c.u(bosse_dos(), 0.6, 'peau', CORPS)
     def bosse_dos():
-        return capsule((0, 3.6, -0.5), tuple(AXE_H - nrm(AXE_H - AXE_B) * 0.6), 2.2, 1.3, (0, 0, 1), 1.0)
+        return capsule((0, 3.8, -0.85), tuple(AXE_H - nrm(AXE_H - AXE_B) * 0.6), 1.95, 1.35, (0, 0, 1), 1.0)
     TOPS = {}
 
     def build(c):
@@ -665,24 +665,24 @@ def def_mortier():
         ax = nrm(AXE_H - AXE_B); top = AXE_H + ax * 0.1
         def bord(P):
             q = P - top; h_ = q @ ax; r_ = np.linalg.norm(q - h_[:, None] * ax, axis=1)
-            return np.sqrt((r_ - 1.15) ** 2 + (h_ / 0.8) ** 2) * 0.8 - 0.42
+            return np.sqrt((r_ - 1.3) ** 2 + (h_ / 0.8) ** 2) * 0.8 - 0.48
         c.u(perso(bord, top - 1.6, top + 1.6), 0.35, 'os', 'cratere', rel=lambda P: 0.05 * np.maximum(bruit(P, 2.2), 0) + 0.02 * bruit(P, 6))
-        c.sub(capsule(top + ax * 1.0, top - ax * 1.1, 0.85, 0.65), 0.2, 'cratere')
+        c.sub(capsule(top + ax * 1.0, top - ax * 1.1, 0.95, 0.7), 0.25, 'cratere')
         c.u(ellipsoide(top - ax * 1.15, (0.9, 0.45, 0.9)), 0.15, 'cratere', 'cratere', rel=lambda P: 0.08 * bruit(P, 4))
         # carapace d'os sur le dos de la bosse, en anneaux séparés par des sillons
         bo = bosse_dos(); ax2 = nrm(AXE_H - AXE_B)
         def carapace(P):
             d = bo.f(P) - 0.16
-            q = P - np.array([0, 3.5, -0.45]); h_ = q @ ax2
+            q = P - np.array([0, 3.8, -0.85]); h_ = q @ ax2
             arr = q - h_[:, None] * ax2
             dos_ = -(arr @ nrm(np.array([0, 0.25, -1.0])) + 0.25 * np.linalg.norm(arr, axis=1) - 0.2)   # moitié arrière et côtés
-            sillon = np.abs(((h_ + 0.2) % 0.95) - 0.475) - 0.43
+            sillon = np.abs(((h_ + 0.2 + 0.25 * np.sin(np.arctan2(arr[:, 0], -arr[:, 2]) * 3)) % 0.85) - 0.425) - 0.385
             return smax(smax(np.abs(d + 0.08) - 0.12, dos_, 0.25), sillon, 0.06)
-        c.u(perso(carapace, (-2.3, 2.6, -3.2), (2.3, 7.6, 1.2)), 0.12, 'os', CORPS, rel=lambda P: 0.03 * bruit(P, 3.0) + 0.02 * np.abs(bruit(P, 7)))
+        c.u(perso(carapace, (-2.5, 2.4, -3.6), (2.5, 7.6, 1.2)), 0.12, 'carapace', CORPS, rel=lambda P: 0.045 * bruit(P, 2.5) + 0.03 * np.abs(bruit(P, 6)))
         for k, h_ in enumerate((0.75, 1.7, 2.65)):
             for i, a_ in enumerate(np.radians((-60, 0, 60)) if k < 2 else np.radians((-40, 40))):
                 dv = np.array([math.sin(a_), 0.2, -math.cos(a_)])
-                o = np.array([0, 3.5, -0.45]) + ax2 * (h_ + 0.25)
+                o = np.array([0, 3.8, -0.85]) + ax2 * (h_ + 0.25)
                 p0 = surface_rayon(corps, o, dv)
                 c.u(capsule(p0 - nrm(dv) * 0.1, p0 + nrm(dv + np.array([0, 0.6, 0])) * (0.8 - 0.15 * k), 0.18, 0.02), 0.1, 'os', CORPS)
         # pustules qui luisent faiblement sur les flancs
@@ -712,6 +712,7 @@ def def_mortier():
         'chair':   dict(c1='#2a0c10', c2='#4a1820', c3='#120406', ech=8, rg=0.4, met=0, relief=0.004, motif='veines'),
         'os':      dict(c1='#6a5f50', c2='#9a8c76', c3='#3e352a', ech=4, rg=0.6, met=0, relief=0.008, motif='fissures'),
         'corne':   dict(c1='#16110f', c2='#302620', c3='#45392c', ech=6, rg=0.45, met=0, relief=0.006, motif='anneau', freq=30),
+        'carapace': dict(c1='#2a2220', c2='#4a3c34', c3='#6a5a48', ech=3, rg=0.42, met=0, relief=0.01, motif='fissures'),
         'racine':  dict(c1='#2a1f1a', c2='#46352a', c3='#1a1310', ech=6, rg=0.8, met=0, relief=0.006, motif='veines'),
         'gorge':   dict(c1='#5a2638', c2='#844058', c3='#ff8a30', ech=6, rg=0.35, met=0, relief=0.005, motif='veines'),
         'pustule': dict(c1='#6a3a4a', c2='#9a5a6a', c3='#ffb060', ech=10, rg=0.3, met=0, relief=0.003, motif='veines'),
@@ -720,7 +721,7 @@ def def_mortier():
     }
     D['emissifs'] = {'cratere': 1.0, 'yeux': 1.0, 'gorge': 1.0}
     D['matieres'] = {'peau': 'mortier_peau', 'chair': 'mortier_peau', 'os': 'mortier_peau', 'corne': 'mortier_peau', 'racine': 'mortier_peau',
-                     'pustule': 'mortier_peau', 'gorge': 'mortier_gorge', 'cratere': 'mortier_cratere', 'yeux': 'mortier_yeux'}
+                     'pustule': 'mortier_peau', 'carapace': 'mortier_peau', 'gorge': 'mortier_gorge', 'cratere': 'mortier_cratere', 'yeux': 'mortier_yeux'}
     D['boue'] = 1.0
 
     def repos(f):

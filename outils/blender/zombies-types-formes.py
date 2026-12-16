@@ -143,7 +143,8 @@ GABARITS['gonfle'] = dict(
     fesses=((60, 66, 930), (56, 44, 60)),
     trapezes=((36, 30, 1478), (160, 32, 1424), 32, 25),
     bosse=None, pecs=[],
-    ventre=((0, -108, 1068), (234, 256, 230)),                 # le ventre gonflé
+    ventre=((0, -104, 1062), (226, 238, 232)),                 # le ventre gonflé
+    ventre_bas=((0, -120, 950), (205, 205, 150)),
     cou=((0, 18, 1420), (0, -6, 1598), 56, 50),
     tete_c=(0, -6, 1698), hs=0.90, bouche=10, cheveux=False, sourcils=False,
     bras_r=(36, 27), delto=(42, 42, 50), avb_r=(30, 22), avb_bosse=(28, 28, 66), main=1.0,
@@ -269,10 +270,12 @@ def anatomie(G, P):
     if 'ventre' in G:
         vc, vr = G['ventre']
         bel = ellip(P, vc, vr)
+        if 'ventre_bas' in G:                                             # le ventre pend : poire, pas boule
+            bel = smin(bel, ellip(P, *G['ventre_bas']), 90)
         bel = bel + 6.0 * (fbm(P, 70, 2, 5) - 0.5)                        # bosses, pas une sphère parfaite
         bel = smax(bel, -ellip(P, (0, vc[1] - vr[1] + 4, vc[2] - 30), (14, 12, 16)), 6)   # nombril
         R['ventre_seul'] = bel
-        tr = smin(tr, bel, 70)
+        tr = smin(tr, bel, 100)
     R['tronc_lisse'] = tr
     if G['vertebres']:
         for zz in range(1010, 1470, 34):

@@ -785,10 +785,10 @@ if APERCUS:
     jeu.node_tree.links.new(sp2.outputs[0], mp.inputs['Value'])
     m1 = nd.new('ShaderNodeMix'); m1.data_type = 'RGBA'; m1.blend_type = 'MULTIPLY'
     jeu.node_tree.links.new(mp.outputs[0], m1.inputs[0]); jeu.node_tree.links.new(TN['col'].outputs['Color'], m1.inputs[6])
-    m1.inputs[7].default_value = (0.30, 0.34, 0.45, 1) if GAB == 'costaud' else (0.45, 0.36, 0.25, 1)
+    m1.inputs[7].default_value = (0.30, 0.34, 0.45, 1) if GAB != 'coureur' else (0.22, 0.22, 0.25, 1)
     m2 = nd.new('ShaderNodeMix'); m2.data_type = 'RGBA'; m2.blend_type = 'MULTIPLY'
     jeu.node_tree.links.new(mr.outputs[0], m2.inputs[0]); jeu.node_tree.links.new(m1.outputs[2], m2.inputs[6])
-    m2.inputs[7].default_value = {'costaud': (0.75, 0.32, 0.10, 1), 'coureur': (0.12, 0.30, 0.65, 1), 'gonfle': (0.55, 0.52, 0.45, 1)}[GAB]
+    m2.inputs[7].default_value = {'costaud': (0.75, 0.32, 0.10, 1), 'coureur': (0.12, 0.30, 0.65, 1), 'gonfle': (0.62, 0.6, 0.52, 1)}[GAB]
     jeu.node_tree.links.new(m2.outputs[2], pb.inputs['Base Color'])
     cam = preparer_rendu(16)
     def poser(action, frame):

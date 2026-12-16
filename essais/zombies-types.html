@@ -128,7 +128,7 @@
       Z[M.nom] = E;
       ETAT.modeles[M.nom] = { triangles: E.triangles, os: E.os, animations: gltf.animations.map(function (c) { return c.name + ' ' + c.duration.toFixed(2) + ' s'; }) };
       ETAT.charges++;
-      jouer(M.nom, Object.keys(E.clips)[0], true);
+      jouer(M.nom, E.clips.marche ? 'marche' : E.clips.court ? 'court' : Object.keys(E.clips)[0], true);
       boutons(M);
       majInfo();
       if (Q.has('fige')) figerTout();

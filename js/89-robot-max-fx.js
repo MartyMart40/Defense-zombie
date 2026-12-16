@@ -83,13 +83,14 @@ void main(){
     float n = rf(p * 1.6 + vec2(seed, seed * .7) + vec2(0.0, -age * 2.5));
     float dens = (1.0 - smoothstep(.35, 1.0, d + (n - .5) * .95)) * (1.0 - smoothstep(.55, 1.0, d));
     if (dens < .01) discard;
-    float t = clamp(dens * (.45 + n * .9) * heat, 0.0, 1.0);
-    vec3 c = mix(vec3(.35, .05, .01), col, smoothstep(.05, .45, t));
-    c = mix(c, vec3(1.0, .93, .7), smoothstep(.55, .95, t));
-    col = c * uFeu * (.6 + t);
+    float n2 = rn(p * 5.0 + seed * 3.0 - vec2(0.0, age * 4.0));
+    float t = clamp(dens * (.25 + n * 1.1 + (n2 - .5) * .35) * heat, 0.0, 1.0);
+    vec3 c = mix(vec3(.16, .035, .015), col, smoothstep(.18, .5, t));
+    c = mix(c, vec3(1.0, .9, .62), smoothstep(.72, 1.0, t));
+    col = c * uFeu * (.45 + .75 * t);
     al = dens * vCol.a;
     if (uLin > .5) col = pow(col, vec3(2.2));
-    gl_FragColor = vec4(col * al * (1.0 - vFog * .8), al * .35 * (1.0 - t));
+    gl_FragColor = vec4(col * al * (1.0 - vFog * .8), al * (.8 - .6 * t));
     return;
   } else if (f < 1.5){               // fumée en volume : bruit, ombre propre, soleil, lueur du feu dedans
     vec2 q = p * 1.25 + vec2(seed, -seed * .6);
@@ -270,6 +271,12 @@ function rxBoum(x, y, z, r, k){
     rxP(x, y0 + R * .25, z, Math.cos(a) * h * v, up * v, Math.sin(a) * h * v, rxH(.7, 1.3), i * .014, R * rxH(.35, .55), R * rxH(.9, 1.35),
       RXF_FEU, 1, RXC.jaune, RXC.orange, 1, 0, 3.6, 2.4 + rxH(0, 2), 0, false, rxH(1, 1.5));
   }
+  // deuxième temps : lobes qui éclatent plus haut, un peu après
+  for (let i = 0, n = rxN(B.feu * .5 * k); i < n; i++){
+    const a = rxH(0, 6.283), d = R * rxH(.3, .9);
+    rxP(x + Math.cos(a) * d, y0 + R * rxH(.6, 1.4), z + Math.sin(a) * d, Math.cos(a) * R * .6, R * rxH(.8, 1.8), Math.sin(a) * R * .6, rxH(.6, 1), rxH(.12, .4), R * rxH(.3, .45), R * rxH(.8, 1.1),
+      RXF_FEU, 1, RXC.jaune, RXC.orange, 1, 0, 3, 2, 0, false, rxH(.9, 1.3));
+  }
   // fumée noire, épaisse, éclairée par le feu au début, qui monte en colonne
   for (let i = 0, n = rxN(B.noire * k); i < n; i++){
     const a = rxH(0, 6.283), d = R * rxH(.1, .6);
@@ -328,6 +335,8 @@ function rxTir(id){
   // flamme de bouche et lumière
   rxFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
   rxP(m.x + rxFwd.x * .4, m.y + rxFwd.y * .4, m.z + rxFwd.z * .4, rxFwd.x * 3, rxFwd.y * 3, rxFwd.z * 3, .05, 0, rxH(.45, .75), rxH(.8, 1.1), RXF_FLASH, 1, RXC.jaune, RXC.orange, 1, 0, 0, 0, 0, false, 1);
+  rxP(m.x + rxFwd.x * .6, m.y + rxFwd.y * .6, m.z + rxFwd.z * .6, rxFwd.x * 14, rxFwd.y * 14, rxFwd.z * 14, .07, 0, rxH(.25, .35), rxH(.55, .8), RXF_FEU, 1, RXC.blanc, RXC.orange, 1, 0, 6, 0, 0, false, 1.5);
+  for (let i = 0; i < 2; i++){ const v = rxH(10, 18); rxP(m.x + rxFwd.x * .5, m.y + rxFwd.y * .5, m.z + rxFwd.z * .5, (rxFwd.x + rxH(-.35, .35)) * v, (rxFwd.y + rxH(-.2, .4)) * v, (rxFwd.z + rxH(-.35, .35)) * v, rxH(.06, .14), 0, .03, .015, RXF_POINT, 1, RXC.etin0, RXC.etin1, 1, 8, 1, 0, .025, false); }
   rxLum(0, m.x + rxFwd.x * 1.5, m.y + .3, m.z + rxFwd.z * 1.5, RXX_REGL.tir.lum * rxH(.8, 1.2));
   if (rxR() < RXX_REGL.tir.fumee) rxP(m.x + rxFwd.x * .8, m.y, m.z + rxFwd.z * .8, rxFwd.x * 2 + rxH(-.3, .3), rxH(.3, .9), rxFwd.z * 2, rxH(1.2, 2.2), 0, .12, rxH(.7, 1.1), RXF_FUMEE, 0, RXC.grisC, RXC.blancF, .28, 0, 1.6, .25, 0, false, 0);
   // direction de la balle (même dispersion que l'arme)
@@ -345,7 +354,7 @@ function rxTir(id){
   rxV2.copy(rxV3).sub(m); const L = rxV2.length(); rxV2.normalize();
   const vit = RXX_REGL.tir.trace, vol = L / vit;
   RXX.n.trace++;
-  rxP(m.x + rxV2.x, m.y + rxV2.y, m.z + rxV2.z, rxV2.x * vit, rxV2.y * vit, rxV2.z * vit, Math.max(.02, vol - 1 / vit), 0, .045, .04, RXF_POINT, 1, RXC.trace, RXC.etin1, 1, 0, 0, 0, .028, false);
+  rxP(m.x + rxV2.x, m.y + rxV2.y, m.z + rxV2.z, rxV2.x * vit, rxV2.y * vit, rxV2.z * vit, Math.max(.02, vol - 1 / vit), 0, .07, .06, RXF_POINT, 1, RXC.trace, RXC.etin1, 1, 0, 0, 0, .045, false);
   if (quoi) rxImpact(rxV3.x, rxV3.y, rxV3.z, quoi, vol);
 }
 function rxImpact(x, y, z, quoi, ret){

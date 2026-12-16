@@ -14,8 +14,8 @@
 
 const HMX = {
   on:true,
-  basY:.035,          // le tableau de bord et les manettes remontent un peu (les mains se voient en entier)
-  brasY:.3, brasX:.22, // bras du robot remontés et rapprochés : on les voit dans les coins du bas
+  basY:.06,          // le tableau de bord et les manettes remontent un peu (les mains se voient en entier)
+  brasY:.42, brasX:.2, brasZ:.38, // bras du robot remontés et rapprochés : on les voit dans les coins du bas
   lumiere:{ cle:1.55, remplissage:.45, ciel:.55, contour:.6, ecran:.5, rouge:.7 },
   env:.9
 };
@@ -224,7 +224,7 @@ function hmHabitacle(M){
   const haut = new THREE.Group(); haut.position.y = -.17; hbRoot.add(haut); HM.neufs.push(haut); HM.haut = haut;
   hmPiece(haut, hmBoite(2.3, .2, .42, .03, 4), M.tole, 0, .5, -.88);
   hmPiece(haut, hmBoite(2.2, .05, .1, .015, 3), M.toleF, 0, .38, -1.04);            // lèvre avant
-  for (let i = -5; i <= 5; i++) hmPiece(haut, hmBoite(.03, .1, .34, .008, 2), M.toleF, i * .19, .39, -.86);   // nervures
+  for (let i = -5; i <= 5; i++) hmPiece(haut, hmBoite(.03, .08, .12, .008, 2), M.toleF, i * .19, .4, -.97);   // nervures
   for (let i = -4; i <= 4; i++) if (i) hmVis(haut, M, i * .2, .377, -1.095);
   // boîtiers de voyants rouges au plafond
   for (const x of [-.42, .42]){
@@ -259,7 +259,7 @@ function hmHabitacle(M){
   }
   // Afficheurs lumineux des coins du bas
   HM.coin = [-1, 1].map(s => {
-    const g = new THREE.Group(); g.position.set(s * .56, -.4, -.72); g.rotation.set(-.55, -s * .45, 0); cadre.add(g);
+    const g = new THREE.Group(); g.position.set(s * .5, -.38, -.74); g.rotation.set(-.55, -s * .45, 0); cadre.add(g);
     hmPiece(g, hmBoite(.24, .15, .03, .01, 3), M.toleF, 0, 0, -.016);
     const e = hmPiece(g, new THREE.PlaneGeometry(.21, .12), null, 0, 0, .0005);
     hmPiece(g, new THREE.PlaneGeometry(.21, .12), M.verre, 0, 0, .002);
@@ -342,11 +342,11 @@ function hmBras(M){
 const hmBrasRef = { L:{ y:-.9, fy:-.9 }, R:{ y:-.85 } };
 function hmBrasPlacer(on){
   const dy = on ? HMX.brasY : 0, dxx = on ? HMX.brasX : 0;
-  Object.keys(mechArmsG).forEach(id => { const W = MECH_W[id]; if (!W) return; const g = mechArmsG[id]; g.position.y = dy; if (on) g.position.x = (W.side === 'L' ? HB.dx : -HB.dx) + (W.side === 'L' ? dxx : -dxx); });
+  Object.keys(mechArmsG).forEach(id => { const W = MECH_W[id]; if (!W) return; const g = mechArmsG[id]; g.position.y = dy; g.position.z = on ? HMX.brasZ : 0; if (on) g.position.x = (W.side === 'L' ? HB.dx : -HB.dx) + (W.side === 'L' ? dxx : -dxx); });
   if (on){
-    mechFlashL.position.set(-1.05 + HB.dx + dxx, -.9 + dy, -2.62); mechFlashR.position.set(1.1 - HB.dx - dxx, -.85 + dy, -2);
-    HM.carter.forEach(c => { c.g.position.set(c.x + (c.s > 0 ? -HB.dx - dxx : HB.dx + dxx), c.y + dy, c.z); });
-  } else { mechFlashL.position.y = -.9; mechFlashR.position.y = -.85; HB.aspect = 0; }
+    mechFlashL.position.set(-1.05 + HB.dx + dxx, -.9 + dy, -2.62 + HMX.brasZ); mechFlashR.position.set(1.1 - HB.dx - dxx, -.85 + dy, -2 + HMX.brasZ);
+    HM.carter.forEach(c => { c.g.position.set(c.x + (c.s > 0 ? -HB.dx - dxx : HB.dx + dxx), c.y + dy, c.z + HMX.brasZ); });
+  } else { mechFlashL.position.set(mechFlashL.position.x, -.9, -2.62); mechFlashR.position.set(mechFlashR.position.x, -.85, -2); Object.keys(mechArmsG).forEach(id => { mechArmsG[id].position.z = 0; }); HB.aspect = 0; }
 }
 
 /* ---------- Allumer, éteindre, libérer ---------- */
@@ -386,9 +386,9 @@ function hmLiberer(){
     if (o.parent) o.parent.remove(o);
     o.traverse(c => { if (c.geometry && !vu.has(c.geometry)){ vu.add(c.geometry); c.geometry.dispose(); } if (c.material && c.isSprite) c.material.dispose(); });
   });
-  HM.mats.forEach(m => m.dispose()); HM.texs.forEach(t => t.dispose());
+  HM.mats.forEach(m => m.dispose()); HM.texs.forEach(t => t.dispose()); (HM.squelettes || []).forEach(k => { if (k.dispose) k.dispose(); });
   if (HM.envRT) HM.envRT.dispose();
-  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null });
+  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null });
 }
 // Reflet d'ambiance : celui de js/87 (vmScene.environment) s'il existe, sinon le mien
 function hmEnvSuivre(){

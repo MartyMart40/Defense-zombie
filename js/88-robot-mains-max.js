@@ -12,8 +12,8 @@
 
 // Réglages (mètres, dans le repère de la main : doigts vers -z, dos vers +y, pouce vers -x pour la main droite)
 const HMM = {
-  echelle:1.18,          // taille de la main par rapport au socle de la manette (le socle est à .85)
-  R:.021,                // rayon de la poignée
+  echelle:1.3,          // taille de la main par rapport au socle de la manette (le socle est à .85)
+  R:.0175,               // rayon de la poignée (3,5 cm : celle du modèle modeles/main-gantee.glb)
   gamma:.42,             // biais de la poignée dans la paume (rad)
   hautPoignee:.2,        // centre de la prise au-dessus du pivot de la manette
   inclinaison:-.12,      // la manette penche vers l'avant
@@ -26,7 +26,7 @@ const HMM = {
   psi:-.5,               // la main tourne autour de la poignée : le dos vers le pilote
   penche:.22,            // la poignée penche vers l'intérieur
   serre:.07,             // flexion de plus en courant (rad par jointure)
-  pouce:[0, .045, .012, 0, .02, .006, 0, -.002, .002],   // décalages du pouce (le long de l'axe, vers le poignet, vers le dos)
+  pouce:[-.014, .028, -.012, -.008, .014, -.007, -.003, -.006, -.004],   // décalages du pouce (le long de l'axe, vers le poignet, vers le dos)
   tir:.28                // flexion de l'index qui presse la gâchette
 };
 
@@ -105,7 +105,7 @@ function hmMainCreer(s, M){
   const coque = new THREE.Mesh(hmBoite(.044, .022, .05, .009, 5), M.coque); coque.position.set(0, .012, -.006); coque.rotation.x = .18; tete.add(coque);
   const vis = new THREE.CylinderGeometry(.0022, .0022, .002, 10);
   for (const x of [-.016, .016]) { const v = new THREE.Mesh(vis, M.metalClair); v.position.set(x, .019, .015); v.rotation.x = .18; tete.add(v); }
-  const o = { racine, s, doigts:[], pouce:[] };
+  const o = { racine, s, doigts:[], pouce:[], mir };
   // bouton du dessus (rouge à droite, chapeau à 4 voies à gauche)
   o.bouton = new THREE.Group(); o.bouton.position.set(0, .024, -.016); o.bouton.rotation.x = .18; tete.add(o.bouton);
   if (s > 0){
@@ -119,7 +119,7 @@ function hmMainCreer(s, M){
   const rep = new THREE.Mesh(new THREE.TorusGeometry(R + .004, .004, 10, 32), M.coque); rep.rotation.x = Math.PI / 2; rep.position.y = yb + .004; mir.add(rep);
 
   // --- Main (repère de la main), placée pour que l'axe de la poignée soit vertical
-  const tour = new THREE.Group(); tour.rotation.y = C.psi; mir.add(tour);
+  const tour = new THREE.Group(); tour.rotation.y = C.psi; mir.add(tour); o.tour = tour;
   const main = new THREE.Group(); tour.add(main); o.main = main;
   const g = C.gamma, a = new THREE.Vector3(Math.cos(g), 0, Math.sin(g)), ny = new THREE.Vector3(0, 1, 0), c3 = new THREE.Vector3().crossVectors(a, ny);
   const Mh = new THREE.Matrix4().makeBasis(a, ny, c3), Mp = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1));
@@ -178,10 +178,10 @@ function hmMainCreer(s, M){
   // pouce : métacarpe, phalange, phalange du bout, du bas de la paume jusqu'au bouton du dessus
   // repère de la poignée dans la main : K(t) = point de l'axe (t < 0 vers le haut), c3 vers le poignet
   const K = (t, dc, dy) => C0.clone().addScaledVector(a, t).addScaledVector(c3, dc).add(new THREE.Vector3(0, dy, 0));
-  const P0 = new THREE.Vector3(-.03, -.011, -.02);
+  const P0 = new THREE.Vector3(-.044, -.019, -.022);
   const pose = (k) => [P0, K(-.05 + HMM.pouce[0], HMM.pouce[1], HMM.pouce[2]), K(-.072 + HMM.pouce[3] + k * .002, HMM.pouce[4], HMM.pouce[5]), K(-.083 + HMM.pouce[6] + k * .006, HMM.pouce[7], HMM.pouce[8])];
   o.pouceRepos = pose(0); o.pouceAppui = pose(1);
-  const rp = [.0128, .0118, .0108, .0095];
+  const rp = [.0122, .011, .0102, .009];
   for (let k = 0; k < 3; k++){
     const L = o.pouceRepos[k].distanceTo(o.pouceRepos[k + 1]);
     const m = new THREE.Mesh(hmTeinte(hmCapsule(rp[k], rp[k + 1], L, 18), dos, paume), M.gant); m.scale.set(1.08, .92, 1);
@@ -211,9 +211,88 @@ function hmPouce(o, k){
   }
 }
 
+
+/* ---------- Main gantée en modèle (modeles/main-gantee.glb, bâtie par script Blender : docs/modeles.md) ---------- */
+// Chargée une fois quand le maximum s'allume (lib/three-gltf.js chargé à la demande, comme lib/three-hd.js dans js/58).
+// Tant qu'elle n'est pas là, ou si elle échoue (errNote), les mains en code ci-dessus servent de repli.
+// Main droite telle quelle, main gauche par le miroir du groupe de la manette. Le nœud « poignee » (axe z) est posé sur
+// l'axe de la manette ; pose « serre » figée, « presse » mêlée au tir. Les objets du chargeur sont créés pendant que
+// Math.random est prêté à mon générateur (seulement pour les appels qui viennent de lib/three-gltf.js).
+const HMG = { etat:'rien', buf:null, prom:null, angle:-2.3, sens:1, haut:0, ech:1, presse:.0 };
+function hmGlbVersion(){ const sc = document.querySelector('script[src*="88-robot-mains-max"]'), m = sc && /\?v=[0-9]+/.exec(sc.getAttribute('src')); return m ? m[0] : ''; }
+function hmGlbCharger(){
+  if (HMG.prom) return HMG.prom;
+  HMG.etat = 'charge';
+  HMG.prom = new Promise((ok, non) => {
+    if (THREE.GLTFLoader) return ok();
+    const sc = document.createElement('script'); sc.src = 'lib/three-gltf.js' + hmGlbVersion();
+    sc.onload = () => ok(); sc.onerror = () => non(new Error('lib/three-gltf.js introuvable'));
+    document.head.appendChild(sc);
+  }).then(() => fetch('modeles/main-gantee.glb' + hmGlbVersion()))
+    .then(r => { if (!r.ok) throw new Error('modeles/main-gantee.glb : ' + r.status); return r.arrayBuffer(); })
+    .then(b => { HMG.buf = b; HMG.etat = 'pret'; })
+    .catch(e => { HMG.etat = 'casse'; errNote(e); });
+  return HMG.prom;
+}
+// Math.random prêté pendant l'analyse du fichier, seulement aux appels venus du chargeur
+function hmGlbParse(){
+  return new Promise((ok, non) => {
+    const R = Math.random, fin = () => { if (Math.random === pret) Math.random = R; };
+    const pret = function(){ const st = new Error().stack || ''; return st.indexOf('three-gltf') >= 0 ? hmRnd() : R(); };
+    Math.random = pret;
+    try { new THREE.GLTFLoader().parse(HMG.buf.slice(0), '', g => { fin(); ok(g); }, e => { fin(); non(e); }); } catch (e) { fin(); non(e); }
+    setTimeout(fin, 8000);
+  });
+}
+// Pose le modèle sur une manette (o : main en code de hmMainCreer, qu'on cache)
+function hmGlbPoser(o, gltf, H){
+  const sc = gltf.scene, rep = sc.getObjectByName('poignee');
+  sc.updateMatrixWorld(true);
+  const P = rep ? rep.matrixWorld.clone() : new THREE.Matrix4();
+  const T = new THREE.Matrix4().makeRotationY(HMG.angle).multiply(new THREE.Matrix4().makeRotationX(-HMG.sens * Math.PI / 2));
+  T.setPosition(0, HMM.hautPoignee + HMG.haut, 0);
+  const Mr = T.multiply(P.invert()); Mr.decompose(sc.position, sc.quaternion, sc.scale); sc.scale.multiplyScalar(HMG.ech);
+  sc.traverse(c => {
+    if (c.isMesh){
+      c.frustumCulled = false;
+      const ms = Array.isArray(c.material) ? c.material : [c.material];
+      ms.forEach(m => { m.fog = false; if (m.isMeshStandardMaterial){ m.envMap = H.envTex; m.envMapIntensity = .9; } H.mats.push(m); ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'].forEach(k => { if (m[k]) H.texs.push(m[k]); }); });
+      if (c.skeleton) H.squelettes.push(c.skeleton);
+    }
+  });
+  o.mir.add(sc); o.glb = sc;
+  o.tour.visible = false;
+  const mx = new THREE.AnimationMixer(sc), clip = n => gltf.animations.find(a => a.name === n);
+  const cs = clip('serre'), cp = clip('presse');
+  if (cs){ const a = mx.clipAction(cs); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.play(); a.time = cs.duration; a.paused = true; }
+  if (cp){ o.presse = mx.clipAction(cp); o.presse.play(); o.presse.setEffectiveWeight(0); }
+  mx.update(0); o.mixer = mx; o.presseK = 0;
+}
+function hmGlbMains(H){
+  if (!H.mains || H.glbFait) return;
+  if (HMG.etat === 'rien') hmGlbCharger();
+  if (HMG.etat !== 'pret') return;
+  H.glbFait = true;
+  const jeton = H.mains;
+  Promise.all(H.mains.map(() => hmGlbParse())).then(gs => {
+    if (H.mains !== jeton || !H.pret) return;   // le maximum a été éteint entre-temps
+    hmCalme(() => H.mains.forEach((o, i) => hmGlbPoser(o, gs[i], H)));
+    H.glbPret = true; H.envK = null;
+  }).catch(e => { HMG.etat = 'casse'; errNote(e); });
+}
+// Chaque image : « presse » au tir (index puis pouce), mêlée à la pose « serre »
+function hmGlbImage(dt, o){
+  if (!o.mixer) return;
+  const veut = o.s > 0 ? Math.max(HB.trig, HB.btn) : HB.trig;
+  o.presseK += (veut - o.presseK) * Math.min(1, dt * 12);
+  if (o.presse) o.presse.setEffectiveWeight(o.presseK);
+  o.mixer.update(o.presseK > .01 ? dt : 0);
+}
+
 /* ---------- Chaque image : doigts, gâchette, pouce, tremblement ---------- */
 function hmMainsImage(dt, H){
   if (!H || !H.mains) return;
+  hmGlbMains(H);
   const t = typeof time === 'number' ? time : 0, serre = HB.m * HMM.serre;
   H.mains.forEach(o => {
     const droite = o.s > 0, tir = droite ? HB.trig : (firing ? .5 : 0);
@@ -225,6 +304,7 @@ function hmMainsImage(dt, H){
     if (o.gach) o.gach.rotation.x = HB.trig * .32;
     o.bouton.position.y = .024 - (droite ? HB.btn : 0) * .003;
     hmPouce(o, droite ? HB.btn : HB.m * .3);
+    hmGlbImage(dt, o);
     // tremblement au tir (sinus mélangés, pas de hasard)
     const a = tir * .006;
     o.racine.rotation.set(a * Math.sin(t * 71 + o.s), a * .6 * Math.sin(t * 53), a * Math.sin(t * 89 + 2 * o.s));
@@ -233,7 +313,7 @@ function hmMainsImage(dt, H){
 
 // Place les mains sur les manettes d'origine (une fois) ; rend la liste à cacher et à remettre
 function hmMainsCreer(H, M){
-  H.mains = [];
+  H.mains = []; H.squelettes = []; H.glbFait = false; H.glbPret = false;
   [[hbMG, -1], [hbMD, 1]].forEach(([mg, s]) => {
     const o = hmMainCreer(s, M);
     mg.piv.add(o.racine); H.neufs.push(o.racine);
@@ -245,4 +325,4 @@ function hmMainsCreer(H, M){
 }
 
 // Accès pour les tests automatiques
-window.__mainsMax = { HMM, hmCapsule, hmBoite, hmEnrouler, hmMainCreer, hmMainsImage };
+window.__mainsMax = { HMG, hmGlbCharger, hmGlbParse, HMM, hmCapsule, hmBoite, hmEnrouler, hmMainCreer, hmMainsImage };

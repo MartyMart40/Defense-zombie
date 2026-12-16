@@ -7,6 +7,10 @@ Les 10 dernières tâches faites sont ici ; les plus anciennes sont dans `docs/h
 
 | # | Tâche | Statut | Note |
 |---|-------|--------|------|
+| 134 bis | Robot au maximum : retouches de l’habitacle (rectangle orange, vraie arme à droite, lisibilité avec la nouvelle lumière) | En cours | Sous-agent, lancé le 2026-12-16 |
+| 136 | Module commun des modèles 3D (js/83-modeles.js) : chargement des GLB à la demande, copies avec squelette, instances, foule animée, libération | En cours | Sous-agent, lancé le 2026-12-16 |
+| 137 | Modèles bâtis par script Blender, à part du jeu (rien n’est branché) : zombie, zombies costaud et coureur, Titan, trois monstres à parade, auto abandonnée, immeubles, arbres, mobilier de rue, habitacle, armes des bras, ciels HDR (`outils/blender/`, `modeles/`, `essais/`, `docs/modeles-*.md`) | En cours | Dix sous-agents, lancés le 2026-12-16 à la demande de Martin (au-delà de la limite de trois : fichiers séparés, pas de suite de tests) |
+| 138 | Relecture du robot au maximum (js/87, 88, 89) : ce qui peut ramer, fuir ou casser sur une vraie carte graphique | En cours | Sous-agent en lecture seule |
 
 ## À faire
 

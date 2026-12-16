@@ -72,7 +72,8 @@ function decorFils(L){
 /* ---------- Débris (instances) ---------- */
 function decorDebris(L){
   styleGr = 99 + (L.id || '').length * 977; // hasard propre du style (js/57) : même rue = mêmes débris
-  const R = styleRnd, place = (larg) => [(R() - .5) * 2 * larg, DECOR.zMin + R() * (-14 - DECOR.zMin)];
+  const zMin = styleRobotMax() ? -172 : DECOR.zMin; // robot au maximum : toute la rue qu'il traverse (js/87)
+  const R = styleRnd, place = (larg) => [(R() - .5) * 2 * larg, zMin + R() * (-14 - zMin)];
   const sortes = [
     ['papier', decorGeo(new THREE.PlaneGeometry(.3, .4)), decorMat(0x8e887a, .95, 0, { side:THREE.DoubleSide }), 11, (o, i) => { o.rotation.set(-Math.PI / 2 + (R() - .5) * .3, 0, R() * 6.3); o.position.y = .015 + i * .0001; }],
     ['brique', decorGeo(new THREE.BoxGeometry(.24, .08, .12)), decorMat(0x7a3a26, .85, 0), 12, o => { o.rotation.set((R() - .5) * .4, R() * 6.3, (R() - .5) * .4); o.position.y = .05; }],
@@ -83,7 +84,7 @@ function decorDebris(L){
   ];
   const o = new THREE.Object3D();
   sortes.forEach(([nom, geo, mat, larg, pose]) => {
-    const n = DECOR.nb[nom], im = new THREE.InstancedMesh(geo, mat, n);
+    const n = DECOR.nb[nom] * (styleRobotMax() ? 3 : 1), im = new THREE.InstancedMesh(geo, mat, n);
     for (let i = 0; i < n; i++){
       o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
       const [x, z] = place(larg); pose(o, i); o.position.x = x; o.position.z = z;
@@ -108,14 +109,14 @@ function decorPoser(){
   DECOR.monde = world;
 }
 function decorMaj(){
-  const veut = typeof styleHD === 'function' && styleHD() && styleToit() && typeof HD !== 'undefined' && HD.pret && HD.pour === STY.orig && STY.orig.length > 0;
+  const veut = typeof styleHD === 'function' && styleHD() && styleHDIci() && typeof HD !== 'undefined' && HD.pret && HD.pour === STY.orig && STY.orig.length > 0;
   if (!veut){ if (DECOR.monde) decorRetirer(); return; }
   if (DECOR.monde !== world) decorRetirer();
   if (!DECOR.monde) decorPoser();
 }
 Jeu.on('image', dt => {
   DECOR.t -= dt || 0; if (DECOR.t > 0) return; DECOR.t = .25;
-  try { decorMaj(); } catch (e) { errNote(e); decorRetirer(); }
+  try { styleCalme(decorMaj); } catch (e) { errNote(e); decorRetirer(); }
 });
 
 // Accès pour les tests automatiques

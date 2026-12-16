@@ -22,13 +22,24 @@ if (STYLES.indexOf(STY.pref) < 0) STY.pref = 'actuel';
 const styleOn = () => STY.pref === 'ameliore' || STY.pref === 'hd' || STY.pref === 'ultra'; // Haute définition part de la rue d'Amélioré
 const styleHDPref = () => STY.pref === 'hd' || STY.pref === 'ultra'; // ce que le joueur a choisi (texte du bouton)
 // Haute définition et Ultra pour de vrai : seulement sur le toit (dans le robot, la rue reste en Amélioré ; RTS : rien)
-const styleHD = () => styleHDPref() && !Jeu.actif(); // Ultra part de la Haute définition (js/61)
-const styleUltra = () => STY.pref === 'ultra' && !Jeu.actif();
+// Exception (dossier 133) : Ultra dans le robot à l'ordi = « robot au maximum » (styleRobotMax), la chaîne HD et Ultra y tourne
+const styleHD = () => styleHDPref() && (!Jeu.actif() || styleRobotMax()); // Ultra part de la Haute définition (js/61)
+const styleUltra = () => STY.pref === 'ultra' && (!Jeu.actif() || styleRobotMax());
 // Robot au maximum (dossiers 133 à 135, ordi seulement) : le choix « Ultra », une fois dans le robot. Le prédicat est le contrat
 // commun des fichiers 87 (image et rue), 88 (habitacle) et 89 (monstres et effets) : hors de lui, rien ne change.
 const styleRobotMax = () => STY.pref === 'ultra' && !isTouch && styleRobot();
 const styleHDMajSur = () => { if (typeof styleHDMaj === 'function') styleHDMaj(); }; // js/58-graphismes-hd.js
 const styleToit = () => styleOn() && !Jeu.actif();
+// Le toit, ou le robot au maximum : où la Haute définition et Ultra tournent (js/58 à 61)
+const styleHDIci = () => styleToit() || styleRobotMax();
+// Robot au maximum : les objets créés par la chaîne HD (uuid de Three.js) tirent dans un hasard à part, jamais Math.random
+let styleCalmeGr = 777;
+const styleCalmeRnd = () => { styleCalmeGr = (styleCalmeGr * 16807) % 2147483647; return (styleCalmeGr - 1) / 2147483646; };
+function styleCalme(fn){
+  if (!styleRobotMax()) return fn();
+  const mr = Math.random; Math.random = styleCalmeRnd;
+  try { return fn(); } finally { Math.random = mr; }
+}
 const styleRobot = () => { const m = Jeu.actif(); return !!m && m === Jeu.modes.robot; };
 const styleRTS = () => { const m = Jeu.actif(); return !!m && m === Jeu.modes.rts; };
 // Où les ombres et les effets d'image d'Amélioré tournent : le toit, le robot et le RTS (dossier 118 : js/72-rts-style.js fait le RTS)
@@ -192,7 +203,7 @@ function styleOmbreSoleil(on){
   sun.castShadow = !!on; if (on) STY.soleilOmbre = sun;
   if (!on){ sun.position.copy(sun.userData.pos0); return; }
   const niv = typeof gfxLevel === 'function' ? gfxLevel() : 'haut';
-  const S2 = sun.shadow, cam = S2.camera, n = niv === 'bas' ? 512 : (niv === 'haut' && !isTouch) ? (styleHD() ? 4096 : 2048) : 1024; // suit le réglage Graphismes (4096 en Haute définition)
+  const S2 = sun.shadow, cam = S2.camera, n = styleRobotMax() ? 4096 : niv === 'bas' ? 512 : (niv === 'haut' && !isTouch) ? (styleHD() ? 4096 : 2048) : 1024; // suit le réglage Graphismes (4096 en Haute définition)
   cam.left = -48; cam.right = 48; cam.top = 32; cam.bottom = -32; cam.near = 40; cam.far = 270; cam.updateProjectionMatrix();
   if (S2.mapSize.x !== n){ S2.mapSize.set(n, n); if (S2.map){ S2.map.dispose(); S2.map = null; } }
   S2.bias = -.0006; S2.normalBias = .04; S2.radius = 2;
@@ -274,7 +285,7 @@ function styleMonde(L){
   STY.orig = []; STY.neufs = []; STY.leger = new Map(); STY.legerListe = []; STY.legerOn = false;
   STY.L = L;
   if (styleOn()) styleAppliquer(); else styleLegerAppliquer();
-  styleHDMajSur();
+  styleCalme(styleHDMajSur);
   styleBtn(); // le texte change entre le toit et le robot
 }
 
@@ -329,7 +340,7 @@ function styleComposer(){
 function styleRendu(){
   if (!styleIci() || STY.casse) return false;
   if (styleRTS()) return typeof rstRendu === 'function' ? rstRendu() : false; // RTS : js/72-rts-style.js
-  if (styleHD() && typeof styleHDRendu === 'function'){ const r = styleHDRendu(); if (r !== null) return r; } // null : pas encore prêt, on dessine en Amélioré
+  if (styleHD() && typeof styleHDRendu === 'function'){ const r = styleCalme(styleHDRendu); if (r !== null) return r; } // null : pas encore prêt, on dessine en Amélioré
   try {
     const c = styleComposer(); if (!c) return false;
     const v = renderer.getDrawingBufferSize(STY.v2);
@@ -365,11 +376,11 @@ Jeu.on('monde', L => styleMonde(L));
 function styleSet(p){
   if (STYLES.indexOf(p) < 0) p = 'actuel';
   const avant = STY.pref; STY.pref = p; store.set('dt_style', p);
-  if (avant !== p && !styleRTS()){ if (styleOn()){ styleLegerRetirer(); styleAppliquer(); } else { styleRetirer(); styleLegerAppliquer(); } styleOmbreSoleil(styleOn() && STY.orig.length > 0); styleHDMajSur(); }
+  if (avant !== p && !styleRTS()){ if (styleOn()){ styleLegerRetirer(); styleAppliquer(); } else { styleRetirer(); styleLegerAppliquer(); } styleOmbreSoleil(styleOn() && STY.orig.length > 0); styleCalme(styleHDMajSur); }
   styleBtn();
 }
 // Dans le robot, le bouton dit ce qu'on voit vraiment : Haute définition et Ultra y donnent Amélioré
-const styleTexte = () => 'Style : ' + STYLE_NOM[STY.pref] + (styleRobot() && styleHDPref() ? ' (Amélioré dans le robot)' : styleRTS() && styleHDPref() ? ' (Amélioré dans le RTS)' : '');
+const styleTexte = () => 'Style : ' + STYLE_NOM[STY.pref] + (styleRobotMax() ? ' : maximum dans le robot' : styleRobot() && styleHDPref() ? ' (Amélioré dans le robot)' : styleRTS() && styleHDPref() ? ' (Amélioré dans le RTS)' : '');
 function styleBtn(){ ['btnStyle', 'mkStyle', 'rtStyle'].forEach(id => { const b = $(id); if (b) b.textContent = styleTexte(); }); }
 // Un clic : style suivant (Ultra : ordi seulement)
 function styleSuivant(){ let n = STYLES[(STYLES.indexOf(STY.pref) + 1) % STYLES.length]; if (n === 'ultra' && isTouch) n = 'actuel'; styleSet(n); }
@@ -387,4 +398,4 @@ function styleSuivant(){ let n = STYLES[(STYLES.indexOf(STY.pref) + 1) % STYLES.
 })();
 
 // Accès pour les tests automatiques
-window.__style = { STY, STYLE_TEX_LEGER, styleLegerAppliquer, styleLegerRetirer, STYLES, styleOn, styleHD, styleHDPref, styleUltra, styleRobotMax, styleToit, styleRobot, styleRTS, styleIci, styleTexte, styleSuivant, styleSoleilPlacer, styleSet, styleRendu, styleTex, styleMonde };
+window.__style = { STY, STYLE_TEX_LEGER, styleLegerAppliquer, styleLegerRetirer, STYLES, styleOn, styleHD, styleHDPref, styleUltra, styleRobotMax, styleHDIci, styleCalme, styleToit, styleRobot, styleRTS, styleIci, styleTexte, styleSuivant, styleSoleilPlacer, styleSet, styleRendu, styleTex, styleMonde };

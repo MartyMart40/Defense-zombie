@@ -54,7 +54,7 @@ function styleHDEnv(){
   const nom = HD_CIEL[L.id] || 'sunset', cle = nom + ':' + L.id;
   if (HD.envCle === cle) return;
   HD.envCle = cle;
-  HD.envProm = styleHDImage(nom).then(src => {
+  HD.envProm = styleHDImage(nom).then(src => styleCalme(() => {
     if (HD.envCle !== cle) return;
     const d = src.image.data, c = new THREE.Color(L.hemi ? L.hemi[0] : 0xffffff).convertSRGBToLinear();
     const mx = Math.max(c.r, c.g, c.b, .001), k = HD_REGL.teinte;
@@ -69,7 +69,7 @@ function styleHDEnv(){
     if (HD.env) HD.env.dispose();
     HD.env = rt.texture;
     HD.envSur = false;
-  }).catch(e => { HD.envCle = ''; errNote(e); });
+  })).catch(e => { HD.envCle = ''; errNote(e); });
 }
 
 /* ---------- Cartes de relief et de rugosité ---------- */
@@ -354,7 +354,7 @@ function styleHDNuitPoser(){
   N.monde = world;
 }
 function styleHDNuit(){
-  const N = HD.nuit, veut = styleHD() && styleToit() && HD.pret && styleHDNuitVeut();
+  const N = HD.nuit, veut = styleHD() && styleHDIci() && HD.pret && styleHDNuitVeut(); // le toit, ou le robot au maximum (js/87)
   if (!veut){ if (N.lum.length || N.eteintes.length) styleHDNuitRetirer(); return; }
   if (N.monde !== world || (typeof AMB !== 'undefined' && AMB.lamps.some(l => l.intensity > 0 && !N.eteintes.some(e => e[0] === l)))) styleHDNuitRetirer();
   if (!N.lum.length) styleHDNuitPoser();
@@ -363,8 +363,8 @@ function styleHDNuit(){
 /* ---------- Chaque image ---------- */
 Jeu.on('image', dt => {
   HD.nuit.t -= dt || 0;
-  if (HD.nuit.t <= 0){ HD.nuit.t = .25; try { styleHDNuit(); } catch (e) { errNote(e); styleHDNuitRetirer(); } }
-  if (!styleHD() || !styleToit()) { if (HD.tex.size || HD.envSur) styleHDLineaire(false); return; }
+  if (HD.nuit.t <= 0){ HD.nuit.t = .25; try { styleCalme(styleHDNuit); } catch (e) { errNote(e); styleHDNuitRetirer(); } }
+  if (!styleHD() || !styleHDIci()) { if (HD.tex.size || HD.envSur) styleHDLineaire(false); return; }
   if (!HD.pret && !HD.casse) styleHDCharger();
 });
 // Style déjà choisi à l'ouverture : on charge tout de suite

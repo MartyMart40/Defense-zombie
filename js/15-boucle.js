@@ -67,8 +67,7 @@ function loop(t){
   if (S && state !== 'menu') updateHUD();
   renderer.clear();
   if (!(typeof styleRendu === 'function' && styleRendu())) renderer.render(scene, camera); // style Amélioré : effets d'image (js/57-graphismes.js)
-  renderer.clearDepth();
-  renderer.render(vmScene, vmCam);
+  if (!(typeof rmxVmFait === 'function' && rmxVmFait())){ renderer.clearDepth(); renderer.render(vmScene, vmCam); } // robot au maximum : l'habitacle est déjà dans l'image (js/87-robot-max.js)
 }
 // Écran titre : la caméra balaie la rue doucement
 buildWorld(curLoc); newGame(); plan = wavePlan(1);

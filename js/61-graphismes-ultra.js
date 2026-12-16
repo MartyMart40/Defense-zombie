@@ -10,7 +10,7 @@
 // Feuille de route : docs/graphismes.md. Réglages : ULT.regl.
 
 const ULT = { refl:null, masque:null, monde:null, rayons:null, vsm:false, regl:{ refl:.5, pluie:.4, rayons:.5, ombreFlou:5, taille:.5 } };
-const ultraActif = () => typeof styleUltra === 'function' && styleUltra() && !isTouch && styleToit() && typeof HD !== 'undefined' && HD.pret && !HD.casse;
+const ultraActif = () => typeof styleUltra === 'function' && styleUltra() && !isTouch && styleHDIci() && typeof HD !== 'undefined' && HD.pret && !HD.casse;
 
 /* ---------- Reflets de la rue mouillée ---------- */
 function ultraMasque(){
@@ -130,9 +130,9 @@ Jeu.on('image', () => {
       return;
     }
     if (ULT.monde !== world) ultraRefletRetirer();
-    if (!ULT.refl) ultraRefletPoser();
+    if (!ULT.refl) styleCalme(ultraRefletPoser);
     if (ULT.refl) ULT.refl.material.uniforms.force.value = ULT.regl.refl + ULT.regl.pluie * ultraPluie();
-    ultraRayons();
+    styleCalme(ultraRayons);
     ultraOmbres(true);
   } catch (e) { errNote(e); }
 });

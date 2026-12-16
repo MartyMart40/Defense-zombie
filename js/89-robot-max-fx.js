@@ -24,7 +24,9 @@ const RXX_REGL = {
   boum: { R: 1.15, feu: 22, noire: 22, grise: 16, etin: 56, debris: 26, braises: 34, pouss: 18, lum: 26, dist: 60 },
   tir: { trace: 260, fumee: .5, lum: 7, mur: 12.4 },
   roquette: { pas: .1, vie: [4, 7], lum: 9 },
-  pas: { pouss: 12, fissure: 7 }
+  pas: { pouss: 12, fissure: 7 },
+  // Surdessin (relecture du robot au maximum) : grosses bouffées de fumée vivantes au plus, fondu près de la caméra, taille à l'écran
+  gros: 300, grosTaille: 2, pres: [1.2, 3.2], ecran: .55
 };
 
 /* ---------- Hasard propre (Park et Miller) ---------- */
@@ -34,7 +36,7 @@ const rxH = (a, b) => a + (b - a) * rxR();
 function rxCalme(fn){ const R = Math.random; Math.random = rxR; try { return fn(); } finally { Math.random = R; } }
 
 const RXX = { actif: false, t: 0, dist: 0, vus: 0, solVus: 0, n: { tir: 0, trace: 0, roquette: 0, boum: 0, tue: 0, pas: 0, impact: 0 },
-  step: 0, rue: -1, rq: [], bm: [], lums: [], dansScene: false, ema: 1 / 60, q: 1 };
+  step: 0, rue: -1, rayon: -1, rayonQ: 0, gros: 0, rq: [], bm: [], lums: [], dansScene: false, ema: 1 / 60, q: 1 };
 
 /* ---------- Couleurs (constantes) ---------- */
 const RXC = {
@@ -52,14 +54,19 @@ const RXX_BRUIT = `
 float rh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(rh(i), rh(i + vec2(1.0, 0.0)), f.x), mix(rh(i + vec2(0.0, 1.0)), rh(i + vec2(1.0, 1.0)), f.x), f.y); }
-float rf(vec2 p){ float s = 0.0, a = .5; for (int i = 0; i < 4; i++){ s += a * rn(p); p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return s; }`;
+float rf(vec2 p){ float s = 0.0, a = .5; for (int i = 0; i < 4; i++){ s += a * rn(p); p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return s; }
+float rfo(vec2 p, float o){ float s = 0.0, a = .5, t = 0.0; for (int i = 0; i < 4; i++){ if (float(i) >= o) break; s += a * rn(p); t += a; p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return s / t * .9375; }`;
 const RXX_VS_FOG = 'uniform float fogNear; uniform float fogFar; varying float vFog;';
 const RXX_VS_B = `
 attribute vec2 coin; attribute vec3 iPos; attribute vec4 iVel; attribute vec4 iInfo; attribute vec4 iCol; attribute vec4 iExt;
-varying vec2 vUv; varying vec2 vScr; varying vec4 vCol; varying vec2 vInfo; varying vec4 vExt; ${RXX_VS_FOG}
+uniform vec3 uPres;
+varying vec2 vUv; varying vec2 vScr; varying vec4 vCol; varying vec2 vInfo; varying vec4 vExt; varying float vOct; ${RXX_VS_FOG}
 void main(){
   vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
-  float s = iInfo.x, r = iInfo.y, cs = cos(r), sn = sin(r);
+  float pz = max(-mv.z, .05), r = iInfo.y, cs = cos(r), sn = sin(r);
+  float s = iInfo.w > .5 ? iInfo.x : min(iInfo.x, pz * uPres.z);   // une bouffée ne remplit jamais l'écran
+  float ecr = s / pz;                                              // taille à l'écran (environ, en demi-hauteurs)
+  vOct = ecr > .25 ? 3.0 : ecr > .06 ? 2.0 : 1.0;
   vec2 off;
   if (iVel.w > 0.0){
     vec2 dv = (modelViewMatrix * vec4(iVel.xyz, 0.0)).xy; float L = length(dv);
@@ -70,17 +77,19 @@ void main(){
   mv.xy += off;
   gl_Position = projectionMatrix * mv;
   vUv = coin; vCol = iCol; vInfo = vec2(iInfo.z, iInfo.w); vExt = iExt;
+  vCol.a *= smoothstep(uPres.x, uPres.y, pz);                    // fondu à l'approche de la caméra
   vFog = smoothstep(fogNear, fogFar, -mv.z);
+  if (vCol.a < .004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);    // effacée : hors de l'écran
 }`;
 const RXX_FS_B = `
 uniform vec3 fogColor; uniform float uLin; uniform float uFeu; uniform vec3 uSol; uniform float uAmb;
-varying vec2 vUv; varying vec2 vScr; varying vec4 vCol; varying vec2 vInfo; varying vec4 vExt; varying float vFog;
+varying vec2 vUv; varying vec2 vScr; varying vec4 vCol; varying vec2 vInfo; varying vec4 vExt; varying float vFog; varying float vOct;
 ${RXX_BRUIT}
 void main(){
   float f = vInfo.x; vec2 p = vUv; float d = length(p); float al; vec3 col = vCol.rgb; float add = vInfo.y;
   float heat = vExt.x, seed = vExt.y * 17.0, age = vExt.z;
   if (f < .5){                       // feu : lobes qui bouillonnent, du blanc au rouge sombre
-    float n = rf(p * 1.6 + vec2(seed, seed * .7) + vec2(0.0, -age * 2.5));
+    float n = rfo(p * 1.6 + vec2(seed, seed * .7) + vec2(0.0, -age * 2.5), vOct + 1.0);
     float dens = (1.0 - smoothstep(.35, 1.0, d + (n - .5) * .95)) * (1.0 - smoothstep(.55, 1.0, d));
     if (dens < .01) discard;
     float n2 = rn(p * 5.0 + seed * 3.0 - vec2(0.0, age * 4.0));
@@ -94,7 +103,7 @@ void main(){
     return;
   } else if (f < 1.5){               // fumée en volume : bruit, ombre propre, soleil, lueur du feu dedans
     vec2 q = p * 1.25 + vec2(seed, -seed * .6);
-    float n = rf(q + vec2(age * .35, -age * .8)), n2 = rf(q * 2.3 + vec2(-age * .5, 0.0));
+    float n = rfo(q + vec2(age * .35, -age * .8), vOct), n2 = rfo(q * 2.3 + vec2(-age * .5, 0.0), max(1.0, vOct - 1.0));
     float dens = (1.0 - smoothstep(.3, 1.0, d + (n - .5) * .85)) * (.65 + .6 * n2) * (1.0 - smoothstep(.5, 1.0, d));
     if (dens < .01) discard;
     vec3 N = normalize(vec3(vScr * 1.1 + (vec2(n2, n) - .5) * 1.4, .55));
@@ -177,7 +186,8 @@ void main(){
 }`;
 function rxMat(vs, fs, sol){
   return new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uLin: { value: 0 }, uFeu: { value: RXX_REGL.feu }, uSol: { value: new THREE.Vector3(0, 1, 0) }, uAmb: { value: 1 } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uLin: { value: 0 }, uFeu: { value: RXX_REGL.feu }, uSol: { value: new THREE.Vector3(0, 1, 0) }, uAmb: { value: 1 },
+      uPres: { value: new THREE.Vector3(RXX_REGL.pres[0], RXX_REGL.pres[1], RXX_REGL.ecran) } }]),
     vertexShader: vs, fragmentShader: fs, fog: true, transparent: true, depthWrite: false, depthTest: true,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     toneMapped: false, side: THREE.DoubleSide, polygonOffset: !!sol, polygonOffsetFactor: sol ? -2 : 0, polygonOffsetUnits: sol ? -4 : 0
@@ -196,10 +206,14 @@ const RXB = rxCalme(() => {
   const b = rxGeo(RXX_REGL.bouffees, true), s = rxGeo(RXX_REGL.sol, false);
   const mb = new THREE.Mesh(b.g, rxMat(RXX_VS_B, RXX_FS_B, false)), ms = new THREE.Mesh(s.g, rxMat(RXX_VS_S, RXX_FS_S, true));
   [mb, ms].forEach(m => { m.frustumCulled = false; m.visible = false; m.matrixAutoUpdate = false; m.userData.keep = true; scene.add(m); });
+  // Seulement dans l'image vue par la caméra du jeu : ni le miroir de la rue mouillée (js/61, autre caméra), ni les passes qui
+  // imposent un matériau (profondeur et normales de l'occlusion) ; le nombre d'instances est remis à zéro le temps de ces rendus
+  mb.onBeforeRender = (r, sc, cam, g) => { g.instanceCount = cam === camera && !sc.overrideMaterial ? RXX.vus : 0; };
+  ms.onBeforeRender = (r, sc, cam, g) => { g.instanceCount = cam === camera && !sc.overrideMaterial ? RXX.solVus : 0; };
   ms.renderOrder = 2; mb.renderOrder = 4;
-  // Lumières : 2 bouches, 4 explosions, 2 roquettes ; dans la scène seulement en mode robot au maximum
+  // Lumières : 3 (bouches, explosion la plus récente, roquette ou feu le plus proche), dans la scène tant que dure le mode
   const L = [];
-  for (let i = 0; i < 8; i++){ const l = new THREE.PointLight(i < 2 ? 0xffc070 : 0xff8a32, 0, i < 2 ? 28 : 60, 2); l.userData.keep = true; L.push({ l, I: 0, k: i < 2 ? 22 : i < 6 ? 3.2 : 14 }); }
+  for (let i = 0; i < 3; i++){ const l = new THREE.PointLight(i === 0 ? 0xffc070 : 0xff8a32, 0, i === 0 ? 28 : 60, 2); l.userData.keep = true; L.push({ l, I: 0, k: i === 0 ? 22 : i === 1 ? 3.2 : 14 }); }
   return { b, s, mb, ms, L };
 });
 
@@ -240,20 +254,21 @@ function rxSol(x, z, vie, s0, s1, forme, add, c, a0, heat){
 const rxN = n => { const v = n * RXX.q; const b = Math.floor(v); return b + (rxR() < v - b ? 1 : 0); };
 
 /* ---------- Lumières ---------- */
-// i : 0 bouche gauche, 1 bouche droite, 2 à 5 explosions (la plus faible est reprise), 6 et 7 roquettes
-function rxLum(i, x, y, z, I){ const o = RXB.L[i]; o.l.position.set(x, y, z); o.I = Math.max(o.I, I); }
-function rxLumBoum(x, y, z, I){ let b = 2; for (let i = 3; i < 6; i++) if (RXB.L[i].I < RXB.L[b].I) b = i; const o = RXB.L[b]; o.l.position.set(x, y, z); o.I = I; o.l.color.setRGB(1, .55, .2); }
+// 0 : bouches (gauche ou droite) ; 1 : l'explosion la plus récente ; 2 : la roquette ou le feu le plus proche
+const RXL_BOUCHE = 0, RXL_BOUM = 1, RXL_RES = 2;
+function rxLum(i, x, y, z, I){ const o = RXB.L[i]; if (I < o.I * .6) return; o.l.position.set(x, y, z); o.I = Math.max(o.I, I); }
+function rxLumBoum(x, y, z, I){ const o = RXB.L[RXL_BOUM]; o.l.position.set(x, y, z); o.I = I; }
 function rxLumPas(dt){
   for (let i = 0; i < RXB.L.length; i++){
     const o = RXB.L[i];
     o.I *= Math.exp(-o.k * dt); if (o.I < .02) o.I = 0;
-    if (i >= 2 && i < 6 && o.I > 0) o.l.color.setRGB(1, .45 + .15 * Math.min(1, o.I / 20), .14);
-    o.l.intensity = o.I * (i >= 2 && i < 6 ? .85 + .15 * Math.sin(RXX.t * 37 + i) : 1);
+    if (i === RXL_BOUM && o.I > 0) o.l.color.setRGB(1, .45 + .15 * Math.min(1, o.I / 20), .14);
+    o.l.intensity = o.I * (i === RXL_BOUM ? .85 + .15 * Math.sin(RXX.t * 37) : 1);
   }
 }
 function rxLumScene(on){
   if (RXX.dansScene === on) return; RXX.dansScene = on;
-  RXB.L.forEach(o => { o.I = 0; o.l.intensity = 0; if (on) scene.add(o.l); else if (o.l.parent) o.l.parent.remove(o.l); });
+  for (let i = 0; i < RXB.L.length; i++){ const o = RXB.L[i]; o.I = 0; o.l.intensity = 0; if (on) scene.add(o.l); else if (o.l.parent) o.l.parent.remove(o.l); }
 }
 
 /* ---------- Recettes ---------- */
@@ -319,7 +334,7 @@ function rxBoum(x, y, z, r, k){
 // Coup de feu du bras gauche : flamme de bouche, fumée, traçante et impact (le point d'impact est calculé à part : aucun effet
 // sur le jeu, qui a déjà tiré ses propres balles)
 const rxV = new THREE.Vector3(), rxV2 = new THREE.Vector3(), rxV3 = new THREE.Vector3(), rxFwd = new THREE.Vector3(), rxRay = new THREE.Raycaster();
-const rxBouche = [new THREE.Vector3(), new THREE.Vector3()];
+const rxBouche = [new THREE.Vector3(), new THREE.Vector3()], rxTouches = [];
 function rxBoucheCalc(i, src){
   // Position à l'écran de la flamme de l'habitacle (scène de l'arme en main), reportée dans la rue à 4,5 m de l'œil
   const o = rxBouche[i];
@@ -337,16 +352,19 @@ function rxTir(id){
   rxP(m.x + rxFwd.x * .4, m.y + rxFwd.y * .4, m.z + rxFwd.z * .4, rxFwd.x * 3, rxFwd.y * 3, rxFwd.z * 3, .05, 0, rxH(.45, .75), rxH(.8, 1.1), RXF_FLASH, 1, RXC.jaune, RXC.orange, 1, 0, 0, 0, 0, false, 1);
   rxP(m.x + rxFwd.x * .6, m.y + rxFwd.y * .6, m.z + rxFwd.z * .6, rxFwd.x * 14, rxFwd.y * 14, rxFwd.z * 14, .07, 0, rxH(.25, .35), rxH(.55, .8), RXF_FEU, 1, RXC.blanc, RXC.orange, 1, 0, 6, 0, 0, false, 1.5);
   for (let i = 0; i < 2; i++){ const v = rxH(10, 18); rxP(m.x + rxFwd.x * .5, m.y + rxFwd.y * .5, m.z + rxFwd.z * .5, (rxFwd.x + rxH(-.35, .35)) * v, (rxFwd.y + rxH(-.2, .4)) * v, (rxFwd.z + rxH(-.35, .35)) * v, rxH(.06, .14), 0, .03, .015, RXF_POINT, 1, RXC.etin0, RXC.etin1, 1, 8, 1, 0, .025, false); }
-  rxLum(0, m.x + rxFwd.x * 1.5, m.y + .3, m.z + rxFwd.z * 1.5, RXX_REGL.tir.lum * rxH(.8, 1.2));
+  rxLum(RXL_BOUCHE, m.x + rxFwd.x * 1.5, m.y + .3, m.z + rxFwd.z * 1.5, RXX_REGL.tir.lum * rxH(.8, 1.2));
   if (rxR() < RXX_REGL.tir.fumee) rxP(m.x + rxFwd.x * .8, m.y, m.z + rxFwd.z * .8, rxFwd.x * 2 + rxH(-.3, .3), rxH(.3, .9), rxFwd.z * 2, rxH(1.2, 2.2), 0, .12, rxH(.7, 1.1), RXF_FUMEE, 0, RXC.grisC, RXC.blancF, .28, 0, 1.6, .25, 0, false, 0);
   // direction de la balle (même dispersion que l'arme)
   rxFwd.set(rxH(-1, 1) * sp, rxH(-1, 1) * sp, -1).normalize().applyQuaternion(camera.quaternion);
   rxRay.set(camera.position, rxFwd); rxRay.far = 240;
   let dist = 240, quoi = 0; // 0 rien, 1 zombie, 2 sol, 3 mur
-  if (typeof hitMeshes === 'object'){
-    const hits = rxRay.intersectObjects(hitMeshes, false);
-    for (const h of hits){ const z = h.object.userData.z; if ((z && !z.dead) || h.object.userData.onHit){ dist = h.distance; quoi = z ? 1 : 3; break; } }
+  if (RXX.rayon < 0 && typeof hitMeshes === 'object'){ // un seul lancer de rayon par image ; les balles suivantes de l'image le reprennent
+    RXX.rayon = 240; RXX.rayonQ = 0; rxTouches.length = 0;
+    rxRay.intersectObjects(hitMeshes, false, rxTouches);
+    for (let i = 0; i < rxTouches.length; i++){ const h = rxTouches[i], z = h.object.userData.z; if ((z && !z.dead) || h.object.userData.onHit){ RXX.rayon = h.distance; RXX.rayonQ = z ? 1 : 3; break; } }
+    rxTouches.length = 0;
   }
+  if (RXX.rayonQ){ dist = RXX.rayon; quoi = RXX.rayonQ; }
   if (quoi === 0 && rxFwd.y < -.003){ const t = -camera.position.y / rxFwd.y; if (t < dist){ dist = t; quoi = 2; } }
   const mur = RXX_REGL.tir.mur;
   if (Math.abs(rxFwd.x) > 1e-3){ const t = ((rxFwd.x > 0 ? mur : -mur) - camera.position.x) / rxFwd.x; if (t > 0 && t < dist){ dist = t; quoi = 3; } }
@@ -391,7 +409,7 @@ function rxDepart(o){
   rxFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
   for (let i = 0; i < 9; i++) rxP(m.x, m.y, m.z, rxFwd.x * rxH(-3, 6) + rxH(-1.5, 1.5), rxH(0, 1.5), rxFwd.z * rxH(-3, 6) + rxH(-1.5, 1.5), rxH(1.6, 3), 0, .3, rxH(1.2, 2), RXF_FUMEE, 0, RXC.grisC, RXC.blancF, .6, 0, 1.4, .2, 0, false, .4);
   rxP(m.x + rxFwd.x, m.y + rxFwd.y, m.z + rxFwd.z, 0, 0, 0, .08, 0, 1, 1.6, RXF_FLASH, 1, RXC.jaune, RXC.orange, 1, 0, 0, 0, 0, false, 1);
-  rxLum(1, m.x + rxFwd.x * 2, m.y + .3, m.z + rxFwd.z * 2, RXX_REGL.tir.lum * 1.6);
+  rxLum(RXL_BOUCHE, m.x + rxFwd.x * 2, m.y + .3, m.z + rxFwd.z * 2, RXX_REGL.tir.lum * 1.6);
 }
 // Pas du robot : poussière et fissures sous le pied
 function rxPas(cote){
@@ -414,12 +432,16 @@ function rxTue(z){
 
 /* ---------- Avancer et remplir les deux géométries ---------- */
 function rxPas1(dt, dz){
-  const P = RXX_REGL.vent, Pp = RXP;
+  const P = RXX_REGL.vent, Pp = RXP, G = RXX_REGL.grosTaille;
+  // Trop de grosses bouffées vivantes, ou images trop lentes : elles vieillissent plus vite (fondu, pas de coupure)
+  const trop = Math.max(0, RXX.gros / RXX_REGL.gros - 1), vite = 1 + trop * 4 + (1 - RXX.q) * 3;
+  let gros = 0;
   for (let i = 0; i < Pp.N; i++){
     if (!Pp.on[i]) continue;
     Pp.z[i] += dz;
     if (Pp.ret[i] > 0){ Pp.ret[i] -= dt; continue; }
-    Pp.age[i] += dt; if (Pp.age[i] >= Pp.vie[i]){ Pp.on[i] = 0; continue; }
+    const g = Pp.forme[i] === RXF_FUMEE && Pp.s1[i] > G; if (g) gros++;
+    Pp.age[i] += g || (Pp.forme[i] === RXF_FUMEE && vite > 1.5) ? dt * vite : dt; if (Pp.age[i] >= Pp.vie[i]){ Pp.on[i] = 0; continue; }
     const fr = Math.exp(-Pp.frein[i] * dt);
     Pp.vx[i] *= fr; Pp.vz[i] *= fr; Pp.vy[i] = Pp.vy[i] * fr + (Pp.monte[i] - Pp.grav[i]) * dt;
     Pp.x[i] += Pp.vx[i] * dt; Pp.y[i] += Pp.vy[i] * dt; Pp.z[i] += Pp.vz[i] * dt;
@@ -436,6 +458,7 @@ function rxPas1(dt, dz){
     }
     if (Pp.heat[i] > 0 && Pp.forme[i] !== RXF_FEU) Pp.heat[i] = Math.max(0, Pp.heat[i] - dt * (Pp.forme[i] === RXF_FUMEE ? 1.1 : .4));
   }
+  RXX.gros = gros;
   const S_ = RXS;
   for (let i = 0; i < S_.N; i++){ if (!S_.on[i]) continue; S_.z[i] += dz; S_.age[i] += dt; if (S_.age[i] >= S_.vie[i] || S_.z[i] > 30) S_.on[i] = 0; }
 }
@@ -464,7 +487,7 @@ function rxEcrire(extra){
     if (pass === 0 && extra) n = extra(n, pa, va, ia, ca, ea, P.N);
   }
   B.g.instanceCount = n; RXB.mb.visible = n > 0; RXX.vus = n;
-  if (n){ B.pos.needsUpdate = B.vel.needsUpdate = B.info.needsUpdate = B.col.needsUpdate = B.ext.needsUpdate = true; }
+  if (n){ rxEnvoi(B.pos, n, 3); rxEnvoi(B.vel, n, 4); rxEnvoi(B.info, n, 4); rxEnvoi(B.col, n, 4); rxEnvoi(B.ext, n, 4); }
   const G = RXB.s, S_ = RXS, gp = G.pos.array, gi = G.info.array, gc = G.col.array, ge = G.ext.array;
   let m = 0;
   for (let pass = 0; pass < 2; pass++){
@@ -483,8 +506,10 @@ function rxEcrire(extra){
     }
   }
   G.g.instanceCount = m; RXB.ms.visible = m > 0; RXX.solVus = m;
-  if (m){ G.pos.needsUpdate = G.info.needsUpdate = G.col.needsUpdate = G.ext.needsUpdate = true; }
+  if (m){ rxEnvoi(G.pos, m, 3); rxEnvoi(G.info, m, 4); rxEnvoi(G.col, m, 4); rxEnvoi(G.ext, m, 4); }
 }
+// N'envoyer à la carte que la partie vivante d'un attribut
+function rxEnvoi(a, n, k){ a.updateRange.offset = 0; a.updateRange.count = n * k; a.needsUpdate = true; }
 function rxVider(){
   RXP.on.fill(0); RXS.on.fill(0);
   RXB.b.g.instanceCount = 0; RXB.s.g.instanceCount = 0; RXB.mb.visible = RXB.ms.visible = false; RXX.vus = RXX.solVus = 0;
@@ -498,37 +523,41 @@ function rxLire(dt){
   if (state === 'mech' && !MECH.paused && typeof magSize === 'function' && S && S.ammo && typeof WEAPONS === 'object' && WEAPONS[wl] && !WEAPONS[wl].kind){
     const n = Math.min(6, Math.max(0, magSize(wl) - S.ammo[wl]));
     if (n) rxBoucheCalc(0, typeof mechFlashL === 'object' ? mechFlashL : null);
+    RXX.rayon = -1;
     for (let i = 0; i < n; i++) rxTir(wl);
   }
   if (typeof ARM !== 'object') return;
   // Roquettes et grenades : départ, vol
-  ARM.rockets.forEach((o, i) => {
-    const pr = RXX.rq[i] || (RXX.rq[i] = { vis: false, life: 0, x: 0, y: 0, z: 0 });
+  let proche = 1e9;
+  for (let i = 0; i < ARM.rockets.length; i++){
+    const o = ARM.rockets[i], pr = RXX.rq[i] || (RXX.rq[i] = { vis: false, life: 0, x: 0, y: 0, z: 0 });
     const p = o.m.position;
     if (o.m.visible){
       if (!pr.vis || o.life < pr.life){ rxDepart(o); pr.x = p.x; pr.y = p.y; pr.z = p.z; }
       rxRoquette(o, pr.x, pr.y, pr.z, dt);
-      if (i < 2) rxLum(6 + i, p.x, p.y, p.z, RXX_REGL.roquette.lum * rxH(.85, 1.1));
+      const d = Math.abs(p.z - camera.position.z); // la plus proche garde la lumière de réserve
+      if (d < proche){ proche = d; RXB.L[RXL_RES].l.position.copy(p); RXB.L[RXL_RES].I = Math.max(RXB.L[RXL_RES].I, RXX_REGL.roquette.lum * rxH(.85, 1.1)); }
     }
     pr.vis = o.m.visible; pr.life = o.life; pr.x = p.x; pr.y = p.y; pr.z = p.z;
-  });
+  }
   // Explosions (js/20) : une neuve quand une boule naît ou repart à neuf
-  ARM.booms.forEach((b, i) => {
-    const pr = RXX.bm[i] || (RXX.bm[i] = { vis: false, life: 0 });
+  for (let i = 0; i < ARM.booms.length; i++){
+    const b = ARM.booms[i], pr = RXX.bm[i] || (RXX.bm[i] = { vis: false, life: 0 });
     if (b.m.visible && (!pr.vis || b.life > pr.life + 1e-6)){
       const p = b.m.position, r = b.size / 2.4;
       rxBoum(p.x, p.y < 1.2 ? 0 : p.y, p.z, r, typeof mW === 'function' && mW('R') === 'gl' ? .65 : 1);
     }
     pr.vis = b.m.visible; pr.life = b.life;
-  });
+  }
   // Flammes du lance-flammes lourd : feu en volume et lueur
-  let fl = 0;
-  ARM.flames.forEach(f => {
-    if (!f.m.visible) return; fl++;
+  let fl = null;
+  for (let i = 0; i < ARM.flames.length; i++){
+    const f = ARM.flames[i];
+    if (!f.m.visible) continue; if (!fl) fl = f;
     if (rxR() < .5) rxP(f.m.position.x, f.m.position.y, f.m.position.z, f.v.x * .3, f.v.y * .3 + .5, f.v.z * .3, rxH(.25, .45), 0, .4 * f.size, 1.6 * f.size, RXF_FEU, 1, RXC.jaune, RXC.orange, .9, 0, 1, 1.5, 0, false, 1.2);
     if (rxR() < .15) rxP(f.m.position.x, f.m.position.y + .5, f.m.position.z, 0, 1.2, 0, rxH(1.5, 2.5), .2, .5, 2, RXF_FUMEE, 0, RXC.noir, RXC.gris, .6, 0, .6, .4, 0, false, .8);
-  });
-  if (fl){ const f = ARM.flames.find(o => o.m.visible); if (f) rxLum(0, f.m.position.x, f.m.position.y + 1, f.m.position.z, 6); }
+  }
+  if (fl) rxLum(RXL_BOUCHE, fl.m.position.x, fl.m.position.y + 1, fl.m.position.z, 6);
 }
 // Pas : même moment que le jeu (sinus du pas qui change de signe, js/39)
 function rxPasLire(){
@@ -553,6 +582,9 @@ function rxMonstre(quoi, z){
 /* ---------- Chaque image ---------- */
 const rxSoleil = new THREE.Vector3(), rxSolMonde = new THREE.Vector3(.35, .85, .4).normalize();
 let rxExtra = null; // js/89-robot-max-fx2.js : bouffées écrites directement (air, vapeur, yeux)
+// Couleurs linéaires : la chaîne Haute définition du robot au maximum (js/58, js/87) calcule en linéaire et convertit à la fin
+// dans sa passe de couleurs (outputEncoding reste celui de départ) : on suit donc la chaîne active, pas outputEncoding
+function rxLin(){ return typeof HD !== 'undefined' && !!HD.pret && !HD.casse && (typeof rmxActif === 'function' ? !!rmxActif() : typeof styleHD === 'function' && !!styleHD()); }
 function rxActif(){ return RXX_REGL.on && typeof styleRobotMax === 'function' && !!styleRobotMax() && typeof MECH === 'object' && MECH.on; }
 function rxImage(dt){
   dt = Math.min(.1, dt || 0);
@@ -561,16 +593,17 @@ function rxImage(dt){
     return;
   }
   if (!RXX.actif){ RXX.actif = true; RXX.dist = MECH.dist; RXX.step = MECH.step; rxLumScene(true);
-    ARM.rockets.forEach((o, i) => { RXX.rq[i] = { vis: o.m.visible, life: o.life, x: o.m.position.x, y: o.m.position.y, z: o.m.position.z }; });
-    ARM.booms.forEach((b, i) => { RXX.bm[i] = { vis: b.m.visible, life: b.life }; }); }
+    if (typeof ARM === 'object'){
+      ARM.rockets.forEach((o, i) => { RXX.rq[i] = { vis: o.m.visible, life: o.life, x: o.m.position.x, y: o.m.position.y, z: o.m.position.z }; });
+      ARM.booms.forEach((b, i) => { RXX.bm[i] = { vis: b.m.visible, life: b.life }; }); } }
   if (RXX.rue !== MECH.street){ if (RXX.rue !== -1) rxVider(); RXX.rue = MECH.street; } // nouvelle rue : sol propre
   const pause = MECH.paused || state !== 'mech';
   const dz = MECH.dist - RXX.dist; RXX.dist = MECH.dist;
-  const lin = typeof THREE.sRGBEncoding !== 'undefined' && renderer.outputEncoding === THREE.sRGBEncoding ? 1 : 0;
+  const lin = rxLin() ? 1 : 0;
   // Éclairage de la fumée : soleil vu de la caméra, ambiance tirée de la couleur du brouillard (nuit : sombre)
   rxSoleil.copy(rxSolMonde).transformDirection(camera.matrixWorldInverse);
   const fc = scene.fog ? scene.fog.color : null, amb = fc ? Math.min(1, Math.max(.25, (fc.r + fc.g + fc.b) / 1.3)) : 1;
-  [RXB.mb.material, RXB.ms.material].forEach(m => { m.uniforms.uLin.value = lin; m.uniforms.uSol.value.copy(rxSoleil); m.uniforms.uAmb.value = amb; });
+  for (let k = 0; k < 2; k++){ const u = (k ? RXB.ms : RXB.mb).material.uniforms; u.uLin.value = lin; u.uSol.value.copy(rxSoleil); u.uAmb.value = amb; }
   if (pause || dt <= 0){ rxEcrire(rxExtra); return; }
   RXX.t += dt;
   RXX.ema += (dt - RXX.ema) * .05;
@@ -590,4 +623,4 @@ Jeu.on('monstre', (quoi, z) => { try { rxMonstre(quoi, z); } catch (e) { errNote
 window.__robotMaxFx = { RXX, RXX_REGL, RXP, RXS, RXB, rxBoum, rxTir, rxTue, rxPas, rxVider, rxImage, rxActif,
   get bouffees(){ let n = 0; for (let i = 0; i < RXP.N; i++) if (RXP.on[i]) n++; return n; },
   get marques(){ let n = 0; for (let i = 0; i < RXS.N; i++) if (RXS.on[i]) n++; return n; },
-  get lumieres(){ return RXB.L.filter(o => o.l.parent).length; } };
+  get lumieres(){ return RXB.L.filter(o => o.l.parent).length; }, rxLin };

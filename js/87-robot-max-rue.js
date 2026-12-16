@@ -141,7 +141,7 @@ function rmxrFacades(L, maisons, lots){
     }
     // Gravats au pied du mur
     const n = 3 + Math.floor(rmxR() * 6);
-    for (let k = 0; k < n; k++){ const s = rmxE(.12, .45); rmxrPose(lots.gravats, ext(rmxE(.2, 2.2)), s * .4, b.z0 - rmxR() * b.d, s * 1.3, s, s * 1.1, rmxR() * 6.3, rmxR() * 3, rmxR() * 3); }
+    for (let k = 0; k < n; k++){ const s = rmxE(.08, .35); rmxrPose(lots.gravats, ext(rmxE(.2, 2.2)), s * .25, b.z0 - rmxR() * b.d, s * 1.4, s * .6, s * 1.1, rmxR() * 6.3, rmxR() * 3, rmxR() * 3); }
   });
   return B;
 }
@@ -150,9 +150,9 @@ function rmxrFacades(L, maisons, lots){
 function rmxrRue(L, lots){
   rmxGr = 5 + (L.id || '').length * 7919;
   // Tas de gravats et morceaux épars
-  for (let t = 0; t < 14; t++){
-    const cx = rmxE(-10, 10), cz = rmxE(-170, -12), n = 10 + Math.floor(rmxR() * 18);
-    for (let k = 0; k < n; k++){ const s = rmxE(.1, .55), a = rmxR() * 6.3, r = rmxR() * 2.2; rmxrPose(lots.gravats, cx + Math.cos(a) * r, s * .35 + (2.2 - r) * .12, cz + Math.sin(a) * r, s * 1.4, s, s * 1.2, rmxR() * 6.3, rmxR() * 3, rmxR() * 3); }
+  for (let t = 0; t < 9; t++){ // tas surtout sur les bords de la rue (effondrements)
+    const cx = (rmxR() < .5 ? -1 : 1) * rmxE(6, 12), cz = rmxE(-170, -16), n = 14 + Math.floor(rmxR() * 16);
+    for (let k = 0; k < n; k++){ const s = rmxE(.06, .38) * (k < 4 ? 1.5 : 1), a = rmxR() * 6.3, r = Math.sqrt(rmxR()) * 2.6; rmxrPose(lots.gravats, cx + Math.cos(a) * r, s * .25 + (2.6 - r) * .1, cz + Math.sin(a) * r * 1.4, s * 1.6, s * .6, s * 1.2, rmxR() * 6.3, rmxR() * 3, rmxR() * 3); }
   }
   for (let k = 0; k < RMXR_REGL.gravats * .4; k++){ const s = rmxE(.05, .22); rmxrPose(lots.gravats, rmxE(-12.5, 12.5), s * .3, rmxE(-172, -10), s * 1.3, s, s, rmxR() * 6.3, rmxR() * 3, rmxR() * 3); }
   // Blocs de béton (en travers, renversés)
@@ -223,7 +223,7 @@ function rmxrPoser(){
   rmxrInstances(new THREE.CylinderGeometry(.07, .07, 1, 6), fer, lots.tuyau);
   rmxrInstances(res, rmxrTexMat('bois', { color:0x6a5040 }), lots.reserv);
   rmxrInstances(box(), beton, lots.beton);
-  rmxrInstances(new THREE.DodecahedronGeometry(1, 0), rmxrTexMat('crasse', { color:0x77706a }), lots.gravats);
+  rmxrInstances(new THREE.DodecahedronGeometry(1, 0), rmxrTexMat('crasse', { color:0x5e5852 }), lots.gravats);
   rmxrInstances(bloc, beton, lots.bloc);
   rmxrInstances(cone, rmxrMat({ color:0xff5a10, roughness:.5, emissive:0x200800 }), lots.cone);
   rmxrInstances(borne, rmxrMat({ color:0xb01a12, roughness:.45, metalness:.3 }), lots.borne);

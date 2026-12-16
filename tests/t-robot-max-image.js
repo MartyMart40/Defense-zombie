@@ -17,6 +17,9 @@
     J(function(){ __style.styleSet('ultra'); __styleHD.styleHDCharger(); });
     for (let i = 0; i < 40 && lire('__styleHD.HD.pret || __styleHD.HD.casse') !== true; i++) await new Promise(r => setTimeout(r, 100));
     if (lire('__styleHD.HD.pret') !== true) { fin(); ignorer('Haute définition pas prête (lib/three-hd.js)'); }
+    // La lumière HDR (image hdri/) arrive aussi plus tard : on l'attend pour juger l'habitacle
+    J(function(){ visuals(1 / 30); __style.styleRendu(); });
+    for (let i = 0; i < 60 && lire('!!__styleHD.HD.env') !== true; i++) await new Promise(r => setTimeout(r, 100));
     let r;
     try {
       r = J(new Function(depart + '; return (' + function(){
@@ -65,7 +68,7 @@
     ok(!r.amMax && r.amObj === 0, 'Robot en Amélioré : rien du maximum');
     ok(r.max && r.hd && r.rmx, 'Robot en Ultra : maximum actif, chaîne Haute définition comprise ' + JSON.stringify([r.max, r.hd, r.rmx]));
     ok(r.obj > 10 && r.mats > 20, 'Rue chargée et matériaux physiques : ' + r.obj + ' objets, ' + r.mats + ' matériaux');
-    ok(r.env && r.vmPasse, 'Habitacle dans l\'image, avec la lumière HDR');
+    ok(r.env && r.vmPasse, 'Habitacle dans l\'image, avec la lumière HDR ' + JSON.stringify([r.env, r.vmPasse]));
     egal(r.tirages, 0, 'Aucun tirage dans Math.random par le rendu du maximum');
     ok(/maximum dans le robot/.test(r.btn), 'Bouton Style de la Pause du robot : ' + r.btn);
     ok(r.neuf, 'Nouvelle rue : décor refait, l\'ancien retiré');

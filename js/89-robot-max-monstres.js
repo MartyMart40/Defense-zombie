@@ -300,7 +300,7 @@ function rxmImage(dt){
     if (Array.isArray(z.inst) ? !z.inst.length : z.g.parent !== scene) continue; // rien de connu à cacher : il reste en boîtes
     try { rxmAttacher(z); } catch (e) { errNote(e); RXM.etat[G.glb || z.type] = 'casse'; }
   }
-  const jeu = state === 'mech' && !MECH.paused, d = jeu ? Math.min(.1, dt || 0) : 0;
+  const jeu = (state === 'mech' || state === 'mechover') && !MECH.paused, d = jeu ? Math.min(.1, dt || 0) : 0; // victoire : le Titan roi finit de tomber
   RXM.t += d;
   const fc = scene.fog ? scene.fog.color : null;
   RXM.nuit = fc ? clamp(1 - (fc.r + fc.g + fc.b) / .9, 0, 1) : 0;
@@ -314,4 +314,4 @@ try { Jeu.on('image', dt => { try { rxmImage(dt); } catch (e) { errNote(e); } })
 try { Jeu.on('monstre', (quoi, z) => { try { rxmMonstre(quoi, z); } catch (e) { errNote(e); } }); } catch (e) { errNote(e); }
 
 // Accès pour les tests automatiques et les captures (et js/89-robot-max-titan.js)
-window.__rxm = { RXM, RXM_REGL, rxmActif, rxmCharger, rxmGlb, rxmParse, rxmCalme, rxmImage, rxmAttacher, rxmDetacher, rxmTout, rxmLiberer, rxmJouer };
+window.__rxm = { RXM, RXM_REGL, RXM_GENRES, rxmLibs, rxmPreparer, rxmActif, rxmCharger, rxmGlb, rxmParse, rxmCalme, rxmImage, rxmAttacher, rxmDetacher, rxmTout, rxmLiberer, rxmJouer };

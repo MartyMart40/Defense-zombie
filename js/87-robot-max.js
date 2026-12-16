@@ -19,7 +19,7 @@ const RMX_REGL = {
   grade:{ expo:1.0, con:1.22, sat:1.08, vig:.2, grain:.012 },
   bloom:[.6, .5, .9],                                 // force, rayon, seuil (le toit : .5, .5, .92)
   brume:{ dens:.005, haut:6, ciel:.08, soleil:.3, max:.45, teinte:.75 }, rayons:.4,
-  flou:{ force:2.2, max:.03 },
+  flou:{ force:1.2, max:.012 }, halos:.35,
   lentille:{ aber:.0028, vig:.34, grain:.03 },
   vm:{ remplir:.3, soleil:1.6, env:.9 }                // habitacle : lumières d'appoint baissées, soleil de la rue, reflets HDR
 };
@@ -61,7 +61,7 @@ const RMX_FLOU = {
   fragmentShader:[
     'uniform sampler2D tDiffuse; uniform float dx; varying vec2 vUv;',
     'void main(){',
-    '  float bord = smoothstep(.05, .55, abs(vUv.x - .5)) * .7 + .3;', // le centre (la visée) reste plus net
+    '  float bord = smoothstep(.08, .5, abs(vUv.x - .5)) * .85 + .15;', // le centre (la visée) reste plus net
     '  vec4 s = vec4(0.0);',
     '  for (int i = 0; i < 9; i++){ float k = float(i) / 8.0 - .5; s += texture2D(tDiffuse, vUv + vec2(dx * bord * k, 0.0)); }',
     '  gl_FragColor = s / 9.0;',
@@ -184,8 +184,8 @@ function rmxReglages(on){
 function rmxPixels(on){
   if (on){
     const pr = Math.min(RMX_REGL.prMax, Math.max(1, (window.devicePixelRatio || 1) * RMX_REGL.pr));
-    if (RMX.pr !== pr || renderer.getPixelRatio() !== pr){ RMX.pr = pr; renderer.setPixelRatio(pr); if (typeof resize === 'function') resize(); }
-  } else if (RMX.pr){ RMX.pr = 0; if (typeof gfxApply === 'function') gfxApply(); }
+    if (RMX.pr !== pr || renderer.getPixelRatio() !== pr){ if (!RMX.pr) RMX.prAvant = renderer.getPixelRatio(); RMX.pr = pr; renderer.setPixelRatio(pr); if (typeof resize === 'function') resize(); }
+  } else if (RMX.pr){ RMX.pr = 0; renderer.setPixelRatio(RMX.prAvant || 1); if (typeof resize === 'function') resize(); } // celui du réglage Graphismes
 }
 
 /* ---------- Ce qui suit le robot qui avance ---------- */
@@ -223,9 +223,10 @@ function rmxImage(dt){
     RMX.actif = on;
     if (!on){ rmxReglages(false); rmxVmLumiere(false); rmxLampesRemettre(); }
   }
+  if (!on) RMX.vmFait = false; // jamais de reste : au toit, la boucle dessine toujours l'arme en main
   rmxPixels(rmxActif());
-  if (!HD.comp || !HD.ssao) return;
-  if (!rmxPasses()) return;
+  if (!HD.comp || !HD.ssao || (!on && !RMX.vmPass)) return; // le toit n'a jamais nos passes
+  if (!styleCalme(rmxPasses)) return;
   [RMX.brume, RMX.flou, RMX.vmPass, RMX.lentille].forEach(p => { p.enabled = on; });
   rmxOrdre(on);
   if (!on) return;
@@ -233,6 +234,7 @@ function rmxImage(dt){
   const sun = world && world.children.find(o => o.isDirectionalLight);
   rmxVmSoleil(sun);
   rmxSuivre();
+  if (typeof gfxHaloMat !== 'undefined') gfxHaloMat.opacity *= RMX_REGL.halos; // halos des lampes (js/36) : la vraie lumière et l'éclat les remplacent
   if (typeof ULT !== 'undefined' && ULT.rayons) ULT.rayons.uniforms.force.value *= RMX_REGL.rayons; // rayons de js/61 plus discrets (le robot regarde vers le soleil)
   // Brume : couleur de la brume de la ville, soleil de la rue
   const u = RMX.brume.uniforms, B = RMX_REGL.brume, ss = HD.ssao;

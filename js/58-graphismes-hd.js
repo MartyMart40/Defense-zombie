@@ -365,7 +365,7 @@ function styleHDNuit(){
     if (N.lum.length && N.monde !== world){ N.lum.forEach(l => { world.add(l); world.add(l.target); }); N.cones.forEach(c => world.add(c)); N.eteintes = []; N.monde = world; }
     if (!N.lum.length) styleHDNuitPoser();
     const on = styleHDNuitVeut(); N.allume = on;
-    N.lum.forEach(l => { l.intensity = on ? HD_NUIT.force : 0; l.shadow.autoUpdate = on; });
+    N.lum.forEach(l => { l.intensity = on ? HD_NUIT.force : 0; l.shadow.autoUpdate = on || !l.shadow.map; }); // le jour : carte d'ombre gardée, plus redessinée
     N.cones.forEach(c => { c.visible = on; });
     if (on && typeof AMB !== 'undefined') AMB.lamps.forEach(l => { if (l.intensity > 0 && !N.eteintes.some(e => e[0] === l)){ N.eteintes.push([l, l.intensity]); l.intensity = 0; } });
     return;

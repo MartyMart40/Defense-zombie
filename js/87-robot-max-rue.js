@@ -10,7 +10,8 @@
 // cartes de relief (js/58). Hasard à part (rmxR), objets créés avec styleCalme : aucun tirage dans Math.random.
 // Rien n'est touché par les tirs (le décor n'est pas dans hitMeshes). Retiré et libéré à chaque rue et en quittant.
 
-const RMXR_REGL = { on:true, prechauffe:true, enseigne:.6, auvent:.45, vitrine:.75, clim:.5, secours:.35, gravats:420, blocs:16, cones:22, fissures:70, egouts:8, bornes:10 };
+const RMXR_REGL = { on:true, prechauffe:false, // préchauffage coupé : en rendu logiciel, la compilation de toute la scène fait planter la page
+  enseigne:.6, auvent:.45, vitrine:.75, clim:.5, secours:.35, gravats:420, blocs:16, cones:22, fissures:70, egouts:8, bornes:10 };
 const RMXR = { monde:null, objets:[], geos:[], mats:[], texs:[], neons:[], t:0, tEns:{} };
 const RMXR_TEXTES = ['PHARMACIE', 'HÔTEL', 'BAR', 'GARAGE', 'ÉPICERIE', 'DÉPANNEUR', 'CAFÉ', 'MOTEL', 'PIZZA', 'BANQUE', 'CINÉMA', 'QUINCAILLERIE', 'TAVERNE', 'BUANDERIE'];
 const RMXR_NEONS = ['#ff3a2a', '#2ae8ff', '#ffb02a', '#5aff6a', '#ff4ab8', '#f4f0e0'];

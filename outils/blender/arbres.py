@@ -204,7 +204,7 @@ for p in centres:
 for p in centres:
     tv = np.array(tige_f); j = int(np.argmin(np.linalg.norm(tv - p, axis=1)))
     dirn = nrm(p - tv[j] + np.array([0, 0.05]) + rng.normal(0, 0.25, 2))
-    k = rng.uniform(0.80, 1.0)
+    k = rng.uniform(0.72, 0.92)
     ton = np.array([1.0, rng.uniform(0.93, 1.0), rng.uniform(0.80, 0.94)]) * k
     if rng.uniform() < 0.18: ton = ton * np.array([1.0, 0.85, 0.7]) * 0.85      # feuilles plus mûres
     feuille(p, dirn, rng.uniform(0.085, 0.112), ton)
@@ -296,7 +296,7 @@ TEINTE_BUISSON = '#7d9a48'
 materiau('ecorce', P_ECORCE['col'], P_ECORCE['nrm'], P_ECORCE['rug'], '#ece6e0')
 materiau('ecorce_sapin', P_ECORCE['col'], P_ECORCE['nrm'], P_ECORCE['rug'], '#f2d6c4')
 materiau('aiguilles', P_FEUIL['col'], P_FEUIL['nrm'], None, '#ffffff', True, 0.72)
-materiau('feuilles', P_FEUIL['col'], P_FEUIL['nrm'], None, TEINTE_FEUILLES, True, 0.68)
+materiau('feuilles', P_FEUIL['col'], P_FEUIL['nrm'], None, TEINTE_FEUILLES, True, 0.8)
 materiau('brindilles', P_FEUIL['col'], P_FEUIL['nrm'], None, '#ffffff', True, 0.9)
 materiau('feuillage_buisson', P_FEUIL['col'], P_FEUIL['nrm'], None, TEINTE_BUISSON, True, 0.7)
 materiau('herbes', P_FEUIL['col'], P_FEUIL['nrm'], None, '#ffffff', True, 0.75)

@@ -75,7 +75,7 @@
   scene.add(dome);
 
   const MOMENTS = {
-    jour: { soleil: [0.45, 0.62, -0.35], soleilCol: 0xfff1de, soleilI: 3.2, ciel: 0xbfd6ff, sol: 0x55503e, cielI: 1.1,
+    jour: { soleil: [0.55, 0.62, 0.42], soleilCol: 0xfff1de, soleilI: 2.7, ciel: 0xbfd6ff, sol: 0x55503e, cielI: 1.1,
             haut: 0x4f86c9, bas: 0xc9dcef, brume: 0xbfd0e2, expo: 1.0 },
     coucher: { soleil: [-0.25, 0.12, -0.96], soleilCol: 0xff9a4a, soleilI: 3.6, ciel: 0x8a7fb0, sol: 0x3a2a22, cielI: 0.65,
                haut: 0x2d3a6a, bas: 0xf2925a, brume: 0xc98a6a, expo: 1.05 }
@@ -93,7 +93,7 @@
     cielMat.uniforms.soleilCol.value.setHex(M.soleilCol).convertSRGBToLinear();
     scene.fog = new THREE.Fog(new THREE.Color(M.brume).convertSRGBToLinear(), 40, 260);
     rendu.toneMappingExposure = M.expo;
-    U.soleilCoul.value.setHex(M.soleilCol).convertSRGBToLinear().multiplyScalar(M.soleilI * 0.35);
+    U.soleilCoul.value.setHex(M.soleilCol).convertSRGBToLinear().multiplyScalar(M.soleilI * 0.12);
   }
 
   // ---- sol : herbe, trottoirs, rue (textures dessinées sur toile)
@@ -157,7 +157,7 @@
         sh.fragmentShader = 'uniform vec3 uSoleilVue;\nuniform vec3 uSoleilCoul;\n' + sh.fragmentShader
           .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal = normal * faceDirection;', ''))
           .replace('#include <tonemapping_fragment>',
-            '{ float tr = pow(max(dot(normalize(-vViewPosition), uSoleilVue), 0.0), 5.0);\n' +
+            '{ float tr = pow(max(dot(normalize(-vViewPosition), uSoleilVue), 0.0), 8.0);\n' +
             '  gl_FragColor.rgb += diffuseColor.rgb * uSoleilCoul * tr; }\n#include <tonemapping_fragment>');
       }
     };
@@ -249,6 +249,11 @@
     PLAN.forEach(it => (parNom[it.nom] = parNom[it.nom] || []).push(it));
     for (const nom in parNom) lot(nom, parNom[nom], racine);
     ETAT.charge = true; window.LOTS = LOTS;
+    if (Q.has('arbre')) {   // vue rapprochée sur le premier arbre de ce nom
+      const it = PLAN.find(x => x.nom === Q.get('arbre'));
+      if (it) { const c = it.x < 0 ? 1 : -1, d = parseFloat(Q.get('recul') || '10'), h = it.nom === 'buisson' || it.nom === 'herbes' || it.nom === 'souche' ? .6 : 3;
+        vue = { p: [it.x + c * d, 1.7, it.z + d * .35], c: [it.x, h * it.s, it.z] }; avance = false; }
+    }
     repartir();
   }, undefined, function (e) { ETAT.erreur = String(e && e.message || e); info.textContent = 'Erreur de chargement : ' + ETAT.erreur; });
 

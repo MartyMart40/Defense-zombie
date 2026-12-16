@@ -210,10 +210,11 @@
         const p = preparer(m.material);
         const im = new THREE.InstancedMesh(m.geometry, m.material, items.length);
         im.castShadow = true; im.receiveShadow = true; im.customDepthMaterial = p.prof; im.frustumCulled = false;
-        im.count = 0;
+        // la teinte par instance : setColorAt crée son tableau selon count, donc avant de remettre count à 0
         if (m.material.name === 'feuilles' || m.material.name === 'loin_feuilles') {
           items.forEach((it, i) => im.setColorAt(i, _c.setHex(it.teinte).convertSRGBToLinear()));
         }
+        im.count = 0;
         scene.add(im); L[cle].push(im);
         ETAT.objets.push(nom + (cle === 'loin' ? '_loin' : '') + ' / ' + m.material.name + ' : ' + ((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3) + ' tri.');
       }
@@ -247,7 +248,7 @@
     const parNom = {};
     PLAN.forEach(it => (parNom[it.nom] = parNom[it.nom] || []).push(it));
     for (const nom in parNom) lot(nom, parNom[nom], racine);
-    ETAT.charge = true;
+    ETAT.charge = true; window.LOTS = LOTS;
     repartir();
   }, undefined, function (e) { ETAT.erreur = String(e && e.message || e); info.textContent = 'Erreur de chargement : ' + ETAT.erreur; });
 
@@ -279,9 +280,8 @@
     if (avance) z0 -= dt * 4; if (z0 < -120) z0 = 0;
     cam.position.set(vue.p[0], vue.p[1], vue.p[2] + z0); cam.lookAt(vue.c[0], vue.c[1], vue.c[2] + z0);
     cam.updateMatrixWorld();
-    soleil.position.copy(cam.position).addScaledVector(soleilDir, 100); soleil.position.y = Math.max(soleil.position.y, 12);
     soleil.target.position.set(cam.position.x, 0, cam.position.z - 30);
-    soleilDir.copy(soleil.position).sub(soleil.target.position).normalize();
+    soleil.position.copy(soleil.target.position).addScaledVector(soleilDir, 100);
     dome.position.copy(cam.position);
     _v.copy(soleilDir).negate().transformDirection(cam.matrixWorldInverse); U.soleilVue.value.copy(_v);
     if (ETAT.charge && (n++ % 8 === 0)) repartir();

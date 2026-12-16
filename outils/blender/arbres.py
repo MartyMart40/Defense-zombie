@@ -68,13 +68,13 @@ fin = bruit(TEX, TEX, 3, 3, rng); moy = bruit(TEX, TEX, 14, 14, rng); lic = brui
 plaques = sstep(0.04, 0.55, np.abs(A)) * (0.55 + 0.45 * sstep(0.03, 0.25, np.abs(Bk)))
 haut_e = plaques * 0.75 + 0.12 * np.clip(np.abs(A), 0, 2) + 0.05 * moy + 0.025 * fin
 haut_e = (haut_e - haut_e.min()) / (haut_e.max() - haut_e.min())
-c_fente = np.array([0.075, 0.060, 0.048]); c_plaque = np.array([0.34, 0.30, 0.26]); c_clair = np.array([0.46, 0.43, 0.39])
+c_fente = np.array([0.13, 0.105, 0.085]); c_plaque = np.array([0.50, 0.45, 0.40]); c_clair = np.array([0.64, 0.61, 0.57])
 col_e = c_fente + (c_plaque - c_fente) * sstep(0.08, 0.6, haut_e)[..., None]
 col_e = col_e + (c_clair - col_e) * (sstep(0.75, 1.0, haut_e) * (0.5 + 0.5 * sstep(-0.5, 1.0, moy)))[..., None] * 0.7
 lichen = sstep(1.0, 1.9, lic + 0.3 * moy) * sstep(0.4, 0.7, haut_e)
 col_e = col_e + (np.array([0.42, 0.47, 0.33]) - col_e) * lichen[..., None] * 0.75
 col_e *= (0.88 + 0.12 * fin[..., None] * 0.5 + 0.06 * moy[..., None])
-col_e *= (0.55 + 0.45 * haut_e)[..., None]          # ombre de cavité dans la couleur
+col_e *= (0.68 + 0.32 * haut_e)[..., None]          # ombre de cavité dans la couleur
 nrm_e = normales(gaussian(haut_e, 0.8), 9.0)
 rug_e = np.stack([np.ones_like(haut_e), 0.97 - 0.12 * haut_e - 0.08 * lichen, np.zeros_like(haut_e)], -1)
 P_ECORCE = dict(col=sauver('ecorce_couleur', col_e), nrm=sauver('ecorce_normales', nrm_e), rug=sauver('ecorce_rugosite', rug_e))
@@ -225,7 +225,7 @@ note('herbes')
 rng = np.random.default_rng(55)
 def brindille(p, d, L, w, n):
     q = p + d * L; m = p + d * L * 0.5 + rot2(d, 1.57) * rng.normal(0, 0.01)
-    courbe('brindilles', [p, m, q], w, w * 0.62, np.array([0.26, 0.22, 0.18]) * rng.uniform(0.8, 1.2), 0.6)
+    courbe('brindilles', [p, m, q], w, w * 0.62, np.array([0.46, 0.41, 0.36]) * rng.uniform(0.85, 1.15), 0.6)
     if n == 0 or L < 0.03: return
     for k in range(rng.integers(2, 4)):
         s = rng.uniform(0.35, 1.0); a = rng.choice([-1, 1]) * rng.uniform(0.35, 0.8)
@@ -402,7 +402,7 @@ def sapin(nom, H, graine, etage, nb, retombe, Lmax):
     zt = np.linspace(0, H, 15)
     P = np.stack([0.03 * np.sin(zt * 1.3 + graine), 0.03 * np.cos(zt * 0.9 + graine), zt], 1)
     R = 0.2 * (1 - zt / H) ** 0.85 + 0.012
-    ao = [(0.55 + 0.45 * min(1, z / 1.2),) * 3 for z in zt]
+    ao = [(0.72 + 0.28 * min(1, z / 1.2),) * 3 for z in zt]
     tube(B, P, R, 8, 0, rng, 0.05, 0.6, 5, ao)
     def tronc_en(z): return np.array([0.03 * math.sin(z * 1.3 + graine), 0.03 * math.cos(z * 0.9 + graine), z])
     z = 0.85; phase = rng.uniform(0, 6.3)
@@ -418,8 +418,8 @@ def sapin(nom, H, graine, etage, nb, retombe, Lmax):
             def chemin(s):
                 return base + d * L * s + np.array([0, 0, 1.0]) * (L * e0 * s - dr * s * s + 0.18 * L * max(0, s - 0.75) ** 2)
             pts = np.array([chemin(s) for s in np.linspace(0, 1, 4)])
-            if L > 1.25:
-                tube(B, pts, np.linspace(0.03 * L, 0.006, 4), 3, 0, rng, 0.0, 0.0, 5, [(0.55,) * 3] * 4)
+            if L > 1.4:
+                tube(B, pts[[0, 2, 3]], np.array([0.03 * L, 0.014, 0.006]), 3, 0, rng, 0.0, 0.0, 5, [(0.7,) * 3] * 3)
             def couleur(p, k_=rng.uniform(0.88, 1.1)):
                 rho = math.hypot(p[0], p[1]) / max(0.4, Lmax * (1 - (p[2] - 0.85) / H) + 0.3)
                 f = (0.55 + 0.45 * min(1, rho) ** 1.2) * (0.85 + 0.15 * min(1, p[2] / H * 1.5)) * k_
@@ -430,7 +430,8 @@ def sapin(nom, H, graine, etage, nb, retombe, Lmax):
             # carte à plat sur toute la branche, deux cartes en toit et deux rameaux qui pendent (silhouette pleine de côté)
             u_h = nrm(np.cross(np.array([0, 0, 1.0]), d))
             carte(B, chemin(0.02), chemin(1.0) - chemin(0.02), u_h, L * 1.05, L * 0.85 + 0.2, 'aiguilles', 1, normale, couleur, 4, dr / max(L, 1e-3) * 0.3)
-            for roule, s0, lg, la in ((-0.6, 0.25, 0.8, 0.62), (0.6, 0.25, 0.8, 0.62), (-1.25, 0.45, 0.6, 0.5), (1.25, 0.45, 0.6, 0.5)):
+            cartes_t = ((-0.6, 0.25, 0.8, 0.62), (0.6, 0.25, 0.8, 0.62), (-1.25, 0.45, 0.6, 0.5), (1.25, 0.45, 0.6, 0.5))
+            for roule, s0, lg, la in (cartes_t if t < 0.6 else cartes_t[:2]):
                 uu = u_h * math.cos(roule) + np.array([0, 0, 1.0]) * math.sin(roule)
                 carte(B, chemin(s0), chemin(1.02) - chemin(s0), uu, L * lg, L * la + 0.12, 'aiguilles', 1, normale, couleur, 3, dr / max(L, 1e-3) * 0.25)
         z += etage * rng.uniform(0.85, 1.15) * (1 - 0.3 * t); phase += rng.uniform(0.5, 1.2)
@@ -487,7 +488,7 @@ def feuillu(nom, H, graine, Ht, n1, L1, ang1, ncartes):
     for P, R, niv in br:
         cs = COTES[niv]
         if niv == 0:
-            tube(B, P, R, cs, 0, rng, 0.06, 0.55, 5, [(0.6 + 0.4 * min(1, p[2] / 1.0),) * 3 for p in P])
+            tube(B, P, R, cs, 0, rng, 0.06, 0.55, 5, [(0.72 + 0.28 * min(1, p[2] / 1.0),) * 3 for p in P])
         else:
             tube(B, P, R, cs, 0, rng, 0.04 if niv < 2 else 0.0, 0.0, 5, [(0.8,) * 3] * len(P))
     # houppier : cartes au bout des rameaux et le long des branches fines
@@ -531,7 +532,7 @@ def arbre_mort(nom, H, graine):
     bouts = []
     for P, R, niv in br:
         tube(B, P, R, COTES[niv], 0, rng, 0.07 if niv < 2 else 0.0, 0.5 if niv == 0 else 0.0, 4,
-             [(0.6 + 0.4 * min(1, p[2] / 1.0),) * 3 for p in P] if niv == 0 else [(0.85,) * 3] * len(P))
+             [(0.72 + 0.28 * min(1, p[2] / 1.0),) * 3 for p in P] if niv == 0 else [(0.85,) * 3] * len(P))
         if niv >= 2: bouts.append((P[-1], nrm(P[-1] - P[-2])))
     for p, d in bouts:
         for _ in range(2):
@@ -591,8 +592,8 @@ def souche(nom, graine):
 
 sapin('sapin_a', 6.9, 101, 0.36, 6, 0.32, 1.75)
 sapin('sapin_b', 7.6, 202, 0.34, 5, 0.48, 1.95)
-_, BR_A = feuillu('feuillu_a', 5.6, 303, 2.2, 4, 2.0, 0.62, 300)
-_, BR_B = feuillu('feuillu_b', 5.1, 404, 1.9, 3, 2.0, 0.72, 290)
+_, BR_A = feuillu('feuillu_a', 5.6, 303, 2.2, 4, 1.8, 0.62, 300)
+_, BR_B = feuillu('feuillu_b', 5.1, 404, 1.9, 3, 1.85, 0.72, 290)
 arbre_mort('arbre_mort', 5.4, 505)
 buisson('buisson', 606)
 herbes('herbes', 707)
@@ -605,8 +606,8 @@ souche('souche', 808)
 CASES = {
     'sapin_a': [(0, 0, 256, 512), (256, 0, 256, 512), 4.4],
     'sapin_b': [(512, 0, 256, 512), (768, 0, 256, 512), 4.4],
-    'feuillu_a': [(0, 512, 256, 320), (256, 512, 256, 320), 5.6],
-    'feuillu_b': [(512, 512, 256, 320), (768, 512, 256, 320), 5.6],
+    'feuillu_a': [(0, 512, 256, 320), (256, 512, 256, 320), 6.0],
+    'feuillu_b': [(512, 512, 256, 320), (768, 512, 256, 320), 6.0],
     'arbre_mort': [(0, 832, 128, 192), (128, 832, 128, 192), 3.8],
     'buisson': [(256, 832, 256, 192), (512, 832, 256, 192), 2.2],
 }
@@ -667,6 +668,7 @@ for s in (2, 6, 18):
     num = gaussian(cp, s, channel_axis=-1); den = gaussian(a, s)
     rem = np.where(plein[..., None], rem, np.where((den > 1e-4)[..., None], num / np.maximum(den, 1e-4)[..., None], rem))
     plein = plein | (den > 1e-3)
+rem = np.clip(rem * 1.45, 0, 1)   # l'image éloignée est relue sous la lumière du jeu : on rend l'albédo, pas l'éclairage du rendu
 P_LOIN = sauver('loin_couleur', np.dstack([rem, np.clip(a * 1.2, 0, 1)]), True)
 materiau('loin', P_LOIN, None, None, '#ffffff', True, 0.85)
 materiau('loin_feuilles', P_LOIN, None, None, TEINTE_FEUILLES, True, 0.75)

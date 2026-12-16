@@ -578,7 +578,7 @@ def def_grappin():
     def mort(f):
         # 28 images (1,17 s), une fois : les genoux lâchent, il tombe sur le ventre, bras en croix
         k1 = sstep(0, 8, f); k2 = sstep(6, 22, f); k3 = sstep(20, 28, f)
-        p = {'racine': dict(t=(0, -0.2 * k1 - 0.62 * k2, 0.25 * k2), r=rxyz(70 * k2 + 8 * k3, 0, 10 * k2)),
+        p = {'racine': dict(t=(0, -0.2 * k1 * (1 - k2) + 0.04 * k2, 0.12 * k2), r=rxyz(74 * k2 + 6 * k3, 0, 10 * k2)),
              'bassin': dict(r=rxyz(-20 * k2)), 'thorax': dict(r=rxyz(-10 * k1)), 'cou': dict(r=rxyz(-30 * k1 + 20 * k2)),
              'tete': dict(r=rxyz(0, 30 * k3, 20 * k3)), 'machoire': dict(r=rxyz(30 * k2))}
         for n, s in (('G', 1), ('D', -1)):

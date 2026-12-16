@@ -43,13 +43,20 @@ Page : servir le dépôt et ouvrir `essais/rue.html`. Paramètres : `?angle=30` 
 - Textures : couleur, ORM (vert = rugosité, bleu = métal, rouge inutilisé) et normales ; 2048 pour la carrosserie, 1024 pour les pièces, 512 pour vitres et phares. JPEG sauf les vitres.
 
 ## Chiffres
-(mesurés au dernier passage, voir le rapport du dossier)
+| | Proche | Éloigné | GLB |
+|--|--|--|--|
+| Berline | 10 224 triangles | 1 500 | 2,2 Mo |
+| Brûlée | 9 098 triangles | 1 500 | 2,4 Mo |
+| Camionnette | 9 512 triangles | 1 500 | 2,2 Mo |
+
+- Temps du script : 5 à 6 minutes sur un fil quand le processeur est libre (la moitié pour l'occlusion), sans les aperçus ; jusqu'à 17 minutes quand d'autres agents chargent les 4 processeurs. `--forme` : 5 secondes plus les aperçus.
+- Page d'essai (20 véhicules en instances, rendu logiciel SwiftShader, 1000 x 640) : 20 à 31 appels de dessin pour toute la scène (sol, trottoirs, lampadaires et ombres compris), 100 000 à 190 000 triangles selon la caméra, 13 à 14 images par seconde en logiciel (pas de carte graphique ici : le chiffre ne dit rien d'un ordi de jeu).
 
 ## Ce qui marche
 - De loin et de près, ça se lit comme une vraie berline des années 90 abandonnée : proportions, capot, pare-brise incliné, montants, lunette, coffre, roues bien dans les passages, vitres qui suivent la carrosserie, portière entrouverte avec son épaisseur, pneu à plat, rouille aux bons endroits, pare-brise étoilé.
 - La brûlée se lit comme une carcasse : noire, rouillée, posée sur les jantes, sans vitres.
 - La camionnette est venue presque sans retouche : la méthode en sections se prête bien à d'autres carrosseries.
-- Vingt véhicules en instances : environ 23 appels de dessin pour toute la rue de la page d'essai, peu importe le nombre d'autos.
+- Vingt véhicules en instances : environ 20 à 30 appels de dessin pour toute la rue de la page d'essai, peu importe le nombre d'autos.
 
 ## Les limites franches
 - **Face à un modèle d'artiste** : bon modèle de jeu indépendant, pas AAA. La caisse est lisse partout (pas d'arêtes vives de pliage de tôle, pas de feuillures autour des portes : les joints sont seulement dans la texture et les normales), le dessous est une plaque, l'intérieur est grossier (on ne le voit que par les vitres).
@@ -68,7 +75,7 @@ Ce qu'il y a aujourd'hui :
 - `js/19-boss.js` : les autos lancées par le boss sont un autre jeu de boîtes (`bossCars`, réserve de 3), avec une boîte invisible de cible dans `hitMeshes` pendant le vol.
 
 Voie réaliste, seulement quand `styleRobotMax()` est vrai (Ultra, ordi, robot) :
-1. Charger `lib/three-gltf.js` au besoin (comme `lib/three-hd.js`), puis les trois GLB une fois (environ 7 Mo en tout) ; garder le jeu tel quel tant qu'ils ne sont pas prêts.
+1. Charger `lib/three-gltf.js` au besoin (comme `lib/three-hd.js`), puis les trois GLB une fois (environ 7 Mo en tout, à mettre en cache par `sw.js`) ; garder le jeu tel quel tant qu'ils ne sont pas prêts.
 2. Dans un nouveau fichier (par exemple `js/9x-robot-max-autos.js`), sur `Jeu.on('monde')` après `js/59` : pour chaque groupe `userData.auto`, cacher **tous** ses enfants (les remettre en quittant, comme `DECOR.caches`) et noter sa position, sa rotation et sa couleur (`ch[0].material.color`) ; ne pas retirer le groupe : `rx2Autos`, les tests et `js/59` le retrouvent par `userData.auto`.
 3. Dessiner les vraies autos en **instances** (un `InstancedMesh` par matériau et par modèle, comme `essais/rue.html`) : berline, camionnette, brûlée selon `userData.auto.burnt`, une couleur d'instance par auto tirée de son matériau d'origine. Moins de 20 appels de dessin pour toute la rue. Niveau éloigné au-delà de 25 à 30 m.
 4. Ombres : `castShadow` sur la carrosserie et les pièces seulement (pas les vitres) ; avec les ombres 4096 de `js/87`, c'est le poste le plus cher.
@@ -79,6 +86,6 @@ Les pièges :
 - **Hasard** : charger et placer les autos sans tirer dans `Math.random` (tests à graine et simulateur) ; si une variante est choisie au hasard, la tirer de la position.
 - **Autos lancées par le boss** (`bossCars`) : elles bougent et tournent ; garder leurs boîtes ou mettre un GLB par auto lancée (trois clones simples, pas d'instances), en gardant la boîte invisible de cible.
 - **Autos qui brûlent** : `rx2Autos` lit seulement la position du groupe ; la hauteur des flammes (1 à 1,5 m) va avec la brûlée posée sur ses jantes. Les carcasses de `L.fires` doivent prendre `auto-brulee.glb`.
-- **Tirs** : les autos ne sont pas dans `hitMeshes` (les balles les traversent) ; rien à changer, mais ne pas les y ajouter (20 000 triangles chacune pour le lancer de rayons).
+- **Tirs** : les autos ne sont pas dans `hitMeshes` (les balles les traversent) ; rien à changer, mais ne pas les y ajouter (10 000 triangles chacune pour le lancer de rayons).
 - **Vitres transparentes** : dessinées après l'opaque ; avec la rue mouillée en `Reflector` de `js/61`, elles passent aussi dans le reflet (un appel de plus par lot).
 - **Taille** : les autos du jeu font 2 m de large et 1,7 m de haut ; les modèles sont plus bas et un peu plus étroits. Si un décor compte sur la hauteur (le robot marche-t-il dessus ? les zombies grimpent-ils ?), vérifier avant de remplacer.

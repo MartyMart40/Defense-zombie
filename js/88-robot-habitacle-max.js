@@ -198,7 +198,7 @@ function hmMateriaux(){
 
 /* ---------- Lumières (dans vmScene ; celles de js/04 sont éteintes pendant le maximum) ---------- */
 function hmLumieres(){
-  const L = HMX.lumiere, add = (l, x, y, z) => { l.userData.base = l.intensity; if (x != null) l.position.set(x, y, z); vmScene.add(l); HM.lum.push(l); HM.neufs.push(l); return l; };
+  const L = HMX.lumiere, add = (l, x, y, z) => { l.userData.base = l.intensity; l.userData.hm = true; if (x != null) l.position.set(x, y, z); vmScene.add(l); HM.lum.push(l); HM.neufs.push(l); return l; };
   add(new THREE.HemisphereLight(0xbcd4ff, 0x2a2018, L.ciel));
   HM.cle = add(new THREE.DirectionalLight(0xffc48a, L.cle), -1.2, 1.4, -1.6);
   add(new THREE.DirectionalLight(0x9fb8ff, L.remplissage), .6, .3, 1.2);
@@ -230,7 +230,7 @@ function hmCable(parent, pts, r, mat){
 function hmVoyant(parent, mat, x, y, z, t, coul){
   const m = hmPiece(parent, hmBoite(t || .016, t * .6 || .01, t || .016, .003, 2), mat, x, y, z);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:HM.M.halo, color:coul || mat.color, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true, opacity:.8, fog:false }));
-  HM.mats.push(sp.material); sp.scale.setScalar((t || .016) * 4.5); sp.position.set(x, y, z); parent.add(sp);
+  HM.mats.push(sp.material); sp.scale.setScalar((t || .016) * 1.8); sp.position.set(x, y, z); parent.add(sp);
   HM.voyants.push({ m, sp, k:HM.voyants.length });
   return m;
 }
@@ -512,6 +512,8 @@ function hmCreer(){
   HM.pret = true; HM.on = true;
 }
 function hmLiberer(){
+  if (typeof hmGlbDetacher === 'function') hmGlbDetacher(HM);
+  if (typeof HD !== 'undefined' && HD && HD.tex){ HM.texs.forEach(t => HD.tex.delete(t)); HM.mats.forEach(m => HD.matsEnc.delete(m)); }
   HM.vus.forEach((v, o) => { o.visible = v; }); HM.vus.clear();
   HM.swap.forEach((m, o) => { o.material = m; }); HM.swap.clear();
   if (HM.neufs.length || HM.pret) hbBas.position.y = 0;
@@ -519,22 +521,22 @@ function hmLiberer(){
   const vu = new Set();
   HM.neufs.forEach(o => {
     if (o.parent) o.parent.remove(o);
-    o.traverse(c => { if (c.geometry && !vu.has(c.geometry)){ vu.add(c.geometry); c.geometry.dispose(); } if (c.material && c.isSprite) c.material.dispose(); });
+    o.traverse(c => { if (c.geometry && !c.isSprite && !vu.has(c.geometry)){ vu.add(c.geometry); c.geometry.dispose(); } if (c.material && c.isSprite) c.material.dispose(); });
   });
-  HM.mats.forEach(m => m.dispose()); HM.texs.forEach(t => t.dispose()); (HM.squelettes || []).forEach(k => { if (k.dispose) k.dispose(); });
+  HM.mats.forEach(m => m.dispose()); HM.texs.forEach(t => t.dispose());
   if (HM.envRT) HM.envRT.dispose();
-  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null, gouttes:null, socX:null, lr:null, nez:null, etatMat:null, etatL:null, etatSp:null, etatC:null });
+  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null, gouttes:null, socX:null, lr:null, nez:null, etatMat:null, etatL:null, etatSp:null, etatC:null, envK:null });
 }
 // Reflet d'ambiance : celui de js/87 (vmScene.environment) s'il existe, sinon le mien
 function hmEnvSuivre(){
   const ext = vmScene.environment || null, k = ext ? 'ext' : 'moi';
   if (HM.envK === k) return; HM.envK = k;
-  HM.mats.forEach(m => { if (m.isMeshStandardMaterial && m !== HM.M.jambes){ m.envMap = ext ? null : HM.envTex; m.needsUpdate = true; } });
+  HM.mats.concat(typeof HMG === 'object' && HMG.gltfs ? HMG.mats : []).forEach(m => { if (m.isMeshStandardMaterial && m !== HM.M.jambes){ m.envMap = ext ? null : HM.envTex; m.needsUpdate = true; } });
 }
 function hmImage(dt){
   const on = HMX.on && typeof styleRobotMax === 'function' && styleRobotMax() && MECH.on && (state === 'mech' || state === 'mechover');
   if (!on){ if (HM.pret) hmLiberer(); return; }
-  if (!HM.pret) hmCreer();
+  if (!HM.pret){ try { hmCreer(); } catch (e){ errNote(e); hmLiberer(); HMX.on = false; return; } }
   HM.t += dt;
   hmEnvSuivre();
   hbBas.position.y = HMX.basY;
@@ -546,7 +548,7 @@ function hmImage(dt){
   hbMG.socle.position.x = HM.socX[0] * HMX.manettes; hbMD.socle.position.x = HM.socX[1] * HMX.manettes;
   // voyants qui respirent, rouges du plafond qui clignotent doucement, minigun qui chauffe
   const t = HM.t, alerte = MECH.hot > 0 || (S && S.bar < S.barMax * .3);
-  HM.voyants.forEach(v => { v.sp.material.opacity = .55 + .3 * Math.sin(t * (1.3 + (v.k % 5) * .4) + v.k); });
+  HM.voyants.forEach(v => { v.sp.material.opacity = .3 + .12 * Math.sin(t * (1.3 + (v.k % 5) * .4) + v.k); });
   const k87 = typeof RMX === 'object' && RMX && RMX.vmLum && RMX.vmLum.length ? HMX.avec87 : 1;
   HM.lum.forEach(l => { l.intensity = l.userData.base * k87; });
   HM.rougeL.forEach((l, i) => { l.intensity = k87 * HMX.lumiere.rouge * (alerte ? .6 + .6 * Math.max(0, Math.sin(t * 9 + i * 3)) : .75 + .15 * Math.sin(t * 2 + i)); });

@@ -15,7 +15,7 @@
 const HMX = {
   on:true,
   basY:.06,          // le tableau de bord et les manettes remontent un peu (les mains se voient en entier)
-  brasY:.55, brasX:.45, brasZ:.38,
+  brasY:.62, brasX:.3, brasZ:.3, carter:.8,
   manettes:.8,        // les manettes se rapprochent du centre (les coins restent aux bras du robot) // bras du robot remontés et rapprochés : on les voit dans les coins du bas
   lumiere:{ cle:1.55, remplissage:.45, ciel:.55, contour:.6, ecran:.5, rouge:.7 },
   env:.9
@@ -164,7 +164,7 @@ function hmMateriaux(){
     metalClair:hmMat({ color:0xb8bcc2, roughness:.3, metalness:1, envMap:env, envMapIntensity:1.2 }),
     boutonRouge:hmMat({ color:0x9a140c, emissive:0x5a0804, roughness:.3, metalness:0, envMap:env }),
     // pièces d'origine (couleurs par sommet de js/04, arêtes usées comprises) en métal physique
-    vieux:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.45, 1.45, 1.45), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.55, envMap:env, envMapIntensity:1 })),
+    vieux:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.1, 1.1, 1.1), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.55, envMap:env, envMapIntensity:1 })),
     jambes:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.6, 1.6, 1.6), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.8, metalness:.5 })),
     tole:hmMat({ color:0x34373b, map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.7, envMap:env, envMapIntensity:1 }),
     toleF:hmMat({ color:0x222428, map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.8, metalness:.75, envMap:env, envMapIntensity:1 }),
@@ -316,7 +316,7 @@ function hmDessinerAff(){
 /* ---------- Bras du robot : carters détaillés, canons qui rougissent ---------- */
 function hmBras(M){
   HM.carter = [-1, 1].map(s => {
-    const g = new THREE.Group(); mechCk.add(g); HM.neufs.push(g);
+    const g = new THREE.Group(); g.scale.setScalar(HMX.carter); mechCk.add(g); HM.neufs.push(g);
     const lourd = s > 0;
     // gros carter qui enveloppe le corps de l'arme (la bouche de chaque arme dépasse devant)
     const W = lourd ? .6 : .44, H = lourd ? .5 : .38, D = .72, i = -s;   // i : côté tourné vers le pilote
@@ -328,8 +328,6 @@ function hmBras(M){
     for (const y of [-H / 2 + .05, H / 2 - .05]) for (const z of [-.3, -.1, .1, .3]) hmVis(g, M, i * (W / 2 + .047), y, z, 0).rotation.set(0, 0, Math.PI / 2);
     const col = new THREE.Mesh(new THREE.TorusGeometry(lourd ? .2 : .15, .035, 12, 32), M.toleF); col.position.z = -D / 2 - .01; g.add(col);   // collier avant
     for (let k = 0; k < 8; k++){ const t = k / 8 * Math.PI * 2; hmVis(g, M, Math.cos(t) * (lourd ? .2 : .15), Math.sin(t) * (lourd ? .2 : .15), -D / 2 - .05, 0); }
-    const ep = new THREE.Mesh(new THREE.CylinderGeometry(H * .55, H * .55, W + .1, 28), M.tole); ep.rotation.z = Math.PI / 2; ep.position.set(0, .02, D / 2 + .02); g.add(ep);   // articulation de l'épaule
-    hmPiece(g, new THREE.CylinderGeometry(H * .3, H * .3, W + .16, 20), M.chrome, 0, .02, D / 2 + .02, 0, 0, Math.PI / 2);
     if (lourd){
       // poignée de transport, vérin, tuyaux, voyants, bande jaune et noire
       const p = new THREE.Mesh(new THREE.TorusGeometry(.13, .02, 10, 24, Math.PI), M.metal); p.position.set(.02, H / 2 + .05, -.02); p.rotation.y = Math.PI / 2; g.add(p);

@@ -34,7 +34,7 @@ const rxH = (a, b) => a + (b - a) * rxR();
 function rxCalme(fn){ const R = Math.random; Math.random = rxR; try { return fn(); } finally { Math.random = R; } }
 
 const RXX = { actif: false, t: 0, dist: 0, vus: 0, solVus: 0, n: { tir: 0, trace: 0, roquette: 0, boum: 0, tue: 0, pas: 0, impact: 0 },
-  step: 0, rq: [], bm: [], lums: [], dansScene: false, ema: 1 / 60, q: 1 };
+  step: 0, rue: -1, rq: [], bm: [], lums: [], dansScene: false, ema: 1 / 60, q: 1 };
 
 /* ---------- Couleurs (constantes) ---------- */
 const RXC = {
@@ -430,9 +430,9 @@ function rxPas1(dt, dz){
       if (Pp.vy[i] < -2){ Pp.vy[i] *= -.3; Pp.vx[i] *= .55; Pp.vz[i] *= .55; } else { Pp.vy[i] = 0; Pp.vx[i] *= .6; Pp.vz[i] *= .6; Pp.rv[i] *= .6; }
       if (Pp.forme[i] === RXF_GOUTTE && Pp.c0[i] === RXC.sang && rxR() < .08) rxSol(Pp.x[i], Pp.z[i], 14, .08, .14, RXS_SANG, 0, RXC.sangF, .9);
     } else if (Pp.y[i] < .1 && Pp.forme[i] === RXF_FUMEE){ Pp.y[i] = .1; if (Pp.vy[i] < 0) Pp.vy[i] = 0; }
-    if (Pp.trn[i] && Pp.y[i] > .2 && rxR() < dt * 30){
+    if (Pp.trn[i] && Pp.y[i] > .2 && rxR() < dt * (Pp.trn[i] === 2 ? 30 : 16)){
       const b = Pp.trn[i] === 2;
-      rxP(Pp.x[i], Pp.y[i], Pp.z[i], 0, .4, 0, b ? .25 : rxH(1, 1.8), 0, b ? .14 : .1, b ? .3 : rxH(.4, .7), b ? RXF_FEU : RXF_FUMEE, b ? 1 : 0, b ? RXC.jaune : RXC.gris, b ? RXC.orange : RXC.grisC, b ? 1 : .5, 0, 1, .2, 0, false, b ? 1.2 : .1);
+      rxP(Pp.x[i], Pp.y[i], Pp.z[i], 0, .4, 0, b ? .25 : rxH(1.4, 2.4), 0, b ? .14 : .22, b ? .3 : rxH(.9, 1.4), b ? RXF_FEU : RXF_FUMEE, b ? 1 : 0, b ? RXC.jaune : RXC.gris, b ? RXC.orange : RXC.grisC, b ? 1 : .32, 0, 1, .2, 0, false, b ? 1.2 : .1);
     }
     if (Pp.heat[i] > 0 && Pp.forme[i] !== RXF_FEU) Pp.heat[i] = Math.max(0, Pp.heat[i] - dt * (Pp.forme[i] === RXF_FUMEE ? 1.1 : .4));
   }
@@ -557,12 +557,13 @@ function rxActif(){ return RXX_REGL.on && typeof styleRobotMax === 'function' &&
 function rxImage(dt){
   dt = Math.min(.1, dt || 0);
   if (!rxActif()){
-    if (RXX.actif){ rxVider(); RXX.actif = false; rxLumScene(false); if (typeof rx2Sortir === 'function') rx2Sortir(); }
+    if (RXX.actif){ rxVider(); RXX.actif = false; RXX.rue = -1; rxLumScene(false); if (typeof rx2Sortir === 'function') rx2Sortir(); }
     return;
   }
   if (!RXX.actif){ RXX.actif = true; RXX.dist = MECH.dist; RXX.step = MECH.step; rxLumScene(true);
     ARM.rockets.forEach((o, i) => { RXX.rq[i] = { vis: o.m.visible, life: o.life, x: o.m.position.x, y: o.m.position.y, z: o.m.position.z }; });
     ARM.booms.forEach((b, i) => { RXX.bm[i] = { vis: b.m.visible, life: b.life }; }); }
+  if (RXX.rue !== MECH.street){ if (RXX.rue !== -1) rxVider(); RXX.rue = MECH.street; } // nouvelle rue : sol propre
   const pause = MECH.paused || state !== 'mech';
   const dz = MECH.dist - RXX.dist; RXX.dist = MECH.dist;
   const lin = typeof THREE.sRGBEncoding !== 'undefined' && renderer.outputEncoding === THREE.sRGBEncoding ? 1 : 0;

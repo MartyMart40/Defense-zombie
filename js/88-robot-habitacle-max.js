@@ -270,6 +270,24 @@ function hmHabitacle(M){
   // Verre sur les écrans du tableau de bord (reflet)
   const vg = new THREE.Group(); vg.position.set(0, -.7, -.88); vg.rotation.x = .5; hbBas.add(vg); HM.neufs.push(vg);
   for (const x of [-.22, .22]) hmPiece(vg, new THREE.PlaneGeometry(.34, .2), M.verre, x, .045, 0, -Math.PI / 2);
+  // Tableau de bord : rebord, interrupteurs à garde, boutons lumineux entre les écrans, grilles, vis
+  const db = new THREE.Group(); db.position.set(0, -.7, -.88); db.rotation.x = .5; hbBas.add(db); HM.neufs.push(db);
+  hmPiece(db, hmBoite(1.0, .05, .05, .015, 3), M.toleF, 0, .035, -.235);
+  hmPiece(db, hmBoite(1.0, .035, .04, .012, 3), M.renfort, 0, .03, .2);
+  for (let k = 0; k < 8; k++){
+    const x = -.35 + k * .1, gx = new THREE.Group(); gx.position.set(x, .05, .165); db.add(gx);
+    hmPiece(gx, hmBoite(.03, .012, .03, .004, 2), M.toleF, 0, 0, 0);
+    hmPiece(gx, new THREE.CylinderGeometry(.0035, .0045, .03, 8), M.chrome, 0, .014, -.004, -.45 + (k % 3 === 1 ? .9 : 0));
+    hmPiece(gx, new THREE.TorusGeometry(.016, .0025, 6, 14, Math.PI), M.metal, 0, .005, 0, 0, Math.PI / 2, 0);
+    hmVoyant(db, k % 3 === 1 ? M.ambre : M.vert, x + .025, .046, .15, .008);
+  }
+  hmPiece(db, hmBoite(.07, .02, .2, .008, 2), M.toleF, 0, .035, 0);
+  [M.rouge, M.ambre, M.cyan].forEach((m, k) => hmVoyant(db, m, 0, .05, -.06 + k * .06, .022));
+  for (const s of [-1, 1]){
+    for (let k = 0; k < 5; k++) hmPiece(db, hmBoite(.05, .008, .012, .003, 2), M.renfort, s * .45, .03, -.12 + k * .05);
+    for (const z of [-.19, .19]) hmVis(db, M, s * .46, .03, z, 0);
+    hmCable(db, [[s * .3, .0, -.24], [s * .42, -.04, -.28], [s * .5, -.1, -.2]], .009, s > 0 ? M.cableR : M.cable);
+  }
   // Vitre : saletés et rayures
   const vt = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .95), hmMat({ map:hmTexVitre(), transparent:true, opacity:.3, blending:THREE.AdditiveBlending, depthWrite:false }, THREE.MeshBasicMaterial));
   vt.position.set(0, -.12, -1.0); hbRoot.add(vt); HM.neufs.push(vt); HM.vitre = vt;

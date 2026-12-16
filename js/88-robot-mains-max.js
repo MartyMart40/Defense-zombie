@@ -16,7 +16,7 @@ const HMM = {
   R:.0175,               // rayon de la poignée (3,5 cm : celle du modèle modeles/main-gantee.glb)
   gamma:.42,             // biais de la poignée dans la paume (rad)
   hautPoignee:.2,        // centre de la prise au-dessus du pivot de la manette
-  inclinaison:-.12,      // la manette penche vers l'avant
+  inclinaison:-.3,       // la manette penche vers l'avant (l'avant-bras descend vers le pilote)
   doigts:[ // x, y, z de la jointure, rayon, longueurs des 3 phalanges
     { x:-.0285, y:-.001, z:-.091, r:.0099, L:[.042, .026, .021] },
     { x:-.0095, y:.000,  z:-.095, r:.0102, L:[.046, .029, .022] },
@@ -24,7 +24,7 @@ const HMM = {
     { x:.0275,  y:-.003, z:-.083, r:.0087, L:[.034, .021, .019] }
   ],
   psi:-.5,               // la main tourne autour de la poignée : le dos vers le pilote
-  penche:.22,            // la poignée penche vers l'intérieur
+  penche:.4,             // la poignée penche vers l'intérieur
   serre:.07,             // flexion de plus en courant (rad par jointure)
   pouce:[-.014, .028, -.012, -.008, .014, -.007, -.003, -.006, -.004],   // décalages du pouce (le long de l'axe, vers le poignet, vers le dos)
   tir:.28                // flexion de l'index qui presse la gâchette
@@ -218,7 +218,7 @@ function hmPouce(o, k){
 // Main droite telle quelle, main gauche par le miroir du groupe de la manette. Le nœud « poignee » (axe z) est posé sur
 // l'axe de la manette ; pose « serre » figée, « presse » mêlée au tir. Les objets du chargeur sont créés pendant que
 // Math.random est prêté à mon générateur (seulement pour les appels qui viennent de lib/three-gltf.js).
-const HMG = { etat:'rien', buf:null, prom:null, angle:-2.9, sens:1, haut:0, ech:1, presse:.0 };
+const HMG = { etat:'rien', buf:null, prom:null, angle:-2.6, sens:1, haut:0, ech:1, presse:.0 };
 function hmGlbVersion(){ const sc = document.querySelector('script[src*="88-robot-mains-max"]'), m = sc && /\?v=[0-9]+/.exec(sc.getAttribute('src')); return m ? m[0] : ''; }
 function hmGlbCharger(){
   if (HMG.prom) return HMG.prom;
@@ -274,7 +274,7 @@ function hmGlbMains(H){
   if (HMG.etat !== 'pret') return;
   H.glbFait = true;
   const jeton = H.mains;
-  Promise.all(H.mains.map(() => hmGlbParse())).then(gs => {
+  hmGlbParse().then(g1 => hmGlbParse().then(g2 => [g1, g2])).then(gs => {   // l'une après l'autre (Math.random prêté une seule fois à la fois)
     if (H.mains !== jeton || !H.pret) return;   // le maximum a été éteint entre-temps
     hmCalme(() => H.mains.forEach((o, i) => hmGlbPoser(o, gs[i], H)));
     H.glbPret = true; H.envK = null;

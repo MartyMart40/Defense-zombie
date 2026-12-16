@@ -124,7 +124,7 @@ OSD = {o[0]: o for o in OS}
 BI = {n: i for i, n in enumerate(NOMS)}
 J = {n: np.array(OSD[n][1], float) for n in NOMS}
 Q_ = {n: np.array(OSD[n][2], float) for n in NOMS}
-H = np.array((0, -1.32, 7.78))    # centre du crâne
+H = np.array((0, -1.42, 7.6))    # centre du crâne
 
 # ---------------------------------------------------------------- primitives de chair (forme de base)
 # chaque primitive : (fonction, centre de tri, rayon de tri, douceur k, os)
@@ -152,21 +152,24 @@ masse((0.75, -0.95, 6.45), (0.75, 0.45, 0.6), 0.3, 'torse')             # pector
 masse((-0.8, -0.95, 6.45), (0.8, 0.5, 0.62), 0.3, 'torse')
 masse((0, 0.45, 6.4), (1.55, 0.85, 1.3), 0.45, 'torse')                 # dos et dorsaux
 masse((0, 0.3, 7.6), (1.55, 0.95, 0.85), 0.5, 'torse')                  # bosse des trapèzes
-masse((0.2, 0.55, 8.05), (0.9, 0.6, 0.45), 0.4, 'torse')                # bosse qui dépasse la tête
+masse((0.15, 0.5, 8.1), (1.0, 0.65, 0.5), 0.45, 'torse')                # bosse qui dépasse la tête
+masse((0.9, 0.05, 7.55), (0.75, 0.65, 0.4), 0.35, 'torse', rot((0, 1, 0), -25))   # trapèzes en pente vers les épaules
+masse((-0.95, 0.05, 7.6), (0.8, 0.68, 0.42), 0.35, 'torse', rot((0, 1, 0), 25))
 masse((0, -0.75, 7.05), (0.75, 0.55, 0.5), 0.35, 'torse')               # gorge, sous la mâchoire
 # épaules (deltoïdes) : la droite plus grosse
-masse((1.95, -0.2, 7.55), (0.95, 0.9, 0.8), 0.4, 'bras_G')
-masse((-2.15, -0.15, 7.6), (1.15, 1.05, 0.95), 0.45, 'bras_D')
+masse((1.95, -0.2, 7.45), (0.85, 0.85, 0.85), 0.5, 'bras_G', rot((0, 1, 0), -20))
+masse((-2.2, -0.15, 7.5), (1.05, 1.0, 1.05), 0.55, 'bras_D', rot((0, 1, 0), 20))
 # bras gauche (normal)
 membre(J['bras_G'], J['avantbras_G'], 0.55, 0.43, 0.25, 'bras_G')
 masse((2.3, -0.75, 6.0), (0.45, 0.42, 0.75), 0.25, 'bras_G', rot((1, 0, 0), -10))   # biceps
-membre(J['avantbras_G'], J['main_G'], 0.47, 0.3, 0.2, 'avantbras_G')
-masse((2.5, -0.65, 4.6), (0.45, 0.42, 0.7), 0.25, 'avantbras_G')
+membre(J['avantbras_G'], J['main_G'], 0.47, 0.27, 0.15, 'avantbras_G')
+masse(J['avantbras_G'] + (0.05, 0.25, 0.05), (0.3, 0.28, 0.3), 0.15, 'avantbras_G')   # coude
+masse((2.5, -0.65, 4.65), (0.5, 0.45, 0.65), 0.18, 'avantbras_G')
 # main gauche : paume et doigts recourbés, griffes
-masse((2.55, -1.05, 3.05), (0.32, 0.36, 0.45), 0.15, 'main_G')
+masse((2.55, -1.05, 3.05), (0.38, 0.4, 0.5), 0.15, 'main_G')
 for i, dx in enumerate((-0.17, -0.05, 0.07, 0.19)):
     b0 = np.array((2.55 + dx * 0.9, -1.25, 2.78)); b1 = b0 + (0.02 * i - 0.03, -0.18, -0.38); b2 = b1 + (0, 0.15, -0.25)
-    membre(b0, b1, 0.1, 0.085, 0.06, 'main_G'); membre(b1, b2, 0.085, 0.07, 0.04, 'main_G')
+    membre(b0, b1, 0.12, 0.1, 0.06, 'main_G'); membre(b1, b2, 0.1, 0.08, 0.04, 'main_G')
 membre((2.3, -1.15, 3.1), (2.2, -1.42, 2.8), 0.12, 0.09, 0.08, 'main_G')    # pouce
 # bras droit (énorme), avant-bras soudé à la massue
 membre(J['bras_D'], J['avantbras_D'], 0.78, 0.62, 0.3, 'bras_D')
@@ -174,8 +177,8 @@ masse((-2.55, -0.85, 6.0), (0.7, 0.6, 0.95), 0.3, 'bras_D', rot((1, 0, 0), -12))
 masse((-3.0, 0.1, 5.9), (0.55, 0.55, 0.85), 0.3, 'bras_D')                   # triceps
 membre(J['avantbras_D'], J['main_D'], 0.72, 0.62, 0.25, 'avantbras_D')
 masse((-2.9, -0.7, 4.2), (0.75, 0.7, 0.9), 0.3, 'avantbras_D')
-CLUB = np.array((-2.95, -1.15, 2.15))
-masse(CLUB + (0, 0.1, 0.35), (0.75, 0.7, 0.7), 0.35, 'main_D')               # chair qui avale les gravats
+CLUB = np.array((-3.0, -1.2, 1.95))
+masse(CLUB + (0, 0.1, 0.4), (0.85, 0.8, 0.8), 0.4, 'main_D')               # chair qui avale les gravats
 # jambes courtes et massives
 for s, n in ((1, 'G'), (-1, 'D')):
     membre(J['cuisse_' + n], J['tibia_' + n], 0.72, 0.52, 0.3, 'cuisse_' + n)
@@ -188,14 +191,16 @@ for s, n in ((1, 'G'), (-1, 'D')):
         membre((tx, -0.75, 0.25), (tx * 1.01, -1.12, 0.14), 0.15, 0.13, 0.08, 'pied_' + n)
 # tête petite, enfoncée entre les épaules
 masse(H, (0.5, 0.56, 0.5), 0.25, 'tete')                                     # crâne
-masse(H + (0, -0.44, 0.13), (0.5, 0.2, 0.15), 0.12, 'tete')                  # arcade
+for s in (1, -1):                                                           # arcades en colère, plus basses au milieu
+    masse(H + (s * 0.2, -0.44, 0.1), (0.27, 0.17, 0.12), 0.1, 'tete', rot((0, 1, 0), s * 20))
+masse(H + (0, -0.6, -0.08), (0.13, 0.12, 0.13), 0.08, 'tete')               # nez écrasé
 masse(H + (0, -0.36, -0.2), (0.4, 0.32, 0.2), 0.15, 'tete')                  # mâchoire du haut
 masse(H + (0.3, -0.38, -0.05), (0.15, 0.15, 0.13), 0.1, 'tete')              # pommettes
 masse(H + (-0.3, -0.38, -0.05), (0.15, 0.15, 0.13), 0.1, 'tete')
 # mâchoire du bas : lourde, en avant
 for s in (1, -1):
-    membre(H + (s * 0.38, -0.15, -0.18), H + (s * 0.22, -0.62, -0.46), 0.17, 0.15, 0.1, 'machoire')
-masse(H + (0, -0.6, -0.48), (0.33, 0.2, 0.16), 0.12, 'machoire')
+    membre(H + (s * 0.42, -0.15, -0.18), H + (s * 0.26, -0.64, -0.48), 0.19, 0.17, 0.1, 'machoire')
+masse(H + (0, -0.64, -0.5), (0.38, 0.22, 0.18), 0.12, 'machoire')
 
 def chair_base(P, complet=False):
     """Union douce des primitives de chair. complet : rend aussi la distance par os."""
@@ -259,7 +264,7 @@ def repere(n, spin=0.0):
 
 # ---------------------------------------------------------------- 2. détails placés sur la surface
 DUR = []      # plaques et gravats : (centre, demi-tailles, rayon de coin, R, genre, os)
-def plaque(T, dir_, h, genre, spin=0.0, enfonce=0.35, r=0.04):
+def plaque(T, dir_, h, genre, spin=0.0, enfonce=0.5, r=0.04):
     p, n = surface_pres(T, dir_)
     R = repere(n, spin)
     c = p - n * h[2] * (2 * enfonce - 1)
@@ -268,8 +273,8 @@ def plaque(T, dir_, h, genre, spin=0.0, enfonce=0.35, r=0.04):
 
 ANCRES = []   # pour les barres d'armature : (point, normale, os)
 def ancre(p, n): ANCRES.append((np.array(p), np.array(n), os_pres(p)))
-for args in [((1.95, -0.2, 8.35), (0.3, 0, 1), (0.6, 0.5, 0.11), 'beton', 20),        # dalle sur l'épaule gauche
-             ((-2.2, -0.1, 8.55), (-0.3, 0, 1), (0.68, 0.58, 0.13), 'beton', -15),    # dalle sur la grosse épaule
+for args in [((2.55, -0.2, 7.9), (1, 0, 0.7), (0.5, 0.42, 0.12), 'beton', 20, 0.55),        # dalle sur l'épaule gauche
+             ((-2.85, -0.1, 7.95), (-1, 0, 0.6), (0.62, 0.5, 0.14), 'beton', -15, 0.55),    # dalle sur la grosse épaule
              ((0.25, 1.25, 6.5), (0, 1, 0.2), (0.75, 0.62, 0.12), 'beton', 8),       # grande dalle dans le dos
              ((-0.75, -1.45, 6.15), (-0.2, -1, 0), (0.42, 0.5, 0.1), 'beton', 12),    # poitrine, côté droit
              ((1.15, -0.9, 2.75), (0.3, -1, 0), (0.33, 0.42, 0.09), 'beton', -5),     # cuisse gauche
@@ -282,14 +287,14 @@ for args in [((1.95, -0.2, 8.35), (0.3, 0, 1), (0.6, 0.5, 0.11), 'beton', 20),  
     if args[3] == 'beton' or gen.random() < 0.5: ancre(p, n)
 
 # massue de gravats autour de la main droite
-for i in range(16):
-    u = nrm(gen.normal(size=3)); u[2] *= 0.8
-    c = CLUB + u * gen.uniform(0.35, 0.75)
-    h = gen.uniform(0.2, 0.42, 3)
+for i in range(22):
+    u = nrm(gen.normal(size=3)); u[2] *= 0.85
+    c = CLUB + u * gen.uniform(0.45, 0.95)
+    h = gen.uniform(0.25, 0.5, 3)
     R = rot(nrm(gen.normal(size=3)), gen.uniform(0, 180))
     DUR.append((c, h, gen.uniform(0.02, 0.06), R, 'beton' if i % 5 else 'fer', 'main_D'))
 for k in range(5):
-    u = nrm(gen.normal(size=3) + (0, -0.3, -0.2)); ANCRES.append((CLUB + u * 0.7, u, 'main_D'))
+    u = nrm(gen.normal(size=3) + (0, -0.3, -0.2)); ANCRES.append((CLUB + u * 0.95, u, 'main_D'))
 # bosse du dos : bouquet de barres qui sortent
 for k in range(6):
     p, n = surface_pres((gen.uniform(-0.9, 0.9), gen.uniform(0.5, 1.0), gen.uniform(7.7, 8.3)), (0, 0.6, 1))
@@ -315,7 +320,7 @@ for T, dir_, L in [((2.45, -0.9, 6.2), (0.3, -1, 0), 0.5), ((-0.75, -1.4, 4.4), 
     p, n = surface_pres(T, dir_)
     t = nrm(np.cross(n, nrm(gen.normal(size=3))))
     R = np.stack([t, np.cross(n, t), n], 1)
-    PLAIES.append((p + n * 0.03, np.array((L, 0.085, 0.16)), R))
+    PLAIES.append((p + n * 0.03, np.array((L, 0.06, 0.18)), R))
 # cœur : cavité dans la poitrine, cœur lumineux derrière des côtes
 pc, nc = surface_pres((0, -1.6, 6.0), (0, -1, 0))
 COEUR = pc - nc * 0.25
@@ -332,7 +337,7 @@ for i in gen.choice(cand, 70, replace=False):
     r = gen.uniform(0.05, 0.15)
     PUST.append((Vg[i] + Ng[i] * r * 0.15, r, gen.random() < 0.18))
 # yeux et dents
-YEUX = [H + (s * 0.19, -0.5, 0.02) for s in (1, -1)]
+YEUX = [H + (s * 0.19, -0.46, 0.0) for s in (1, -1)]
 DENTS = []
 for i in range(7):          # dents du haut : vers le bas, en arc
     a = (i - 3) / 3.0
@@ -343,6 +348,14 @@ for i in range(6):          # dents du bas : vers le haut, deux crocs
     b = H + (a * 0.27, -0.72 + abs(a) * 0.12, -0.42)
     L = 0.2 if abs(a) > 0.9 else 0.08
     DENTS.append((b - (0, 0, 0.06), b + (0, -0.03, L), 0.045 if L > 0.1 else 0.035, 'machoire'))
+
+# plis de graisse et de muscles : disques minces, creusés seulement près de la surface
+PLIS = [((0, -0.7, 4.0), (1.4, 1.2, 0.045), rot((1, 0, 0), -12)),       # sous la bedaine
+        ((0, -0.8, 5.25), (1.4, 1.2, 0.04), rot((1, 0, 0), 10)),        # sous les pectoraux
+        ((0, -1.3, 6.2), (0.035, 0.5, 0.55), None),                     # entre les pectoraux
+        ((0, 0.9, 5.4), (0.03, 0.6, 1.4), None),                        # colonne dans le dos
+        ((2.3, -0.6, 5.35), (0.6, 0.6, 0.04), None),                    # pli du coude
+        ((-2.85, -0.65, 5.1), (0.8, 0.8, 0.045), None)]
 
 def blessures(P):
     d = np.full(len(P), 10.0, np.float32)
@@ -357,7 +370,10 @@ def champ(P, complet=False):
     P = P.astype(np.float32)
     base, parOs = chair_base(P, complet)
     # chair boursouflée : grosses bosses et plis
-    chair = base - 0.11 * (fbm(P, 0.9, 3) - 0.5) - 0.035 * (fbm(P, 3.5, 2) - 0.5)
+    chair = base - 0.12 * (fbm(P, 0.9, 3) - 0.5) - 0.06 * (fbm(P, 2.2, 2) - 0.5)
+    for c, r, Rp in PLIS:
+        g_ = smax(ellip(P, c, r, Rp), -(base + 0.09), 0.03)
+        chair = smax(chair, -g_, 0.05)
     for c, r, glow in PUST:
         m = ((P - c) ** 2).sum(1) < (r + 0.2) ** 2
         if m.any():
@@ -375,7 +391,8 @@ def champ(P, complet=False):
     # bouche : fente entre les deux mâchoires ; orbites
     fente = rbox(P, H + (0, -0.55, -0.335), (0.3, 0.3, 0.035), 0.03)
     chair = smax(chair, -fente, 0.03)
-    for e in YEUX: chair = smax(chair, -(np.linalg.norm(P - e, axis=1) - 0.12), 0.04)
+    for e in YEUX: chair = smax(chair, -(np.linalg.norm(P - e, axis=1) - 0.1), 0.04)
+    for s in (1, -1): chair = smax(chair, -(np.linalg.norm(P - (H + (s * 0.055, -0.7, -0.13)), axis=1) - 0.035), 0.02)   # narines
     # os : côtes, dents, griffes
     osd = np.full(len(P), 10.0, np.float32)
     for a, b in COTES: osd = smin(osd, capsule(P, a, b, 0.06, 0.06), 0.03)
@@ -385,7 +402,7 @@ def champ(P, complet=False):
         osd = np.minimum(osd, cone_pointe(P, b2 - nrm(b2 - b1) * 0.04, b2 + nrm(b2 - b1) * 0.14, 0.06))
     coeur = np.linalg.norm(P - COEUR, axis=1) - 0.27
     coeur = coeur - 0.03 * (bruit(P, 9.0) - 0.5)
-    yeux = np.minimum(*[np.linalg.norm(P - e, axis=1) - 0.065 for e in YEUX])
+    yeux = np.minimum(*[np.linalg.norm(P - e, axis=1) - 0.05 for e in YEUX])
     tout = np.minimum(np.minimum(chair, dur), np.minimum(osd, np.minimum(coeur, yeux)))
     tout = smax(tout, -P[:, 2], 0.02)
     if not complet:
@@ -394,9 +411,9 @@ def champ(P, complet=False):
     pust_glow = np.zeros(len(P), np.float32)
     for c, r, glow in PUST:
         if glow: pust_glow = np.maximum(pust_glow, sstep(r + 0.05, r * 0.3, np.linalg.norm(P - c, axis=1)))
-    plaie = np.maximum(sstep(0.06, -0.01, bl), sstep(0.04, 0.0, yeux)) * (chair <= dur + 0.01)
+    plaie = np.maximum(sstep(0.015, -0.03, bl), sstep(0.04, 0.0, yeux)) * (chair <= dur + 0.01)
     plaie = np.maximum(plaie, 0.7 * pust_glow)
-    sang = np.maximum(sstep(0.35, 0.0, bl), sstep(0.3, 0.0, cav))
+    sang = np.maximum(sstep(0.22, 0.0, bl), sstep(0.25, 0.0, cav))
     sang = np.maximum(sang, sstep(0.12, 0.0, dur - 0.05) * 0.6)    # chair à vif autour des plaques
     beton = (dur_dist(P, 'beton') <= np.minimum(chair, osd) + 0.005).astype(np.float32)
     fer = (dur_dist(P, 'fer') <= np.minimum(chair, osd) + 0.005).astype(np.float32)
@@ -574,17 +591,19 @@ n_moyen = N.bruit(Pm, 2.6, 5, 0.6)
 n_fin = N.bruit(Pm, 14.0, 6, 0.65)
 n_pore = N.bruit(Pm, 70.0, 3, 0.5)
 # veines : crêtes d'un bruit
-vn = N.bruit(Pm, 3.2, 3, 0.55)
-veine = N.lisse(N.m('SUBTRACT', 1.0, N.m('ABSOLUTE', N.m('SUBTRACT', N.m('MULTIPLY', vn, 2.0), 1.0))), 0.9, 0.975)
+vn = N.bruit(Pm, 1.8, 4, 0.55)
+veine = N.lisse(N.m('SUBTRACT', 1.0, N.m('ABSOLUTE', N.m('SUBTRACT', N.m('MULTIPLY', vn, 2.0), 1.0))), 0.955, 0.99)
 veine = N.m('MULTIPLY', veine, chair)
 # plis de la chair : bords de cellules
-pli = N.m('SUBTRACT', 1.0, N.lisse(N.voronoi(Pm, 3.5), 0.0, 0.06))
+pli = N.m('SUBTRACT', 1.0, N.lisse(N.voronoi(Pm, 1.6), 0.0, 0.04))
 # couleurs
-c_chair = N.mix(n_grand, srgb('#4f5a3e'), srgb('#6c6e4c'))
-c_chair = N.mix(N.lisse(n_moyen, 0.55, 0.72), c_chair, srgb('#5b4250'))            # meurtrissures violacées
-c_chair = N.mix(N.m('MULTIPLY', N.lisse(n_moyen, 0.25, 0.12), 0.8), c_chair, srgb('#8a8248'))   # jaunâtre, pus
-c_chair = N.mix(N.m('MULTIPLY', veine, 0.85), c_chair, srgb('#2c2234'))
-c_chair = N.mix(N.m('MULTIPLY', pli, 0.5), c_chair, srgb('#2c2a22'))
+c_chair = N.mix(n_grand, srgb('#3c4234'), srgb('#5e5846'))
+c_chair = N.mix(N.lisse(n_moyen, 0.55, 0.72), c_chair, srgb('#4a3242'))            # meurtrissures violacées
+c_chair = N.mix(N.m('MULTIPLY', N.lisse(n_moyen, 0.25, 0.12), 0.8), c_chair, srgb('#6e6638'))   # jaunâtre, pus
+c_chair = N.mix(N.m('MULTIPLY', veine, 0.6), c_chair, srgb('#3a2838'))
+sepz = N.n.new('ShaderNodeSeparateXYZ'); N.l.new(Pm, sepz.inputs[0])
+boue = N.m('MULTIPLY', N.lisse(sepz.outputs[2], 1.6, 0.2), N.m('ADD', 0.5, N.m('MULTIPLY', n_moyen, 0.6)))
+c_chair = N.mix(boue, c_chair, srgb('#2e2a22'))
 c_vif = N.mix(n_fin, srgb('#5a1712'), srgb('#8c2a1c'))
 c_chair = N.mix(Sg, c_chair, c_vif)
 c_chair = N.mix(Pl, c_chair, srgb('#ffb050'))
@@ -592,7 +611,7 @@ c_beton = N.mix(n_fin, srgb('#6e6b64'), srgb('#98948a'))
 c_beton = N.mix(N.lisse(n_pore, 0.6, 0.66), c_beton, srgb('#4a4842'))
 c_beton = N.mix(N.m('MULTIPLY', N.lisse(n_moyen, 0.5, 0.8), 0.7), c_beton, srgb('#3e3428'))   # crasse, sang séché
 rouille = N.lisse(N.m('ADD', n_moyen, N.m('MULTIPLY', n_fin, 0.3)), 0.5, 0.62)
-c_fer = N.mix(rouille, srgb('#3c3d40'), N.mix(n_fin, srgb('#5c2e18'), srgb('#8a4a22')))
+c_fer = N.mix(rouille, srgb('#36373a'), N.mix(n_fin, srgb('#3e2214'), srgb('#6a3a1c')))
 c_os = N.mix(n_fin, srgb('#9c9070'), srgb('#c8bc98'))
 c_os = N.mix(N.lisse(n_moyen, 0.55, 0.8), c_os, srgb('#6a4a30'))
 col = N.mix(beton, c_chair, c_beton)
@@ -613,7 +632,7 @@ em = N.m('MAXIMUM', N.m('MULTIPLY', Pl, N.m('ADD', 0.6, N.m('MULTIPLY', n_fin, 0
 h = N.m('MULTIPLY', n_fin, 0.012)
 h = N.m('ADD', h, N.m('MULTIPLY', n_pore, 0.0025))
 h = N.m('ADD', h, N.m('MULTIPLY', veine, 0.006))
-h = N.m('SUBTRACT', h, N.m('MULTIPLY', pli, 0.01))
+h = N.m('SUBTRACT', h, N.m('MULTIPLY', pli, 0.006))
 h = N.m('MULTIPLY', h, chair)
 hb = N.m('MULTIPLY', N.m('ADD', N.m('MULTIPLY', n_pore, 0.008), N.m('MULTIPLY', N.lisse(n_fin, 0.62, 0.72), -0.01)), beton)
 hf = N.m('MULTIPLY', N.m('MULTIPLY', rouille, N.m('MULTIPLY', n_pore, 0.004)), fer)
@@ -670,12 +689,13 @@ def rendre(cam, cam_d, nom, pos, cible, focale):
     note('aperçu', nom)
 
 VUES = [('face', (-7, -22, 6), (-0.3, 0, 4.4), 45), ('trois-quarts', (14, -17, 7), (-0.3, 0, 4.4), 45),
-        ('dos', (6, 20, 8), (0, 0, 4.6), 45), ('tete', (-2.5, -7.5, 8.0), (0, -1.2, 7.4), 50)]
+        ('tete', (-2.5, -7.5, 7.8), (0, -1.3, 7.3), 50)]
 if RAPIDE:
     if APERCUS:
         os.makedirs(APERCUS, exist_ok=True)
         cam, cam_d = preparer_apercus()
-        for nom, pos, cible, f in VUES: rendre(cam, cam_d, 'forme-' + nom, pos, cible, f)
+        for nom, pos, cible, f in VUES:
+            rendre(cam, cam_d, "forme-" + nom, pos, cible, f)
     note('fini (rapide)')
     sys.exit(0)
 
@@ -1048,7 +1068,7 @@ if APERCUS:
     cam, cam_d = preparer_apercus()
     arm.animation_data.action = ACTIONS['marche']; scene.frame_set(1)
     for nom, pos, cible, f in VUES: rendre(cam, cam_d, nom, pos, cible, f)
-    for nom, fr in (('frappe', 15), ('rugit', 26), ('mort', 34)):
+    for nom, fr in (('frappe', 25), ('mort', 34)):
         arm.animation_data.action = ACTIONS[nom]; scene.frame_set(fr)
         rendre(cam, cam_d, 'anim-%s-%d' % (nom, fr), (16, -18, 7), (0, 0, 3.8), 40)
     arm.animation_data.action = ACTIONS['mort']; scene.frame_set(96)

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai de modèle : Titan</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #12141a; color: #d8dde3; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; left: 12px; top: 10px; max-width: 64ch; line-height: 1.4; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #boutons { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #222831; color: #e8ecf0; border: 1px solid #3a4350; border-radius: 6px; padding: 8px 12px; font: inherit; }
+  button:active { background: #303846; }
+</style>
+</head>
+<body>
+<div id="info">Titan généré par Blender (outils/blender/titan.py). Chargement...</div>
+<div id="boutons">
+  <button data-a="marche">Marche</button>
+  <button data-a="frappe">Frappe</button>
+  <button data-a="rugit">Rugit</button>
+  <button data-a="touche">Touche</button>
+  <button data-a="mort">Mort</button>
+  <button data-a="couronne">Couronne</button>
+  <button data-a="tourne">Tourner</button>
+</div>
+<script src="../lib/three.min.js"></script>
+<script src="../lib/three-gltf.js"></script>
+<script>
+'use strict';
+// Page d'essai autonome : charge modeles/titan.glb dans Three.js r128 (matériaux physiques, lumière de soir, ACES),
+// à côté d'un homme de 1,80 m et d'une silhouette du robot du joueur (habitacle à 5,4 m, comme MECH_CAM.y).
+// Paramètres pour les captures : ?anim=marche, ?fige=mort:1 (fraction de la durée), ?angle=30 (degrés), ?pres=1 (tête).
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const info = document.getElementById('info');
+  const ETAT = window.ETAT = { charge: false, erreur: null, animations: [], triangles: 0, os: 0, appels: 0, images: 0 };
+
+  const rendu = new THREE.WebGLRenderer({ antialias: true });
+  rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  rendu.setSize(innerWidth, innerHeight);
+  rendu.outputEncoding = THREE.sRGBEncoding;
+  rendu.toneMapping = THREE.ACESFilmicToneMapping;
+  rendu.toneMappingExposure = 1.05;
+  rendu.physicallyCorrectLights = true;
+  rendu.shadowMap.enabled = true;
+  rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(rendu.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x2a2830);
+  scene.fog = new THREE.Fog(0x2a2830, 40, 140);
+  const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 300);
+
+  // Lumière de soir : soleil bas orangé, ciel bleu-gris, contre-jour froid
+  scene.add(new THREE.HemisphereLight(0x8c98b0, 0x3a2e26, 0.9));
+  const soleil = new THREE.DirectionalLight(0xffb27a, 3.4);
+  soleil.position.set(-14, 9, 16);
+  soleil.castShadow = true;
+  soleil.shadow.mapSize.set(2048, 2048);
+  Object.assign(soleil.shadow.camera, { left: -12, right: 12, top: 14, bottom: -4, near: 1, far: 60 });
+  soleil.shadow.bias = -0.0005; soleil.shadow.normalBias = 0.03;
+  scene.add(soleil);
+  const contre = new THREE.DirectionalLight(0x9fb8ff, 1.6);
+  contre.position.set(8, 10, -14);
+  scene.add(contre);
+
+  // Sol (asphalte sombre) et quadrillage d'un mètre
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x2b2a2c, roughness: 0.92 }));
+  sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; scene.add(sol);
+  const grille = new THREE.GridHelper(40, 40, 0x555560, 0x3a3a42); grille.position.y = 0.01; scene.add(grille);
+
+  // Repères d'échelle : un homme de 1,80 m, le robot du joueur (habitacle à 5,4 m)
+  const gris = new THREE.MeshStandardMaterial({ color: 0x8a96a8, roughness: 0.6 });
+  const homme = new THREE.Group();
+  const corps = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.9, 12), gris); corps.position.y = 1.05; homme.add(corps);
+  const tete = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), gris); tete.position.y = 1.68; homme.add(tete);
+  [-0.1, 0.1].forEach(function (x) { const j = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.6, 8), gris); j.position.set(x, 0.3, 0); homme.add(j); });
+  homme.position.set(4.6, 0, 1.5); homme.traverse(function (o) { if (o.isMesh) o.castShadow = true; }); scene.add(homme);
+  const acier = new THREE.MeshStandardMaterial({ color: 0x59616c, roughness: 0.5, metalness: 0.6 });
+  const robot = new THREE.Group();
+  function boite(sx, sy, sz, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), acier); m.position.set(x, y, z); m.castShadow = true; robot.add(m); return m; }
+  boite(2.6, 1.8, 2.4, 0, 5.3, 0);           // habitacle (yeux à 5,4 m)
+  boite(1.4, 0.25, 0.1, 0, 5.4, 1.22).material = new THREE.MeshStandardMaterial({ color: 0x223344, emissive: 0x335577, roughness: 0.2 });
+  boite(2.2, 1.0, 1.6, 0, 4.0, 0);           // bassin
+  [-1, 1].forEach(function (s) { boite(0.6, 2.0, 0.7, s * 0.95, 2.6, 0); boite(0.5, 1.6, 0.6, s * 0.95, 0.9, 0.2); boite(0.9, 0.25, 1.5, s * 0.95, 0.12, 0.35); boite(0.6, 0.6, 2.0, s * 1.7, 5.0, 0.6); });
+  robot.position.set(-8, 0, 3); robot.rotation.y = 0.5; scene.add(robot);
+
+  let titan = null, melangeur = null, clips = {}, couronne = null, coeurRep = null, matsLueur = [];
+  let tourne = !Q.has('angle'), angle = Q.has('angle') ? parseFloat(Q.get('angle')) * Math.PI / 180 : 0.5;
+  const pres = Q.has('pres');
+
+  new THREE.GLTFLoader().load('../modeles/titan.glb', function (gltf) {
+    titan = gltf.scene;
+    titan.traverse(function (o) {
+      if (o.isMesh) {
+        o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+        ETAT.triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        ms.forEach(function (m) { if (/plaies|coeur|lueur/.test(m.name) && matsLueur.indexOf(m) < 0) matsLueur.push(m); });
+      }
+      if (o.isBone) ETAT.os++;
+    });
+    couronne = titan.getObjectByName('couronne');
+    coeurRep = titan.getObjectByName('coeur');
+    scene.add(titan);
+    melangeur = new THREE.AnimationMixer(titan);
+    gltf.animations.forEach(function (c) { clips[c.name] = c; ETAT.animations.push(c.name + ' (' + c.duration.toFixed(2) + ' s)'); });
+    ETAT.materiaux = [];
+    titan.traverse(function (o) { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (ETAT.materiaux.indexOf(m.name) < 0) ETAT.materiaux.push(m.name); }); });
+    ETAT.couronne = !!couronne; ETAT.coeur = !!coeurRep;
+    ETAT.charge = true;
+    if (Q.has('sans-couronne') && couronne) couronne.visible = false;
+    if (Q.has('fige')) { const p = Q.get('fige').split(':'); figer(p[0], parseFloat(p[1] || '0')); }
+    else jouer(Q.get('anim') || 'marche', true);
+  }, undefined, function (e) {
+    ETAT.erreur = String(e && e.message || e);
+    info.textContent = 'Erreur de chargement : ' + ETAT.erreur;
+  });
+
+  function figer(nom, f) {
+    melangeur.stopAllAction();
+    const a = melangeur.clipAction(clips[nom]);
+    a.reset(); a.play(); a.paused = true; a.time = clips[nom].duration * f;
+    melangeur.update(0);
+  }
+  function jouer(nom, boucle) {
+    if (!clips[nom]) return;
+    melangeur.stopAllAction();
+    const a = melangeur.clipAction(clips[nom]);
+    a.reset(); a.setLoop(boucle ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.play();
+  }
+  document.getElementById('boutons').addEventListener('click', function (ev) {
+    const a = ev.target && ev.target.dataset.a; if (!a || !melangeur) return;
+    if (a === 'tourne') { tourne = !tourne; return; }
+    if (a === 'couronne') { if (couronne) couronne.visible = !couronne.visible; return; }
+    jouer(a, a === 'marche');
+  });
+  addEventListener('resize', function () {
+    cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); rendu.setSize(innerWidth, innerHeight);
+  });
+
+  const horloge = new THREE.Clock();
+  let t = 0;
+  (function image() {
+    requestAnimationFrame(image);
+    const dt = Math.min(horloge.getDelta(), 0.05); t += dt;
+    if (melangeur) melangeur.update(dt);
+    // les plaies et le cœur battent (comme le jeu pourra le faire avec emissiveIntensity)
+    const bat = 0.75 + 0.45 * Math.pow(0.5 + 0.5 * Math.sin(t * 5.2), 3);
+    matsLueur.forEach(function (m) { m.emissiveIntensity = bat * (/coeur/.test(m.name) ? 2.2 : 1.4); });
+    if (tourne) angle += dt * 0.25;
+    const r = pres ? 7 : 22, cy = pres ? 7.6 : 4.4;
+    cam.position.set(Math.sin(angle) * r, pres ? 7.9 : 5.4, Math.cos(angle) * r);
+    cam.lookAt(0, cy, pres ? 0.8 : 0);
+    rendu.render(scene, cam);
+    ETAT.images++; ETAT.appels = rendu.info.render.calls;
+    if (ETAT.charge) info.textContent = 'Titan : ' + ETAT.triangles + ' triangles, ' + ETAT.os + ' os, ' + ETAT.appels + ' appels de dessin (toute la scène). Animations : ' + ETAT.animations.join(', ') + '. Repères : homme 1,80 m, robot (habitacle 5,4 m).';
+  })();
+})();
+</script>
+</body>
+</html>

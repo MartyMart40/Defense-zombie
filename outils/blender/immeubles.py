@@ -92,6 +92,7 @@ class Mod:
                 v.co = F.P(*q(a, d, b))
             ed = list({e for v in vs for e in v.link_edges})
             fs = {f for v in vs for f in v.link_faces}
+            for f in fs: f.material_index = MI[mat]          # avant le biseau : les faces du biseau copient leurs voisines
             ch = min(ch, (a1 - a0) * 0.45, (d1 - d0) * 0.45, (b1 - b0) * 0.45)
             o = bmesh.ops.bevel(s.bm, geom=ed, offset=ch, offset_type='OFFSET', segments=1, profile=0.5, affect='EDGES', clamp_overlap=True)
             fs |= set(o['faces'])
@@ -725,9 +726,9 @@ def tex_brique(h, w, Pu, Pv):
     bx = np.mod(uu, lb); by = V - rang * hc
     d = np.minimum(np.minimum(bx, lb - bx) - 0.005, np.minimum(by, hc - by) - 0.006)
     nr = int(round(Pv / hc))
-    T = GEN.uniform(0.84, 1.1, (nr, int(round(Pu / lb))))
-    T[GEN.random(T.shape) < 0.09] *= 0.72                       # briques brûlées
-    Tr = GEN.uniform(-0.04, 0.04, T.shape)                      # petit écart de teinte
+    T = GEN.uniform(0.88, 1.08, (nr, int(round(Pu / lb))))
+    T[GEN.random(T.shape) < 0.07] *= 0.78                       # briques brûlées
+    Tr = GEN.uniform(-0.015, 0.015, T.shape)                    # petit écart de teinte
     ton = T[rang % nr, bi]; tr = Tr[rang % nr, bi]
     nf = bruit(h, w, 1.2, 1.2); nm = bruit(h, w, 5, 5); ng = bruit(h, w, 60, 60)
     eclat = (bruit(h, w, 5, 5) > 1.5) & (d < 0.016)
@@ -738,8 +739,8 @@ def tex_brique(h, w, Pu, Pv):
     mortier = rgb(0.86, 0.85, 0.82) * (1 + 0.05 * nf)[..., None] * np.ones((h, w, 1))
     col = mortier + (base - mortier) * brique[..., None]
     coulure = np.clip(bruit(h, w, 140, 3.5), 0, None) * lisse(0.0, 1.0, ng + 0.6)
-    col *= (1 - 0.13 * coulure)[..., None]
-    col *= (1 - 0.06 * np.clip(ng, -1, 2))[..., None]
+    col *= (1 - 0.07 * coulure)[..., None]
+    col *= (1 - 0.05 * np.clip(ng, -1, 2))[..., None]
     rg = np.where(brique > 0.5, 0.84 + 0.05 * nm, 0.95)
     return col, rg, np.zeros((h, w)), H
 
@@ -755,7 +756,7 @@ def tex_crepi(h, w, Pu, Pv):
     sale = 1 - 0.32 * (1 - lisse(0.0, 0.65, V)) * (0.7 + 0.3 * lisse(-1, 1, n2))   # éclaboussures en bas
     col *= sale[..., None]
     coulure = np.clip(bruit(h, w, 160, 4), 0, None) * lisse(0.3, 1.2, ng)
-    col *= (1 - 0.12 * coulure)[..., None]
+    col *= (1 - 0.07 * coulure)[..., None]
     col *= (1 - 0.25 * sillon)[..., None]
     rg = 0.9 + 0.04 * nf
     return col, rg, np.zeros((h, w)), H
@@ -766,8 +767,8 @@ def tex_beton(h, w, Pu, Pv):
     H = 0.0006 * nf + 0.0005 * n2 - 0.0018 * pores
     col = rgb(0.68, 0.67, 0.65) * (1 + 0.07 * ng + 0.03 * nf)[..., None] * np.ones((h, w, 1))
     col *= (1 - 0.45 * pores)[..., None]
-    coulure = np.clip(bruit(h, w, 70, 2.5), 0, None)
-    col *= (1 - 0.1 * coulure)[..., None]
+    coulure = np.clip(bruit(h, w, 70, 2.5), 0, None) * lisse(0.2, 1.4, ng)
+    col *= (1 - 0.06 * coulure)[..., None]
     rg = 0.86 + 0.05 * n2
     return col, rg, np.zeros((h, w)), H
 
@@ -826,19 +827,19 @@ def tex_bois(h, w, Pu, Pv):
 def tex_metal(h, w, Pu, Pv):
     U, V = grille(h, w, Pu, Pv)
     nf = bruit(h, w, 0.8, 0.8); nm = bruit(h, w, 5, 5); ng = bruit(h, w, 25, 25)
-    rouille = lisse(0.7, 1.5, ng + 0.4 * nm)
+    rouille = lisse(1.3, 2.1, ng + 0.4 * nm)
     traine = np.clip(bruit(h, w, 60, 2.0), 0, None) * lisse(0.0, 1.0, flou(rouille, 12) * 3)
     col = rgb(0.66, 0.67, 0.68) * (1 + 0.04 * nm + 0.02 * nf)[..., None] * np.ones((h, w, 1))
-    rc = rgb(0.42, 0.23, 0.12) * (1 + 0.2 * nf)[..., None]
+    rc = rgb(0.62, 0.40, 0.25) * (1 + 0.15 * nf)[..., None]
     col = col * (1 - rouille)[..., None] + rc * rouille[..., None]
-    col = col * (1 - 0.35 * traine)[..., None] + np.array([0.4, 0.24, 0.13]) * (0.35 * traine)[..., None]
+    col = col * (1 - 0.25 * traine)[..., None] + np.array([0.6, 0.42, 0.3]) * (0.25 * traine)[..., None]
     # rayures : traits fins où la peinture est partie
     ray = np.zeros((h, w))
-    for _ in range(60):
+    for _ in range(30):
         x, y = GEN.uniform(0, w), GEN.uniform(0, h); a = GEN.uniform(0, math.pi); L = GEN.uniform(10, 60)
         for t in np.linspace(0, L, int(L * 2)):
             ray[int(y + t * math.sin(a)) % h, int(x + t * math.cos(a)) % w] = 1
-    ray = np.clip(flou(ray, 0.6) * 2.5, 0, 1) * (1 - rouille)
+    ray = np.clip(flou(ray, 0.6) * 1.6, 0, 1) * (1 - rouille) * 0.7
     col = col * (1 - ray)[..., None] + np.array([0.8, 0.8, 0.8]) * ray[..., None]
     met = np.clip(ray, 0, 1)
     rg = 0.5 + 0.06 * nm + 0.4 * rouille - 0.2 * ray
@@ -995,8 +996,8 @@ FACTEURS = {
     'bardage':   dict(baseColorFactor=[0.60, 0.68, 0.74, 1]),
     'metal':     dict(baseColorFactor=[0.42, 0.45, 0.47, 1], metallicFactor=1.0),
     'cadre':     dict(baseColorFactor=[0.92, 0.90, 0.85, 1], metallicFactor=0.0),
-    'vitre':     dict(baseColorFactor=[0.05, 0.05, 0.055, 1], metallicFactor=0.0, roughnessFactor=0.06),
-    'vitre_allumee': dict(baseColorFactor=[0.05, 0.05, 0.05, 1], metallicFactor=0.0, roughnessFactor=0.06, emissiveFactor=[1.0, 0.9, 0.75]),
+    'vitre':     dict(baseColorFactor=[0.09, 0.09, 0.1, 1], metallicFactor=0.0, roughnessFactor=0.06),
+    'vitre_allumee': dict(baseColorFactor=[0.11, 0.1, 0.09, 1], metallicFactor=0.0, roughnessFactor=0.06, emissiveFactor=[1.0, 0.9, 0.75]),
     'interieur': dict(baseColorFactor=[0.05, 0.045, 0.04, 1]),
 }
 
@@ -1022,6 +1023,22 @@ def retouche(chemin):
         else:
             m.pop('emissiveFactor', None); m.pop('emissiveTexture', None)
         m.pop('extensions', None)
+    # une seule texture par image : les 11 matériaux partagent les 3 images de l'atlas
+    canon, remap = {}, {}
+    for i, t in enumerate(js.get('textures', [])):
+        k = (t.get('source'), t.get('sampler'))
+        remap[i] = canon.setdefault(k, len(canon))
+    js['textures'] = [dict(source=k[0], **({'sampler': k[1]} if k[1] is not None else {})) for k in canon]
+    def refaire(o):
+        if isinstance(o, dict):
+            if 'index' in o and len(o) <= 3 and set(o) <= {'index', 'texCoord', 'scale', 'strength'}:
+                o['index'] = remap[o['index']]
+            for v in o.values(): refaire(v)
+        elif isinstance(o, list):
+            for v in o: refaire(v)
+    for m in js.get('materials', []):
+        refaire(m)
+        m.pop('doubleSided', None)          # faces d'un seul côté : le dos des murs n'est jamais vu
     js['asset']['extras'] = dict(module=LM, rdc=HR, etage=HE, note='Dernier toit : façades modulaires (outils/blender/immeubles.py)')
     for cle in ('extensionsUsed', 'extensionsRequired'):
         if cle in js:

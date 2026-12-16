@@ -74,6 +74,7 @@
   const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x3a3028, 1); scene.add(hemi);
   const soleil = new THREE.DirectionalLight(0xffe2c0, 3); scene.add(soleil); scene.add(soleil.target);
   soleil.castShadow = true; soleil.shadow.mapSize.set(4096, 4096);
+  if (Q.has('capture')) soleil.shadow.mapSize.set(2048, 2048);
   Object.assign(soleil.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 400 });
   soleil.shadow.bias = -0.0004; soleil.shadow.normalBias = 0.05;
   const lampes = [];
@@ -136,8 +137,8 @@
     const nc = 1 + Math.floor(R() * 3);
     for (let k = 0; k < nc; k++) poser('cheminee', B, E(-W / 2 + 1, W / 2 - 1), haut, -E(2, PROF - 1.5), E(0, 3), 1, teinte);
     if (ne >= 2 && R() < 0.6) poser('edicule', B, E(-W / 2 + 2, W / 2 - 2), haut, -E(4, 7), choix([0, Math.PI / 2, Math.PI, -Math.PI / 2]), 1, teinte);
-    // volume du toit
-    corps.push(new THREE.Matrix4().compose(new THREE.Vector3(0, haut - 0.1, -PROF / 2 - 0.15), new THREE.Quaternion(), new THREE.Vector3(W - 0.1, 0.2, PROF - 0.2)).premultiply(B));
+    // volume plein derrière les façades (toit, ombre portée) : en retrait de 1,25 m pour laisser voir l'intérieur des fenêtres brisées
+    corps.push(new THREE.Matrix4().compose(new THREE.Vector3(0, haut / 2, -(1.25 + PROF) / 2), new THREE.Quaternion(), new THREE.Vector3(W - 0.1, haut, PROF - 1.25)).premultiply(B));
     return W;
   }
   function maison(cote, s0, nom) {
@@ -192,7 +193,7 @@
     });
     if (corps.length) {
       const toit = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x2e2c2a, roughness: 0.95 }), corps.length);
-      corps.forEach((m, i) => toit.setMatrixAt(i, m)); toit.receiveShadow = true; scene.add(toit); ETAT.maillages++;
+      corps.forEach((m, i) => toit.setMatrixAt(i, m)); toit.receiveShadow = true; toit.castShadow = true; scene.add(toit); ETAT.maillages++;
       ETAT.triangles += corps.length * 12;
     }
     ETAT.triangles = Math.round(ETAT.triangles);
@@ -202,10 +203,10 @@
     if (nuit) {
       dome.material.map = ciel('#02040a', '#101a2c', '#0c0d10');
       scene.fog = new THREE.FogExp2(0x0b0f18, 0.008);
-      hemi.color.set(0x5a6a90); hemi.groundColor.set(0x0c0a08); hemi.intensity = 0.25;
+      hemi.color.set(0x5a6a90); hemi.groundColor.set(0x0c0a08); hemi.intensity = 0.12;
       soleil.color.set(0x8aa0d0); soleil.intensity = 0.25; soleil.position.set(60, 90, 40);
-      lampes.forEach(l => { l.intensity = 900; }); tete.emissiveIntensity = 6;
-      rendu.toneMappingExposure = 1.25;
+      lampes.forEach(l => { l.intensity = 140; }); tete.emissiveIntensity = 6;
+      rendu.toneMappingExposure = 1.1;
     } else {
       dome.material.map = ciel('#3d6fb0', '#b9cfe6', '#8a8a86');
       scene.fog = new THREE.FogExp2(0xa9b8c8, 0.004);
@@ -216,6 +217,7 @@
     }
     soleil.target.position.set(0, 0, -75); soleil.position.add(new THREE.Vector3(0, 0, -75));
     dome.material.needsUpdate = true;
+    Object.values(MATS).forEach(m => { m.envMapIntensity = (/vitre/.test(m.name) ? 1.6 : 0.8) * (nuit ? 0.35 : 1); });
     const va = MATS['vitre_allumee'];
     if (va) va.emissiveIntensity = nuit ? 3.0 : 0.0;
     environnement();
@@ -243,8 +245,9 @@
 
   const horloge = new THREE.Clock();
   let n = 0;
+  const lent = Q.has('capture');      // captures en rendu logiciel : une image de temps en temps
   (function image() {
-    requestAnimationFrame(image);
+    if (lent) setTimeout(image, 2500); else requestAnimationFrame(image);
     const dt = Math.min(horloge.getDelta(), 0.05);
     if (tourne) angle += dt * 8;
     const yh = robot ? 5.2 : 1.7, z0 = Q.has('z') ? parseFloat(Q.get('z')) : -66;
@@ -252,7 +255,7 @@
     const a = angle * Math.PI / 180, tilt = Q.has('tilt') ? parseFloat(Q.get('tilt')) : 0.12;
     cam.lookAt(cam.position.x + Math.sin(a) * -10, yh + tilt * 10, z0 - Math.cos(a) * 10);
     rendu.render(scene, cam);
-    if (ETAT.charge && ++n % 10 === 0) {
+    if (ETAT.charge && (++n < 4 || n % 10 === 0)) {
       ETAT.appels = rendu.info.render.calls;
       info.textContent = 'Rue de 140 m assemblée avec modeles/immeubles.glb : ' + ETAT.instances + ' instances de modules, ' +
         ETAT.maillages + ' maillages instanciés, ' + ETAT.appels + ' appels de dessin par image (ombres comprises), ' +

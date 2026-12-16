@@ -218,7 +218,7 @@ function hmPouce(o, k){
 // Main droite telle quelle, main gauche par le miroir du groupe de la manette. Le nœud « poignee » (axe z) est posé sur
 // l'axe de la manette ; pose « serre » figée, « presse » mêlée au tir. Les objets du chargeur sont créés pendant que
 // Math.random est prêté à mon générateur (seulement pour les appels qui viennent de lib/three-gltf.js).
-const HMG = { etat:'rien', buf:null, prom:null, angle:-2.6, sens:1, haut:0, ech:1 };
+const HMG = { etat:'rien', buf:null, prom:null, angle:-1.45, sens:1, haut:0, ech:1 };
 function hmGlbVersion(){ const sc = document.querySelector('script[src*="88-robot-mains-max"]'), m = sc && /\?v=[0-9]+/.exec(sc.getAttribute('src')); return m ? m[0] : ''; }
 function hmGlbCharger(){
   if (HMG.prom) return HMG.prom;
@@ -260,6 +260,13 @@ function hmGlbPoser(o, gltf, H){
       if (c.skeleton) H.squelettes.push(c.skeleton);
     }
   });
+  // manche qui prolonge l'avant-bras coupé du modèle (au coude) jusque hors de l'écran
+  const ab = sc.getObjectByName('avantbras');
+  if (ab && H.M){
+    const pts = [[.0335, .012], [.035, 0], [.04, -.12], [.047, -.3], [.05, -.45], [.001, -.45]].map(q => new THREE.Vector2(q[0], q[1]));
+    ab.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 24), H.M.manche));
+    const bague = new THREE.Mesh(new THREE.TorusGeometry(.035, .007, 8, 24), H.M.renfort); bague.rotation.x = Math.PI / 2; bague.position.y = .002; ab.add(bague);
+  }
   o.mir.add(sc); o.glb = sc;
   o.tour.visible = false;
   const mx = new THREE.AnimationMixer(sc), clip = n => gltf.animations.find(a => a.name === n);

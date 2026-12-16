@@ -19,6 +19,9 @@ const RMX_REGL = {
   grade:{ expo:1.0, con:1.22, sat:1.08, vig:.2, grain:.012 },
   bloom:[.6, .5, .9],                                 // force, rayon, seuil (le toit : .5, .5, .92)
   brume:{ dens:.005, haut:6, ciel:.08, soleil:.3, max:.45, teinte:.75 }, rayons:.4,
+  // Plein jour (tout sauf nuit, aube et coucher) : le ciel clair, multiplié pour le toit (HD_REGL.sansOmbre), finissait dans
+  // l'épaule de la courbe ACES (blanc gris) ; l'éclat (seuil .9) et les rayons y ajoutaient un voile laiteux sur toute la rue.
+  jour:{ cielK:.55, cielSat:1.6, bloom:[.5, .5, 1.7], rayons:.18 },
   flou:{ force:1.2, max:.012 }, halos:.35,
   lentille:{ aber:.0028, vig:.34, grain:.03 },
   vm:{ remplir:.3, soleil:1.6, env:.9 }                // habitacle : lumières d'appoint baissées, soleil de la rue, reflets HDR
@@ -32,11 +35,11 @@ function rmxVmFait(){ const f = RMX.vmFait; RMX.vmFait = false; return f; }
 /* ---------- Brume de hauteur ---------- */
 const RMX_BRUME = {
   uniforms:{ tDiffuse:{ value:null }, tDepth:{ value:null }, invProj:{ value:new THREE.Matrix4() }, camMonde:{ value:new THREE.Matrix4() },
-    camY:{ value:5 }, fmax:{ value:.55 }, dens:{ value:.016 }, haut:{ value:7 }, ciel:{ value:.35 }, couleur:{ value:new THREE.Color() }, soleilCol:{ value:new THREE.Color() },
+    camY:{ value:5 }, fmax:{ value:.55 }, cielK:{ value:1 }, cielSat:{ value:1 }, dens:{ value:.016 }, haut:{ value:7 }, ciel:{ value:.35 }, couleur:{ value:new THREE.Color() }, soleilCol:{ value:new THREE.Color() },
     soleilDir:{ value:new THREE.Vector3(0, .3, -1) }, soleilF:{ value:.9 } },
   vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader:[
-    'uniform sampler2D tDiffuse, tDepth; uniform mat4 invProj, camMonde; uniform float camY, fmax, dens, haut, ciel, soleilF; uniform vec3 couleur, soleilCol, soleilDir; varying vec2 vUv;',
+    'uniform sampler2D tDiffuse, tDepth; uniform mat4 invProj, camMonde; uniform float camY, fmax, cielK, cielSat, dens, haut, ciel, soleilF; uniform vec3 couleur, soleilCol, soleilDir; varying vec2 vUv;',
     'void main(){',
     '  vec4 c = texture2D(tDiffuse, vUv); float z = texture2D(tDepth, vUv).x;',
     '  vec4 p = invProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); p /= p.w;',
@@ -44,7 +47,11 @@ const RMX_BRUME = {
     '  float sol = pow(max(dot(dir, soleilDir), 0.0), 12.0);',
     '  vec3 air = couleur + soleilCol * sol * soleilF;',
     '  float f;',
-    '  if (z >= .99999) f = ciel * (1.0 - smoothstep(0.0, .22, dir.y));', // le ciel s'efface dans la brume à l'horizon
+    '  if (z >= .99999){',
+    '    float l = dot(c.rgb, vec3(.2126, .7152, .0722));', // plein jour : le ciel garde sa couleur (moins fort, plus saturé)
+    '    c.rgb = max(mix(vec3(l), c.rgb, cielSat), 0.0) * cielK;',
+    '    f = ciel * (1.0 - smoothstep(0.0, .22, dir.y));', // le ciel s'efface dans la brume à l'horizon
+    '  }',
     '  else {',
     '    float d = length(p.xyz); float y = camY + dir.y * d;',
     '    float h = max(.5 * (camY + y), 0.0);',
@@ -243,7 +250,10 @@ function rmxImage(dt){
   rmxVmSoleil(sun);
   rmxSuivre();
   if (typeof gfxHaloMat !== 'undefined') gfxHaloMat.opacity *= RMX_REGL.halos; // halos des lampes (js/36) : la vraie lumière et l'éclat les remplacent
-  if (typeof ULT !== 'undefined' && ULT.rayons) ULT.rayons.uniforms.force.value *= RMX_REGL.rayons; // rayons de js/61 plus discrets (le robot regarde vers le soleil)
+  const met = typeof AMB !== 'undefined' ? AMB.weather : '', Wm = typeof WEATHERS !== 'undefined' && WEATHERS[met];
+  const jour = !(Wm && Wm.night) && met !== 'coucher' && met !== 'aube', J = RMX_REGL.jour, BL = jour ? J.bloom : RMX_REGL.bloom;
+  if (typeof ULT !== 'undefined' && ULT.rayons) ULT.rayons.uniforms.force.value *= jour ? J.rayons : RMX_REGL.rayons; // rayons de js/61 plus discrets (le robot regarde vers le soleil)
+  HD.bloom.strength = BL[0]; HD.bloom.radius = BL[1]; HD.bloom.threshold = BL[2]; // remis comme au toit en sortant (rmxReglages)
   // Brume : couleur de la brume de la ville, soleil de la rue
   const u = RMX.brume.uniforms, B = RMX_REGL.brume, ss = HD.ssao;
   u.tDepth.value = ss.normalRenderTarget.depthTexture;
@@ -251,7 +261,7 @@ function rmxImage(dt){
   u.camY.value = camera.getWorldPosition(RMX.v2).y;
   const nuit = typeof AMB !== 'undefined' && typeof WEATHERS !== 'undefined' && WEATHERS[AMB.weather] && WEATHERS[AMB.weather].night;
   u.dens.value = B.dens * (scene.fog ? clamp(60 / Math.max(20, scene.fog.far - scene.fog.near), .6, 2.2) : 1);
-  u.haut.value = B.haut; u.ciel.value = B.ciel; u.fmax.value = B.max;
+  u.haut.value = B.haut; u.ciel.value = B.ciel; u.fmax.value = B.max; u.cielK.value = jour ? J.cielK : 1; u.cielSat.value = jour ? J.cielSat : 1;
   if (scene.fog) u.couleur.value.copy(scene.fog.color).convertSRGBToLinear().multiplyScalar(nuit ? .5 : B.teinte);
   if (sun){ u.soleilCol.value.copy(sun.color).convertSRGBToLinear().multiplyScalar(Math.min(1.5, sun.intensity) * .5); u.soleilDir.value.copy(sun.position).sub(sun.target.position).normalize(); }
   u.soleilF.value = nuit ? .2 : B.soleil;

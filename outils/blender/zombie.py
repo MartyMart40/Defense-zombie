@@ -927,7 +927,7 @@ def fk(pose):
 
 # points des semelles (talon, plante, bout) au repos, attachés aux pieds
 SEMELLE = {c: [np.array([s * 104, 92, 2.0]), np.array([s * 108, -60, 2.0]), np.array([s * 112, -178, 6.0])] for s, c in ((1, 'g'), (-1, 'd'))}
-RAYONS = dict(bassin=105, colonne=95, torse=100, cou=40, tete=88, machoire=25)
+RAYONS = dict(bassin=88, colonne=80, torse=82, cou=38, tete=66, machoire=20)
 for c in 'gd':
     RAYONS.update({'epaule_' + c: 40, 'bras_' + c: 36, 'avantbras_' + c: 30, 'main_' + c: 22, 'cuisse_' + c: 55, 'tibia_' + c: 40, 'pied_' + c: 30})
 

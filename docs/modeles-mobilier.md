@@ -25,7 +25,7 @@ Chaque objet est à l'origine, posé au sol (y = 0 dans Three.js), en mètres. T
 |-----|-----------|--------|----------|
 | `lampadaire` | 1 114 | mât 7 m, lanterne à 1,36 m du mât vers +X, 6,9 m de haut | `js/03-scene.js` (mât 7 m, tête à 1,3 m et 6,9 m) |
 | `baril` | 1 612 | r 0,42, haut 1,15 ; étiquette de danger vers +Z | `js/23-rue.js` (cylindre 0,42 x 1,15) |
-| `baril_eventre` | environ 2 000 | même baril, ouvert vers +Z, pétales, couvercle bombé, suie | idem |
+| `baril_eventre` | 1 964 | même baril, ouvert vers +Z, pétales, couvercle bombé, suie | idem |
 | `bloc_beton` | 780 | 3 m le long de X, base 0,6, haut 0,82, passages, anneaux de levage | `js/87-robot-max-rue.js` (même profil) |
 | `bloc_beton_casse` | 994 | 1,9 m, bout cassé vers +X, 5 fers tordus, 3 morceaux tombés | idem |
 | `gravats_briques` | 1 576 | tas de 2,5 x 2 m, 0,42 m de haut : 26 briques, 3 pans liés, une planche | gravats de `js/87` (en tas) |
@@ -43,7 +43,7 @@ Chaque objet est à l'origine, posé au sol (y = 0 dans Three.js), en mètres. T
 | `sacs_sable` | 1 536 | muret de 8 sacs, 2,6 m le long de X ; sac de 0,72 x 0,4 x 0,2 | `js/03-scene.js` (sac 0,72 x 0,26 x 0,4) |
 | `barricade` | 1 918 | 3,5 m le long de X, poteaux, 2 tôles ondulées, planche à rayures, pneus, barbelé en spirale | `js/03-scene.js` (planches de 3,6 m, poteaux de 1,6 m) |
 
-Total : environ 23 500 triangles pour les 19 objets.
+Total : 23 262 triangles pour les 19 objets, chacun entre 388 et 1 964.
 
 ## Matériaux
 - `mobilier` : un seul matériau pour tout ce qui ne s'allume pas. Couleur, rugosité et métal (une image : vert = rugosité, bleu = métal), normales : trois images 2048 en JPEG.
@@ -52,9 +52,9 @@ Total : environ 23 500 triangles pour les 19 objets.
 - Atlas : 16 cases de 512 (peinture rouge du baril, béton, brique, bois, acier peint, rouille, caoutchouc, plastique orange, toile de sac, zinc, peinture verte, peinture jaune, étiquette et bandes, pictogramme du panneau, lentilles et verre de lanterne, plastique noir). Tout est calculé en numpy (bruits, éclats de peinture, rayures, coulures de rouille, grain du bois, tissage), sans image téléchargée. L'étiquette (une flamme stylisée dans un losange) et le pictogramme (un mort-vivant qui marche, bras tendus) sont inventés, sans texte.
 
 ## Chiffres
-- GLB : 3,6 Mo (dont les 3 images 2048 en JPEG à 90).
-- Script : environ 1 min sans aperçus, 8 min avec les 9 aperçus (un seul fil).
-- Page d'essai (Chromium en rendu logiciel, 1000 x 640) : 139 instances, environ 129 000 triangles posés, 66 appels de dessin en tout (rendu, ombres de la lune et éclat compris). Un objet coûte un appel par matériau : 1 pour presque tous, 2 pour le lampadaire, 4 pour le feu.
+- GLB : 3,55 Mo (dont les 3 images 2048 en JPEG à 90).
+- Script : 55 s sans aperçus, environ 8 min avec les 9 aperçus (un seul fil).
+- Page d'essai (Chromium en rendu logiciel, 1000 x 640) : 139 instances, 127 000 triangles posés, 66 appels de dessin en tout (rendu, ombres de la lune et éclat compris). Un objet coûte un appel par matériau : 1 pour presque tous, 2 pour le lampadaire, 4 pour le feu.
 
 ## Méthode
 1. **Atlas d'abord.** Chaque case est une matière, à une échelle réelle fixe (par exemple 2,7 m de peinture de baril par case) : un objet prend un morceau de la case à la bonne densité, à une place tirée au hasard, donc deux pièces de la même matière ne montrent pas la même tache. Les pièces trop grandes pour la case sont rétrécies.

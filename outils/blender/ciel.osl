@@ -1,0 +1,336 @@
+// Ciel complet pour Dernier toit, évalué par Cycles comme fond du monde (outils/blender/ciels.py).
+// Entrées : la direction (Dir, repère Blender, Z en haut) et le ciel physique de Blender (Sky, texture
+// « Multiple Scattering » sans disque solaire, lue avec la direction ramenée au-dessus de l'horizon).
+// Ajoute : soleil ou lune, nuages en volume (marche de rayon dans une couche sphérique, ombre portée vers
+// l'astre, diffusion multiple approchée), couche haute mince, rayons de lumière sous une trouée, rideaux de
+// pluie, étoiles, voie lactée, brume d'horizon, lueur de ville et silhouettes de ville au loin.
+// Unités : mètres et radians. La Terre est ronde (rayon 6371 km) pour que les nuages rejoignent l'horizon.
+
+#define RT 6371000.0
+#define PI_ 3.14159265
+
+float sat(float x){ return clamp(x, 0.0, 1.0); }
+float remap(float v, float a, float b, float c, float d){ return c + (v - a) / (b - a) * (d - c); }
+float sstep(float a, float b, float x){ float t = sat((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
+
+// fbm de Perlin ramené à peu près à [0, 1] (le bruit empilé se tasse autour de 0,5)
+float fbm(point p, int oct, float lac, float gain){
+  float s = 0.0, a = 0.5, n = 0.0; point q = p;
+  for (int i = 0; i < oct; i++){ s += a * noise("uperlin", q); n += a; q = q * lac + vector(17.3, -9.1, 4.7); a *= gain; }
+  return sat(0.5 + (s / n - 0.5) * (1.6 + 0.45 * oct));
+}
+// Bosses arrondies (choux-fleurs) : 1 - |bruit signé|, empilé
+float bosses(point p, int oct){
+  float s = 0.0, a = 0.5, n = 0.0; point q = p;
+  for (int i = 0; i < oct; i++){ s += a * (1.0 - abs(snoise(q))); n += a; q = q * 2.07 + vector(3.1, 7.7, -1.3); a *= 0.5; }
+  return sat((s / n - 0.55) * 2.2);
+}
+float hg(float c, float g){ float g2 = g * g; return (1.0 - g2) / (4.0 * PI_ * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
+
+// Rayon de sortie d'une sphère centrée sous la caméra (la caméra est dedans)
+float sortie(float b, float c){ float d = b * b - c; if (d < 0.0) return -1.0; return -b + sqrt(d); }
+
+// Densité des nuages (0 à 1) au point P (mètres), altitude alt. detail = 0 : forme seule (ombres, rayons).
+float densite(point P, float alt, float Base, float Haut, float Couv, float Echelle, float Etirement, float Cisaille,
+              float Graine, float VarCouv, float Forme, float Erosion, float Det, point trP, vector trD, float TrouR, float TrouF,
+              int oct, int detail)
+{
+  float h = (alt - Base) / (Haut - Base);
+  if (h <= 0.0 || h >= 1.0) return 0.0;
+  float sx = P[0] * Echelle + Graine * 7.3 + h * Cisaille, sy = P[1] * Echelle * Etirement + Graine * 3.1;
+  // couverture régionale : des coins plus chargés, d'autres dégagés
+  float big = fbm(point(sx * 0.17, sy * 0.17, Graine * 1.7), 2, 2.0, 0.5);
+  float cv = Couv * mix(1.0, 2.0 * big, VarCouv);
+  if (TrouF > 0.0){ float k_ = (alt - Base) / max(trD[2], 0.1); float dt_ = hypot(P[0] - trD[0] * k_ - trP[0], P[1] - trD[1] * k_ - trP[1]); cv *= 1.0 - TrouF * (1.0 - sstep(TrouR * 0.35, TrouR, dt_)); }
+  cv = clamp(cv, 0.0, Forme < 0.5 ? 0.62 : 0.98);
+  if (cv <= 0.01) return 0.0;
+  // carte à l'échelle d'un nuage, déformée en 3D pour des dômes bosselés
+  float m = fbm(point(sx, sy, Graine * 0.37), oct, 2.03, 0.5);
+  float m3 = (oct > 3) ? fbm(point(sx * 2.1, sy * 2.1, alt * Echelle * 2.1 + Graine), 3, 2.1, 0.5) : noise("uperlin", point(sx * 2.1, sy * 2.1, alt * Echelle * 2.1 + Graine));
+  float ex = (m + (m3 - 0.5) * 0.55 - (1.0 - cv)) / max(cv, 0.08);   // 0 au bord, 1 au cœur
+  float dn;
+  if (Forme < 0.5) dn = sat((ex * 1.2 - pow(h, 1.2)) * 5.0) * sstep(0.0, 0.035, h);       // cumulus : base plate, dôme
+  else dn = sat((ex * 1.1 - abs(h - 0.4) * 1.3) * 4.0) * sstep(0.0, 0.12, h);              // couche : plafond épais
+  if (dn <= 0.0 || detail == 0) return dn;
+  float de = bosses(point(sx * Det, sy * Det, alt * Echelle * Det), detail > 1 ? 5 : 3);   // plus fin de près
+  de = mix(1.0 - de, de, sat(h * 2.5));   // filandreux en bas, bosses en haut
+  return sat(remap(dn, de * Erosion, 1.0, 0.0, 1.0));
+}
+
+shader ciel(
+  vector Dir = vector(0, 1, 0),
+  color Sky = color(0.5, 0.6, 0.8),
+  float SkyK = 1.0, float HorK = 1.0, float ZenK = 1.0,     // force du ciel physique, et de sa bande claire à l'horizon
+  color Zenith = color(0), color Horizon = color(0), float GradK = 0.0,   // ciel dessiné (nuit)
+  // Astre (soleil ou lune) : direction visible, direction qui éclaire les nuages, couleur (éclairement)
+  vector Astre = vector(0, 1, 0.2), vector AstreNuages = vector(0, 1, 0.2),
+  color AstreCol = color(10), float AstreRayon = 0.0075, float AstreRad = 30000.0,
+  float Lune = 0.0, vector LuneLumiere = vector(1, 0, 0),
+  color Aureole = color(0), float AureoleL = 0.08,
+  // Couche de nuages principale (en volume)
+  float Base = 1500.0, float Haut = 3500.0, float Couv = 0.5, float Dens = 0.06, float Echelle = 0.00025,
+  float Erosion = 0.35, float Det = 4.0, float Etirement = 1.0, float Cisaille = 0.4, float Graine = 0.0,
+  float VarCouv = 0.5, float Forme = 0.0,  // 0 cumulus (bases plates, dômes), 1 couche (plafond)
+  float Gain = 1.0, float Occlusion = 0.15, float Diffus = 0.6, float DiffusK = 0.08, float Ombre = 0.0, color TeinteLoin = color(1), color AmbHaut = color(0.5), color AmbBas = color(0.2), float Poudre = 0.5, float NuageCiel = 1.0,
+  float DistMax = 140000.0, float LongMax = 25000.0, int Pas = 40, float DistBrume = 60000.0,
+  vector Trou = vector(0, 1, 0.3), float TrouR = 0.0, float TrouF = 0.0,
+  // Couche haute mince (cirrus, altostratus)
+  float HHaut = 8000.0, float OpaHaut = 0.0, float EchHaut = 0.00008, float EtirHaut = 6.0, float CouvHaut = 0.5,
+  color TeinteHaut = color(1),
+  // Rayons de lumière sous les nuages, rideaux de pluie
+  float Rayons = 0.0, color RayonsCol = color(1), float Pluie = 0.0, color PluieCol = color(0.2),
+  // Nuit
+  float Etoiles = 0.0, float VoieLactee = 0.0, vector VoieN = vector(0.3, -0.5, 0.8),
+  color Lueur = color(0), float LueurH = 0.05, float LueurAz = 0.0,
+  // Brume d'horizon, sol, ville
+  color BrumeCol = color(0.5), float BrumeF = 0.0, float Voile = 0.0, float BrumeH = 0.05,
+  color SolCol = color(0.05), float Ville = 1.0, color VilleCol = color(0.02), float VilleBrume = 0.3,
+  float Fenetres = 0.0, color FenetreCol = color(4, 2.4, 1.0), float VilleTrou = 0.0, float VilleCiel = 1.0, float CamH = 30.0,
+  output color Out = 0)
+{
+  vector d = normalize(Dir);
+  float elev = asin(clamp(d[2], -1.0, 1.0));
+  float az = atan2(d[0], d[1]);
+  point C = point(0, 0, -RT);
+  point O = point(0, 0, CamH);
+  vector oc = O - C; float b = dot(oc, d), cc0 = dot(oc, oc);
+  vector A = normalize(Astre), AN = normalize(AstreNuages);
+  float cosA = dot(d, A);
+  // Le rayon touche-t-il le sol ?
+  float dg = b * b - (cc0 - RT * RT);
+  float tSol = (dg > 0.0) ? (-b - sqrt(dg)) : -1.0;
+  int sol = tSol > 0.0;
+
+  // ---------- Ciel de fond ----------
+  color skyH = Sky * SkyK * mix(HorK, 1.0, sstep(0.0, 0.35, max(elev, 0.0))) * mix(1.0, ZenK, sstep(0.03, 1.2, max(elev, 0.0)));
+  color ciel = skyH;
+  if (GradK > 0.0){ float e = sat(elev / 1.2); ciel += GradK * mix(Horizon, Zenith, pow(e, 0.45)); }
+  // Auréole autour de l'astre (diffusion vers l'avant)
+  ciel += Aureole * (exp(-acos(clamp(cosA, -1.0, 1.0)) / AureoleL) + 0.15 * exp(-acos(clamp(cosA, -1.0, 1.0)) / (AureoleL * 6.0)));
+
+  // ---------- Nuit : étoiles et voie lactée ----------
+  if (!sol && (Etoiles > 0.0 || VoieLactee > 0.0)){
+    float bande = dot(d, normalize(VoieN));
+    float vl = 0.0;
+    if (VoieLactee > 0.0){
+      float f1 = fbm(point(d * 5.0) + vector(4.0, 1.0, 2.0), 5, 2.1, 0.55);
+      float f2 = fbm(point(d * 14.0), 4, 2.2, 0.5);
+      vl = exp(-pow(bande / 0.16, 2.0)) * sat(remap(f1, 0.32, 0.72, 0.0, 1.0));
+      vl *= 1.0 - 0.8 * exp(-pow((bande - 0.015) / 0.035, 2.0)) * sat(remap(f2, 0.4, 0.65, 0.0, 1.0)); // bande sombre
+      ciel += VoieLactee * vl * color(0.75, 0.8, 1.0);
+    }
+    if (Etoiles > 0.0){
+      for (int k = 0; k < 3; k++){
+        float sc = 150.0 + 70.0 * k;
+        point p = point(d * sc) + vector(31.7 * k, 11.3 * k, -7.9 * k);
+        point cel = point(floor(p[0]), floor(p[1]), floor(p[2]));
+        vector r3 = vector(cellnoise(cel + vector(0.1, 0.2, 0.3)));
+        float pr = cellnoise(cel + vector(5.5, 1.1, 9.9));
+        float seuil = 0.045 * (1.0 + 3.0 * vl);
+        if (pr < seuil){
+          vector s = normalize(vector(cel + vector(0.2) + 0.6 * r3) / sc);
+          float ang = length(d - s);
+          float mag = pow(cellnoise(cel + vector(2.2, 8.8, 4.4)), 5.0);
+          float tcol = cellnoise(cel + vector(7.0, 3.0, 1.0));
+          color sc_ = mix(color(0.7, 0.8, 1.0), color(1.0, 0.85, 0.65), tcol);
+          ciel += Etoiles * (0.04 + 1.2 * mag) * sc_ * exp(-pow(ang / 0.0011, 2.0));
+        }
+      }
+    }
+  }
+
+  // ---------- Astre ----------
+  float aa = acos(clamp(cosA, -1.0, 1.0));
+  color astre = 0;
+  if (aa < AstreRayon * 1.3){
+    float r = aa / AstreRayon;
+    float bord = 1.0 - sstep(0.92, 1.08, r);
+    if (Lune > 0.0){
+      // Lune : mers sombres, éclairée par le soleil (phase)
+      vector up = vector(0, 0, 1);
+      vector ex = normalize(cross(up, A)), ey = cross(A, ex);
+      float x = dot(d - A, ex) / AstreRayon, y = dot(d - A, ey) / AstreRayon;
+      float z = sqrt(max(0.0, 1.0 - x * x - y * y));
+      vector nrm = normalize(x * ex + y * ey - z * A);  // normale de la face vue
+      float lum = sat(dot(nrm, normalize(LuneLumiere)) * 2.0 + 0.1);
+      float mers = fbm(point(x * 1.7 + 3.0, y * 1.7, 0.5), 4, 2.0, 0.5);
+      float alb = mix(0.55, 1.0, sat(remap(mers, 0.35, 0.6, 0.0, 1.0)));
+      astre = AstreRad * alb * lum * bord * color(1.0, 0.97, 0.92);
+    } else {
+      float mu = sqrt(max(0.0, 1.0 - r * r));
+      astre = AstreRad * (0.4 + 0.6 * mu) * bord * AstreCol / max(max(AstreCol[0], AstreCol[1]), max(AstreCol[2], 1e-4));
+    }
+  }
+
+  // ---------- Couche haute (une seule surface) ----------
+  color fond = ciel + astre;
+  float tAst = 1.0;   // transmission vers l'astre (pour le cacher derrière les nuages)
+  if (!sol && OpaHaut > 0.0){
+    float th = sortie(b, cc0 - (RT + HHaut) * (RT + HHaut));
+    if (th > 0.0 && th < 300000.0){
+      point P = O + th * d;
+      point q = point(P[0] * EchHaut, P[1] * EchHaut * EtirHaut, Graine * 3.1);
+      float n1 = fbm(q, 6, 2.1, 0.55);
+      float n2 = fbm(point(P[0] * EchHaut * 0.3, P[1] * EchHaut * 0.3, Graine + 9.0), 3, 2.0, 0.5);
+      float a = sat(remap(n1 * (0.6 + 0.8 * n2), 1.0 - CouvHaut, 1.15 - CouvHaut * 0.5, 0.0, 1.0)) * OpaHaut;
+      a *= exp(-th / (DistBrume * 2.5)) * 0.85 + 0.15;
+      float cs = dot(d, AN);
+      color lc = AstreCol * (hg(cs, 0.65) * 0.7 + hg(cs, -0.15) * 0.3) * 0.9 * Gain + AmbHaut * 0.9;
+      lc *= TeinteHaut;
+      float f = exp(-th / (DistBrume * 2.0));
+      fond = fond * (1.0 - a * f) + lc * a * f + ciel * a * (1.0 - f) * 0.0;
+      tAst *= 1.0 - a;
+    }
+  }
+
+  // ---------- Couche principale en volume ----------
+  color nuage = 0; float T = 1.0; float tPremier = -1.0;
+  if (!sol && Couv > 0.0){
+    float t0 = sortie(b, cc0 - (RT + Base) * (RT + Base));
+    float t1 = sortie(b, cc0 - (RT + Haut) * (RT + Haut));
+    if (t0 > 0.0 && t0 < DistMax){
+      t1 = min(t1, t0 + LongMax);
+      float pas = (t1 - t0) / Pas;
+      float j = cellnoise(point(d * 3000.0));
+      float cs = dot(d, AN);
+      float ph = hg(cs, 0.6) * 0.65 + hg(cs, -0.25) * 0.35;
+      // Trou : centre au plafond, dans la direction Trou
+      vector tr = normalize(Trou);
+      float trT = sortie(dot(oc, tr), cc0 - (RT + Base) * (RT + Base));
+      point trP = O + trT * tr;
+      for (int i = 0; i < Pas; i++){
+        float t = t0 + (i + j) * pas;
+        point P = O + t * d;
+        float alt = length(P - C) - RT;
+        float h = (alt - Base) / (Haut - Base);
+        if (h <= 0.0 || h >= 1.0) continue;
+        float dn = densite(P, alt, Base, Haut, Couv, Echelle, Etirement, Cisaille, Graine, VarCouv, Forme, Erosion, Det, trP, tr, TrouR, TrouF, 4, (t < 7000.0) ? 2 : 1);
+        if (dn <= 0.0005) continue;
+        float sig = dn * Dens;   // extinction (1/m)
+        if (tPremier < 0.0) tPremier = t;
+        // ---- ombre vers l'astre ----
+        float od = 0.0, l = 0.0, ls = (Haut - Base) * 0.04;
+        for (int k = 0; k < 6; k++){
+          float lk = ls * (k == 0 ? 0.5 : (float)k * 1.6);
+          l += lk;
+          point Q = P + AN * l;
+          float a2 = length(Q - C) - RT;
+          if (a2 <= Base || a2 >= Haut) break;
+          od += densite(Q, a2, Base, Haut, Couv, Echelle, Etirement, Cisaille, Graine, VarCouv, Forme, Erosion, Det, trP, tr, TrouR, TrouF, 3, 0) * Dens * lk;
+        }
+        // occlusion du ciel : densité juste au-dessus (creux sombres, bosses claires)
+        float odH = 0.0;
+        for (int k = 1; k <= 2; k++){
+          float dz = (k == 1) ? 70.0 : 260.0;
+          point Q = P + vector(0, 0, dz);
+          odH += densite(Q, alt + dz, Base, Haut, Couv, Echelle, Etirement, Cisaille, Graine, VarCouv, Forme, Erosion, Det, trP, tr, TrouR, TrouF, 3, 1) * Dens * ((k == 1) ? 70.0 : 190.0);
+        }
+        float ao = 1.0 / (1.0 + Occlusion * odH);
+        // diffusion multiple approchée (trois octaves)
+        float E = 0.0;
+        for (int o = 0; o < 3; o++){ float s = pow(0.5, (float)o); E += s * exp(-od * s) * (hg(cs, 0.6 * s) * 0.65 + hg(cs, -0.25 * s) * 0.35); }
+        E += Diffus / (1.0 + DiffusK * od) / (4.0 * PI_);   // lumière qui traverse le nuage en se diffusant (bases éclairées)
+        float poudre = mix(1.0, 1.0 - exp(-sig * 2.0 * pas - od * 0.5), Poudre);
+        float omb = 1.0 - Ombre * pow(0.5 - 0.5 * cs, 1.5);   // loin du soleil bas, l'ombre de la Terre gagne
+        color Ls = AstreCol * mix(color(1), TeinteLoin, 0.5 - 0.5 * cs) * E * poudre * Gain * PI_ * omb + mix(AmbBas, AmbHaut, sstep(0.0, 0.8, h)) * (0.55 + 0.45 * h) * mix(1.0, 1.0 / (1.0 + 0.05 * od), 0.4) * ao;
+        float Ts = exp(-sig * pas);
+        nuage += T * Ls * (1.0 - Ts);
+        T *= Ts;
+        if (T < 0.01) break;
+      }
+      if (tPremier > 0.0){
+        float f = exp(-tPremier / DistBrume);
+        fond = fond * T;   // ce qui est derrière le nuage
+        nuage = nuage * f + mix(BrumeCol, ciel, NuageCiel) * (1.0 - T) * (1.0 - f);   // les nuages loin s'effacent dans l'air
+        tAst *= T;
+      }
+    }
+  }
+  color res = fond + nuage;
+
+  // ---------- Rayons de lumière sous la trouée ----------
+  if (Rayons > 0.0){
+    float tMax = sol ? min(tSol, 40000.0) : 40000.0;
+    float acc = 0.0; int N = 24;
+    vector tr = normalize(Trou);
+    float trT = sortie(dot(oc, tr), cc0 - (RT + Base) * (RT + Base));
+    point trP = O + trT * tr;
+    float jj = cellnoise(point(d * 2000.0 + vector(3, 3, 3)));
+    for (int i = 0; i < N; i++){
+      float t = (i + jj) * tMax / N;
+      point P = O + t * d;
+      float alt = P[2];
+      if (alt > Base) break;
+      // où le rayon vers l'astre traverse le plafond
+      float s = (Base - alt) / max(AN[2], 0.05);
+      point Q = P + AN * s;
+      float ouvert = 1.0 - sat(densite(Q, Base + (Haut - Base) * 0.3, Base, Haut, Couv, Echelle, Etirement, Cisaille, Graine, VarCouv, Forme, Erosion, Det, trP, tr, TrouR, TrouF, 3, 0) * 4.0);
+      acc += ouvert * exp(-t / 15000.0);
+    }
+    float ph = hg(dot(d, AN), 0.7) * 0.8 + 0.02;
+    res += Rayons * RayonsCol * acc / N * ph * 10.0;
+  }
+
+  // ---------- Rideaux de pluie au loin (sous le plafond) ----------
+  if (Pluie > 0.0 && elev < 0.12 && elev > -0.01){
+    float r1 = fbm(point(az * 3.0, 0.0, Graine), 3, 2.0, 0.5);
+    float r2 = fbm(point(az * 40.0, elev * 4.0, Graine * 2.0), 3, 2.0, 0.5);
+    float m = sat(remap(r1, 0.45, 0.65, 0.0, 1.0)) * (0.6 + 0.4 * r2) * (1.0 - sstep(0.02, 0.12, elev));
+    res = mix(res, PluieCol, Pluie * m);
+  }
+
+  // ---------- Sol (sous l'horizon) ----------
+  if (sol){
+    float hz = 1.0 - exp(-tSol / 9000.0);
+    res = mix(SolCol, skyH + GradK * Horizon, hz * hz);   // l'air ne voile que le sol lointain
+  }
+
+  // ---------- Lueur de ville et brume d'horizon ----------
+  float eh = max(elev, 0.0);
+  res += Lueur * (sol ? exp(elev / (LueurH * 0.3)) : exp(-eh / LueurH)) * (0.55 + 0.45 * cos(az - LueurAz));
+  if (!sol) res = mix(res, BrumeCol, Voile);   // voile laiteux sur tout le ciel
+  float bru = sol ? BrumeF * exp(elev / (BrumeH * 0.4)) : BrumeF * exp(-eh / BrumeH);
+  res = mix(res, BrumeCol, sat(bru));
+
+  color cielH = mix(BrumeCol, mix(skyH + GradK * Horizon + Lueur, BrumeCol, sat(BrumeF)), VilleCiel);
+  // ---------- Ville au loin : trois rangées de silhouettes ----------
+  if (Ville > 0.0 && elev < 0.11){
+    for (int k = 2; k >= 0; k--){
+      // rangée 2 la plus loin (plus brumeuse, plus basse), rangée 0 la plus près
+      float larg = (k == 0) ? 0.02 : ((k == 1) ? 0.012 : 0.007);
+      float hmax = (k == 0) ? 0.04 : ((k == 1) ? 0.026 : 0.015);
+      float x = az / larg + 13.7 * k;
+      float i0 = floor(x);
+      float rr = cellnoise(point(i0, k, 1.0));
+      float amas = fbm(point(az * 1.3 + k, 2.0, 3.0), 3, 2.0, 0.5);  // quartiers plus hauts
+      float hh = hmax * (0.25 + 0.75 * rr) * (0.35 + 1.3 * sat(remap(amas, 0.35, 0.65, 0.0, 1.0)));
+      float tour = cellnoise(point(i0, k, 4.0));
+      if (tour > 0.9) hh *= 1.8;
+      if (cellnoise(point(i0, k, 6.0)) > 0.85) hh *= 0.3;  // vide
+      if (VilleTrou > 0.0){ float da = abs(az - atan2(A[0], A[1])); da = min(da, 2.0 * PI_ - da); hh *= mix(0.3, 1.0, sstep(VilleTrou * 0.5, VilleTrou, da)); }
+      float fx = x - i0;
+      // retraits en gradins pour les tours, toits en pointe parfois
+      float marge = 0.06 + 0.1 * cellnoise(point(i0, k, 7.0));
+      float h2 = hh;
+      if (tour > 0.9 && (fx < 0.25 || fx > 0.75)) h2 = hh * 0.72;
+      if (fx < marge || fx > 1.0 - marge) h2 = hh * (0.5 + 0.4 * cellnoise(point(i0, k, 8.0)));
+      // antenne fine au milieu des tours
+      int antenne = (tour > 0.93) && abs(fx - 0.5) < 0.015 && elev < hh * 1.45 && elev >= h2;
+      float base = -0.0012 - 0.002 * k;
+      if ((elev < h2 && elev > base) || antenne){
+        float hzk = sat(VilleBrume * (0.35 + 0.33 * k) + BrumeF * exp(-eh / max(BrumeH, 0.003)) * 0.8);
+        color vc = mix(VilleCol, cielH, hzk);
+        if (Fenetres > 0.0 && !antenne){
+          float wx = floor(fx * (14.0 - 4.0 * k)), wy = floor((elev - base) / (0.0011 + 0.0004 * (2 - k)));
+          float allume = cellnoise(point(i0 * 37.0 + wx, wy, k + 11.0));
+          float bloc = cellnoise(point(i0, k, 9.0));
+          if (allume < Fenetres * (0.4 + 0.9 * bloc)) vc += FenetreCol * (0.35 + 0.65 * cellnoise(point(wx, wy, i0))) * (1.0 - hzk) * 0.25;
+        }
+        // feu rouge au sommet des grandes tours, la nuit
+        if (Fenetres > 0.0 && tour > 0.9 && abs(fx - 0.5) < 0.03 && abs(elev - hh * 1.45) < 0.0012) vc += color(30, 2, 1);
+        res = vc;
+      }
+    }
+  }
+  Out = res;
+}

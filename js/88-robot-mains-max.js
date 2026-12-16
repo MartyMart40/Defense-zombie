@@ -219,14 +219,16 @@ function hmPouce(o, k){
 // Tant qu'elle n'est pas là, ou si elle échoue (errNote), les mains en code ci-dessus servent de repli.
 // Main droite telle quelle, main gauche par le miroir du groupe de la manette. Le nœud « poignee » (axe z) est posé sur
 // l'axe de la manette ; pose « serre » figée, « presse » mêlée au tir. Pendant la courte analyse, Math.random est prêté à
-// mon générateur pour les seuls appels venus de lib/three-gltf.js (les autres gardent le vrai).
+// mon générateur (hors combat : tous les appels ; en course : seuls ceux venus de lib/three-gltf.js).
 const HMG = { etat:'rien', prom:null, gltfs:null, mats:[], texs:[], geos:[], angle:-1.45, sens:1, haut:0, ech:1 };
 function hmGlbVersion(){ const sc = document.querySelector('script[src*="88-robot-mains-max"]'), m = sc && /\?v=[0-9]+/.exec(sc.getAttribute('src')); return m ? m[0] : ''; }
 // Une analyse : Math.random prêté seulement aux appels du chargeur (pile allongée le temps de la regarder)
 function hmGlbParse(buf){
   return new Promise((ok, non) => {
-    const R = Math.random;
-    const pret = function(){
+    // Hors combat (cas normal : préparé dès le choix du style), tout tirage de la courte fenêtre va à mon générateur ;
+    // en pleine course (repli), seulement les appels venus du chargeur, reconnus à la pile (plus coûteux).
+    const R = Math.random, combat = typeof MECH === 'object' && MECH.on && state === 'mech';
+    const pret = !combat ? hmRnd : function(){
       const lim = Error.stackTraceLimit; Error.stackTraceLimit = 60;
       const st = new Error().stack || ''; Error.stackTraceLimit = lim;
       return st.indexOf('three-gltf') >= 0 ? hmRnd() : R();

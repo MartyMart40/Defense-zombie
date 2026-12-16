@@ -23,6 +23,7 @@ ARGV = sys.argv[1:]
 RAPIDE = '--rapide' in ARGV
 APERCUS = ARGV[ARGV.index('--apercus') + 1] if '--apercus' in ARGV else None
 TEX = int(ARGV[ARGV.index('--tex') + 1]) if '--tex' in ARGV else 2048
+TEXDIR = ARGV[ARGV.index('--textures') + 1] if '--textures' in ARGV else APERCUS
 if '--sortie' in ARGV: SORTIE = ARGV[ARGV.index('--sortie') + 1]
 RNG = np.random.default_rng(40)
 
@@ -175,16 +176,29 @@ def faisceau(ctrl, rs, mids, ecart=None, n=8, colliers=0, k=8):
     for i in range(m):
         if i: u = (u - tang[i] * u.dot(tang[i])).normalized()
         U.append(u.copy())
-    ecart = ecart or [((j - (len(rs) - 1) / 2) * (max(rs) * 2.1), 0.0) for j in range(len(rs))]
+    if ecart is None:
+        # câbles groupés en botte : le plus gros au centre, les autres autour
+        ecart = [(0.0, 0.0)]; Rm = rs[0]
+        for j in range(1, len(rs)):
+            ang = 2 * math.pi * (j - 1) / max(1, len(rs) - 1) + .4
+            d = Rm + rs[j] * 1.02
+            ecart.append((math.cos(ang) * d, math.sin(ang) * d))
     for j, r in enumerate(rs):
         a, b = ecart[j]
-        balayage([tuple(pts[i] + U[i] * a + tang[i].cross(U[i]) * b) for i in range(m)], r, n, mids[j])
+        # léger vrillage du faisceau le long de sa course
+        pp = []
+        for i in range(m):
+            tw = i / max(1, m - 1) * 1.6
+            ca, sa = math.cos(tw), math.sin(tw)
+            aa, bb = a * ca - b * sa, a * sa + b * ca
+            pp.append(tuple(pts[i] + U[i] * aa + tang[i].cross(U[i]) * bb))
+        balayage(pp, r, n, mids[j])
     if colliers:
-        R0 = max(abs(e[0]) + rr for e, rr in zip(ecart, rs)) + .004
+        R0 = max(math.hypot(*e) + rr for e, rr in zip(ecart, rs)) + .002
         for c in range(colliers):
             i = int((c + .5) / colliers * (m - 1))
             a0, b0 = pts[i] - tang[i] * .007, pts[i] + tang[i] * .007
-            cylindre(a0, b0, R0, 12, 0.0015, 2)
+            cylindre(a0, b0, R0, 14, 0.0015, 1)
 
 def vis(c, n, r=0.0055, h=0.003, mid=2):
     """Tête de vis ou rivet bombé, posée sur une face de normale n."""
@@ -207,6 +221,9 @@ def trait(M, w, h, coul='blanc'):
 
 # Repères pour le jeu (objets vides nommés)
 VIDES = []
+def face_pilote(p, haut=(0, 1, 0)):
+    """Repère posé en p (repère du jeu) dont la face z regarde la caméra du pilote."""
+    p = Vector(p); return repere_face(p, -p, haut)
 def vide(nom, M, extras=None):
     VIDES.append((nom, ETAT['M'][-1] @ M, extras or {}))
 
@@ -266,12 +283,12 @@ def jauge(M, r=.04, nom_aiguille=None, texte='BAR'):
         for i in range(11):
             a = math.radians(225 - i * 27)
             L = .011 if i % 5 == 0 else .006
-            trait(TR((math.cos(a) * (r * .9 - L / 2), math.sin(a) * (r * .9 - L / 2), .013), (0, 0, a)), L, .0022 if i % 5 == 0 else .0014, 'noir')
+            trait(TR((math.cos(a) * (r * .9 - L / 2), math.sin(a) * (r * .9 - L / 2), .013), (0, 0, a)), L, .0022 if i % 5 == 0 else .0014, 'blanc')
         for i in range(3):
             a = math.radians(225 - i * 135)
-            etiquette(str(i * 100), TR((math.cos(a) * r * .55, math.sin(a) * r * .55, .013)), .009, 'noir')
+            etiquette(str(i * 100), TR((math.cos(a) * r * .55, math.sin(a) * r * .55, .013)), .009, 'blanc')
         trait(TR((math.cos(math.radians(-45)) * r * .83, math.sin(math.radians(-45)) * r * .83, .013), (0, 0, math.radians(-45))), .012, .006, 'rouge')
-        etiquette(texte, TR((0, -r * .42, .013)), .007, 'noir')
+        etiquette(texte, TR((0, -r * .42, .013)), .007, 'blanc')
         cible = nom_aiguille or ETAT['cible']
         a = math.radians(140)
         with dans(cible, 6):
@@ -387,12 +404,12 @@ def arceau():
             etiquette('ATTENTION', T(.82, -.03, .011), .016, 'rouge')
         return M1, M2
 
-def plafond_boitiers(M2):
-    # boîtiers de voyants rouges du plafond (x = ±.42 comme les lumières rouges de js/88)
-    with cadre(M2):
+def plafond_boitiers(M1):
+    # boîtiers de voyants rouges du plafond (x = ±.42 comme les lumières rouges de js/88), pendus à la pente basse
+    with cadre(M1):
         for s in (-1, 1):
             x = s * .42
-            with cadre(T(x, -.005, .02)):
+            with cadre(T(x, -.005, .006)):
                 boite(.24, .12, .07, (0, 0, .035), bev=.01, mid=6)
                 boite(.25, .03, .02, (0, .06, .07), bev=.004, mid=1)          # visière
                 for k, dx in enumerate((-.06, .0, .06)):
@@ -401,7 +418,7 @@ def plafond_boitiers(M2):
                 rangee_vis((-.105, -.05, .071), (.105, -.05, .071), 2, (0, 0, 1), .005)
                 etiquette('ALERTE' if s < 0 else 'ARMES', T(0, -.045, .0705), .012, 'blanc')
         # pupitre central du plafond : rangée de voyants cyan et ambre, deux molettes, afficheur de cap éteint
-        with cadre(T(0, 0, .02)):
+        with cadre(T(0, .01, .006)):
             boite(.42, .12, .06, (0, 0, .03), bev=.01, mid=6)
             boite(.40, .1, .004, (0, 0, .061), bev=.002, mid=1)
             for k, x in enumerate((-.15, -.1, -.05, .05, .1, .15)):
@@ -416,20 +433,29 @@ def plafond_boitiers(M2):
     for s in (-1, 1):
         verin((s * .5, .21, -.86), (s * .82, -.06, -.96), .024)
         poignee((s * .56, .265, -.77), (s * .76, .25, -.79), .07, .011, (0, -1, .35))
+    # boîte de jonction au plafond : les faisceaux en sortent
+    with dans('structure', 0):
+        boite(.36, .07, .2, (0, .5, -.5), bev=.012, mid=6)
+        boite(.38, .015, .22, (0, .462, -.5), bev=.004, mid=1)
+        for x in (-.16, .16):
+            for z in (-.59, -.41): vis((x, .4535, z), (0, -1, 0), .005)
+        etiquette('JONCTION 24 V', TR((0, .4535, -.47), (math.pi / 2, 0, 0)), .02, 'blanc')
+        for x in (-.12, -.05, .05, .12):
+            cylindre((x, .47, -.6), (x, .47, -.625), .02, 12, .002, 2)
     # faisceaux de câbles sous l'arceau, qui descendent le long des montants
     for s in (-1, 1):
-        faisceau([(s * .12, .37, -.62), (s * .3, .31, -.70), (s * .55, .27, -.76), (s * .76, .21, -.84), (s * .86, .05, -.90), (s * .95, -.25, -.86)],
+        faisceau([(s * .12, .47, -.62), (s * .16, .40, -.66), (s * .3, .31, -.70), (s * .55, .27, -.76), (s * .76, .21, -.84), (s * .86, .05, -.90), (s * .95, -.25, -.86)],
                  [.013, .010, .010, .007], [3, 7 if s > 0 else 8, 3, 3], colliers=6)
-        faisceau([(s * .05, .42, -.55), (s * .25, .38, -.6), (s * .5, .34, -.64), (s * .72, .3, -.7)], [.009, .009], [3, 3], colliers=3)
+        faisceau([(s * .05, .47, -.6), (s * .1, .43, -.63), (s * .25, .38, -.66), (s * .5, .32, -.68), (s * .68, .27, -.76), (s * .8, .16, -.9)], [.009, .009], [3, 3], colliers=3)
 
 # ============================================================== 3. Montants
 def montant(s):
-    Pb = Vector((s * 1.02, -.50, -.90)); Pt = Vector((s * .80, .26, -1.00))
+    Pb = Vector((s * 1.00, -.50, -.90)); Pt = Vector((s * .73, .26, -1.00))
     a = (Pt - Pb).normalized()
     u = Vector((-s, 0, 0)); u = (u - a * u.dot(a)).normalized()        # vers l'intérieur
     w = u.cross(a) if s > 0 else a.cross(u)
     if w.z < 0: w = -w                                                 # vers le pilote
-    sec = [(-.12, -.15), (.05, -.15), (.11, -.10), (.11, .0), (.03, .14), (-.12, .14)]
+    sec = [(-.12, -.15), (.09, -.15), (.15, -.10), (.15, .0), (.06, .14), (-.12, .14)]
     A = [tuple(Pb + u * x + w * y) for x, y in sec]; B = [tuple(Pt + u * x + w * y) for x, y in sec]
     # le montant est prolongé sous la console et dans l'arceau
     Pb2 = Pb - a * .25; Pt2 = Pt + a * .2
@@ -437,10 +463,10 @@ def montant(s):
     with dans('structure', 0):
         prisme(A, B, .012, 2, 1)
         # joint de vitre (caoutchouc) le long de l'arête avant intérieure
-        e0 = Pb2 + u * .112 - w * .125; e1 = Pt2 + u * .112 - w * .125
+        e0 = Pb2 + u * .152 - w * .125; e1 = Pt2 + u * .152 - w * .125
         cylindre(e0, e1, .011, 8, 0, 3)
         # grand biseau tourné vers le pilote : repère de cette face
-        p0 = Vector((.11, .0)); p1 = Vector((.03, .14)); d = (p1 - p0).normalized()
+        p0 = Vector((.15, .0)); p1 = Vector((.06, .14)); d = (p1 - p0).normalized()
         nb = Vector((d.y, -d.x))
         if (u * nb.x + w * nb.y).z < 0 and (u * nb.x + w * nb.y).dot(u) < 0: nb = -nb
         N = (u * nb.x + w * nb.y).normalized(); X = a.cross(N) if s < 0 else N.cross(a)
@@ -460,7 +486,7 @@ def montant(s):
         # (repère : z = vers l'intérieur de la cabine)
         def MI2(t):
             Z = u; Y = a; X = Y.cross(Z)
-            return base(X, Y, Z, tuple(Pb.lerp(Pt, t) + u * .11 - w * .045))
+            return base(X, Y, Z, tuple(Pb.lerp(Pt, t) + u * .15 - w * .045))
         with cadre(MI2(.84)):
             plaque([(-.045, -.06), (.045, -.06), (.045, .06), (-.045, .06)], .004, T(0, 0, 0), .002, 1, 4)
         with cadre(MB(.47)):
@@ -485,11 +511,34 @@ def montant(s):
                 voyant((-.025, .05 - k * .04, .046), (0, 0, 1), ('cyan', 'ambre', 'verts')[k], .007)
                 interrupteur(T(.02, .05 - k * .04, .045) @ Matrix.Scale(.6, 4), garde=k == 0, rouge=k == 0 and s > 0, leve=k == 1)
             rangee_vis((-.04, -.07, .046), (.04, -.07, .046), 2, (0, 0, 1), .004)
+        # poignée de maintien verticale sur le biseau, au-dessus du boîtier
+        with cadre(MB(.66)):
+            poignee((0, -.1, .014), (0, .1, .014), .05, .01, (0, 0, 1))
+        # deux conduits rigides le long de la face arrière, avec leurs brides
+        for k, dx in enumerate((-.085, -.005)):
+            q0 = Pb2 + w * .158 + u * dx + a * .05; q1 = Pt + w * .158 + u * dx - a * .02
+            cylindre(q0, q1, .011 if k == 0 else .008, 12, 0, 8 if k == 0 else 2)
+            for t in (.15, .5, .85):
+                c = q0.lerp(q1, t)
+                cylindre(c - a * .012, c + a * .012, .016, 12, .002, 1)
+                vis(c + w * .017, w, .004)
     return Pb, Pt, u, w, a
 
 # coins hauts : goussets entre l'arceau et les montants
 def goussets():
     with dans('structure', 0):
+        # petites lampes de cabine à capot sous la lèvre avant (loin du centre)
+        for x in (-.62, -.48, .48, .62):
+            with cadre(TR((x, .135, -1.0), (math.pi / 2 + .35, 0, 0))):
+                boite(.07, .045, .025, (0, 0, .0125), bev=.006, mid=6)
+                boite(.075, .012, .02, (0, .028, .02), bev=.003, mid=1)
+            with dans('voyants_ambre', 0):
+                boite(.05, .004, .022, (x, .108, -.994), bev=.0015, seg=1)
+        # cloison avant sous la vitre, de chaque côté (remplit le bas entre console et montant)
+        for s in (-1, 1):
+            boite(.5, .38, .05, (s * .86, -.6, -1.02), bev=.012, mid=1)
+            grille(TR((s * .80, -.58, -.994), (0, 0, 0)), .16, .12, 5, 1)
+            etiquette('AIR CABINE', TR((s * .80, -.5, -.993), (0, 0, 0)), .014, 'blanc')
         for s in (-1, 1):
             M = base((1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, -1.02))
             pts = [(s * .86, .17), (s * .56, .17), (s * .60, .135), (s * .82, .0)]
@@ -504,7 +553,14 @@ def tableau():
         # dalle : dessus en y = .025 (comme js/40), avant vers le pilote en z = +.22
         boite(1.16, .09, .5, (0, -.02, -.02), bev=.012, mid=1)
         # capot arrière bas (ne monte pas dans le champ de visée)
-        profil_x([(-.27, -.06), (-.30, .04), (-.27, .075), (-.22, .075), (-.19, .03)], -.6, .6, .008, 2, 0)
+        profil_x([(-.27, -.06), (-.30, .03), (-.275, .058), (-.22, .058), (-.19, .03)], -.6, .6, .008, 2, 0)
+        # dessus du capot : tôles vissées, bandes jaune et noir aux bouts, entaille du centre
+        for x0, x1, g in ((-.58, -.44, 4), (-.42, -.06, 1), (.06, .42, 1), (.44, .58, 4)):
+            boite(x1 - x0, .006, .05, ((x0 + x1) / 2, .061, -.245), bev=.002, seg=1, mid=g)
+            if g == 1:
+                rangee_vis((x0 + .015, .064, -.262), (x1 - .015, .064, -.262), 7, (0, 1, 0), .0042)
+        etiquette('VISIÈRE AVANT', TR((-.24, .0645, -.24), (-math.pi / 2, 0, 0)), .018, 'blanc')
+        etiquette('NE PAS MARCHER', TR((.24, .0645, -.24), (-math.pi / 2, 0, 0)), .018, 'blanc')
         # bord avant arrondi (main courante en caoutchouc)
         cylindre((-.58, .02, .225), (.58, .02, .225), .02, 14, 0, 3)
         for x in (-.56, .56):
@@ -553,7 +609,9 @@ def tableau():
             etiquette(('ARMES', 'RÉSERVE', 'LUM.', 'RADIO', 'POMPE', 'RADAR', 'FREIN', 'TIR')[k], TR((x, .026, .2), (-math.pi / 2, 0, 0)), .0075, 'blanc')
         # molettes et jauges aux deux bouts
         for s in (-1, 1):
-            jauge(TR((s * .49, .05, -.12), (-math.pi / 2 + .25, 0, 0)), .042, 'aiguille_' + ('gauche' if s < 0 else 'droite'), 'BAR' if s < 0 else '°C')
+            pj = DB @ Vector((s * .48, .07, -.13))
+            boite(.12, .05, .14, (s * .48, .045, -.13), bev=.008, mid=1)
+            jauge(DB.inverted() @ face_pilote(pj), .045, 'aiguille_' + ('gauche' if s < 0 else 'droite'), 'BAR' if s < 0 else 'DEG C')
             molette(TR((s * .49, .025, .07), (-math.pi / 2, 0, 0)), .02, .018)
             molette(TR((s * .49, .025, .15), (-math.pi / 2, 0, 0)), .014, .014, 6)
         # grilles de haut-parleur sur le capot
@@ -568,12 +626,13 @@ def consoles():
     with dans('structure', 0):
         for s in (-1, 1):
             # console basse sous le montant : dessus incliné vers le pilote
-            prof = [(-1.0, -1.1), (-1.0, -.50), (-.86, -.44), (-.40, -.52), (-.40, -1.1)]
+            prof = [(-1.0, -1.1), (-1.0, -.58), (-.86, -.55), (-.40, -.62), (-.40, -1.1)]
             profil_x(prof, s * .56, s * 1.3, .012, 2, 0)
-            t = Vector((0, -.52 + .44, -.40 + .86)).normalized(); n = Vector((0, -t.z, t.y))
-            if n.y < 0: n = -n
-            MC = base((1, 0, 0), t, n, (s * .82, -.48, -.63))
+            pc = Vector((s * .80, -.50, -.68)); nc = (-pc.normalized() + Vector((0, .5, 0))).normalized()
+            MC = repere_face(pc, nc)
             with cadre(MC):
+                boite(.46, .46, .3, (0, 0, -.15), bev=.014, mid=1)
+                boite(.46, .035, .014, (0, .215, .004), bev=.004, mid=4)      # bande jaune et noir du haut
                 plaque([(-.2, -.2), (.2, -.2), (.2, .2), (-.2, .2)], .008, T(0, 0, 0), .004, 2, 5)
                 for k in range(4):
                     interrupteur(T(-.12 + k * .08, .1, .008), garde=True, rouge=(k == 0 and s < 0), leve=k == 2)
@@ -585,8 +644,6 @@ def consoles():
                 etiquette('MOTEUR' if s < 0 else 'ARMEMENT', T(0, .17, .0085), .02, 'noir')
                 rangee_vis((-.185, -.185, .0085), (.185, -.185, .0085), 6, (0, 0, 1), .0045)
                 rangee_vis((-.185, .185, .0085), (.185, .185, .0085), 6, (0, 0, 1), .0045)
-            # bande jaune et noir sur l'arête avant de la console
-            boite(.6, .012, .03, (s * .9, -.44, -.86), (0, 0, 0), bev=.003, mid=4)
             # cloison qui descend du tableau au plancher
             boite(.04, .6, .5, (s * .6, -.9, -.75), bev=.01, mid=1)
         # plancher : cadre autour d'une vitre (on voit les jambes du robot), caillebotis sur les bords
@@ -657,7 +714,7 @@ def vitre():
 
 # ============================================================== 7. Assemblage
 M1, M2 = arceau()
-plafond_boitiers(M2)
+plafond_boitiers(M1)
 for s in (-1, 1): montant(s)
 goussets()
 tableau()
@@ -681,6 +738,10 @@ def objet(p):
     bm.to_mesh(me); bm.free()
     me.set_sharp_from_angle(angle=math.radians(38))
     ob = bpy.data.objects.new(p.nom, me); scene.collection.objects.link(ob)
+    # aiguilles des jauges : origine sur le pivot, z local = axe de rotation (le jeu peut les faire tourner)
+    piv = [M for nom, M, ex in VIDES if nom == 'pivot_' + p.nom]
+    if piv:
+        me.transform(piv[0].inverted()); ob.matrix_world = piv[0]
     return ob
 OBJ = {k: objet(p) for k, p in PIECES.items()}
 tri = {k: sum(len(pg.vertices) - 2 for pg in o.data.polygons) for k, o in OBJ.items()}
@@ -690,7 +751,7 @@ note('triangles : %d (%s)' % (sum(tri.values()), ', '.join('%s %d' % kv for kv i
 def srgb(h):
     c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     return tuple([(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for v in c] + [1.0])
-COUL = ['#4d5248', '#2b2d30', '#9a9ca0', '#151517', '#c39a22', '#8b8571', '#1c1d1f', '#6e1a12', '#8a4b16', '#050607', '#a08040', '#d8d3c0']
+COUL = ['#4d5248', '#2b2d30', '#9a9ca0', '#151517', '#c39a22', '#8b8571', '#1c1d1f', '#6e1a12', '#8a4b16', '#050607', '#a08040', '#18191a']
 RUG = [.62, .55, .32, .85, .6, .66, .5, .8, .8, .08, .35, .5]
 MET = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0]
 
@@ -726,8 +787,10 @@ else:
 # ============================================================== 9. Export (repère de Blender, z en haut)
 RX = Matrix.Rotation(math.radians(90), 4, 'X')
 for o in OBJ.values():
-    o.data.transform(RX)
+    if o.name.startswith('aiguille_'): o.matrix_world = RX @ o.matrix_world
+    else: o.data.transform(RX)
 for nom, M, ex in VIDES:
+    if nom.startswith('pivot_'): continue
     e = bpy.data.objects.new(nom, None); scene.collection.objects.link(e)
     e.matrix_world = RX @ M; e.empty_display_size = .05
     for k, v in ex.items(): e[k] = v

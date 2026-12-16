@@ -98,7 +98,7 @@
   }
 
   const t0 = performance.now();
-  new THREE.GLTFLoader().load('../modeles/habitacle.glb' + (Q.has('v') ? '?v=' + Q.get('v') : ''), gltf => {
+  new THREE.GLTFLoader().load('../modeles/' + (Q.get('glb') || 'habitacle') + '.glb' + (Q.has('v') ? '?v=' + Q.get('v') : ''), gltf => {
     const racine = gltf.scene; hab.add(racine);
     const mats = new Set();
     racine.traverse(o => {

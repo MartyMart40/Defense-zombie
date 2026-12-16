@@ -115,6 +115,12 @@ Texture des poses du zombie : 80 × 167 texels (20 os, 5 animations à 30 images
 
 Les mesures de `render()` comprennent le dessin par le processeur (pas de carte graphique dans le banc) : seul l'écart compte. Le dessin de 150 × 16 000 triangles est lent sans carte graphique ; un zombie de jeu aura moins de triangles. La texture des poses de la main : 68 × 57 texels (17 os, 2 animations à 30 images par seconde), 62 Ko.
 
+### Limites connues de la foule
+- Ombres de contact (SSAO de la Haute définition) : la passe des normales dessine la scène avec un matériau unique (`overrideMaterial`), sans le nuanceur de la foule : la foule y est dans sa pose de repos. Petit défaut d'ombre de contact possible autour des membres qui bougent ; non vu à l'image.
+- `frustumCulled` coupé : toutes les instances visibles sont envoyées à la carte, même hors de l'écran (le coût est dans les sommets, pas dans les appels).
+- Pas d'accès à un os précis par zombie (arme dans la main, tête qui tombe) : pour ça, une copie `mdlClone`.
+- Pas essayé avec les ombres douces VSM d'Ultra (matériau de profondeur fourni, comme Three.js le fait).
+
 ### Libération
 `mdlLiberer()` : toutes les poignées (copies : squelettes, mélangeurs, matériaux propres ; instances et foules : maillages, géométries, matériaux et attributs d'instance), puis le cache (géométries, matériaux, textures et images, squelettes, texture des poses). Les octets du fichier restent gardés pour ne pas le relire (`mdlLiberer({ tout:true })` les oublie aussi). Test : trois allers-retours, `renderer.info.memory` et le nombre de programmes reviennent au départ.
 

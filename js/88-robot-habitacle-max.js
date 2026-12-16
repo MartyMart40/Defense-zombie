@@ -424,9 +424,9 @@ function hmLanceRoquettes(M){
   const marque = hmMat({ map:hmTexMarque(), transparent:true, roughness:.8, metalness:0, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 });
   const nez = hmMat({ color:0x8c1d12, roughness:.45, metalness:.2, envMap:HM.envTex });
   // corps arrière (en deux tôles chanfreinées) et bande peinte
-  hmPiece(lr, hmBoite(.46, .38, .48, .05, 5), kaki, 0, .01, .13);
+  hmPiece(lr, hmBoite(.46, .26, .48, .05, 5), kaki, 0, -.04, .13);
   hmPiece(lr, hmBoite(.5, .1, .44, .035, 4), kakiF, 0, -.17, .13);
-  hmPiece(lr, hmBoite(.475, .06, .05, .015, 3), bande, 0, .1, -.1);
+  hmPiece(lr, hmBoite(.475, .05, .05, .015, 3), bande, 0, .07, -.1);
   // faisceau de tubes
   const T = [];
   for (const y of [.075, -.075]) for (const x of [-.135, 0, .135]) T.push([x, y]);
@@ -441,35 +441,32 @@ function hmLanceRoquettes(M){
     hmPiece(lr, fond, noir, x, y, -.4, 0, Math.PI, 0);
     const n = hmPiece(lr, cone, nez, x, y, -.57); HM.nez.push(n);
   });
-  // plaques ajourées autour du faisceau, rail du dessus
-  hmPiece(lr, hmBoite(.44, .025, .46, .01, 3), kaki, 0, .148, -.36);
-  hmPiece(lr, hmBoite(.44, .025, .46, .01, 3), kaki, 0, -.148, -.36);
-  for (const s of [-1, 1]){
-    hmPiece(lr, hmBoite(.025, .3, .46, .01, 3), kaki, s * .215, 0, -.36);
-    for (let k = 0; k < 3; k++) hmPiece(lr, hmBoite(.03, .11, .09, .02, 3), noir, s * .215, 0, -.22 - k * .14);
-    for (const z of [-.14, -.58]) for (const y of [-.12, .12]) hmVis(lr, M, s * .229, y, z, 0).rotation.set(0, 0, Math.PI / 2);
+  // colliers qui serrent le faisceau (les tubes restent visibles), rail du dessus
+  for (const z of [-.2, -.5]){
+    for (const y of [-.148, .148]) hmPiece(lr, hmBoite(.44, .024, .05, .01, 3), kaki, 0, y, z);
+    for (const x of [-.212, .212]){ hmPiece(lr, hmBoite(.024, .32, .05, .01, 3), kaki, x, 0, z); for (const y of [-.1, .1]) hmVis(lr, M, x * 1.07, y, z, 0).rotation.set(0, 0, Math.PI / 2); }
   }
-  hmPiece(lr, hmBoite(.07, .022, .9, .006, 2), M.toleF, 0, .177, -.16);
-  for (let k = 0; k < 14; k++) hmPiece(lr, hmBoite(.074, .012, .018, .003, 2), M.metal, 0, .192, -.56 + k * .062);
-  // charnières et trappe de chargement
-  for (const x of [-.13, .13]){ hmPiece(lr, new THREE.CylinderGeometry(.022, .022, .09, 16), M.metal, x, .205, .35, 0, 0, Math.PI / 2); hmPiece(lr, new THREE.CylinderGeometry(.008, .008, .11, 8), M.chrome, x, .205, .35, 0, 0, Math.PI / 2); }
-  hmPiece(lr, hmBoite(.34, .02, .26, .012, 3), kakiF, 0, .208, .2);
-  hmPiece(lr, hmBoite(.36, .008, .28, .004, 2), noir, 0, .199, .2);
-  const poig = new THREE.Mesh(new THREE.TorusGeometry(.04, .007, 8, 16, Math.PI), M.metal); poig.position.set(-.1, .218, .1); poig.rotation.y = Math.PI / 2; lr.add(poig);
-  for (const x of [-.15, .15]) for (const z of [.09, .31]) hmVis(lr, M, x, .219, z, 0);
+  hmPiece(lr, hmBoite(.06, .02, .62, .006, 2), M.toleF, 0, .166, -.33);
+  for (let k = 0; k < 10; k++) hmPiece(lr, hmBoite(.064, .011, .018, .003, 2), M.metal, 0, .18, -.6 + k * .06);
+  // charnières et trappe de chargement sur le corps arrière
+  for (const x of [-.13, .13]){ hmPiece(lr, new THREE.CylinderGeometry(.02, .02, .09, 16), M.metal, x, .095, .35, 0, 0, Math.PI / 2); hmPiece(lr, new THREE.CylinderGeometry(.008, .008, .11, 8), M.chrome, x, .095, .35, 0, 0, Math.PI / 2); }
+  hmPiece(lr, hmBoite(.34, .02, .26, .012, 3), kakiF, 0, .098, .19);
+  hmPiece(lr, hmBoite(.36, .008, .28, .004, 2), noir, 0, .089, .19);
+  const poig = new THREE.Mesh(new THREE.TorusGeometry(.035, .007, 8, 16, Math.PI), M.metal); poig.position.set(-.1, .108, .1); poig.rotation.y = Math.PI / 2; lr.add(poig);
+  for (const x of [-.15, .15]) for (const z of [.08, .3]) hmVis(lr, M, x, .109, z, 0);
   // poignée de transport
-  const anse = new THREE.Mesh(new THREE.TorusGeometry(.11, .017, 12, 28, Math.PI), M.metal); anse.position.set(.06, .21, -.05); anse.rotation.y = Math.PI / 2; lr.add(anse);
-  for (const z of [-.16, .06]) hmPiece(lr, hmBoite(.05, .03, .04, .01, 2), M.toleF, .06, .205, z);
+  const anse = new THREE.Mesh(new THREE.TorusGeometry(.1, .016, 12, 28, Math.PI), M.metal); anse.position.set(.07, .17, -.36); anse.rotation.y = Math.PI / 2; lr.add(anse);
+  for (const z of [-.46, -.26]) hmPiece(lr, hmBoite(.05, .03, .04, .01, 2), M.toleF, .07, .168, z);
   // vérin, tuyaux, pochoir, voyant d'état
   hmVerin(lr, [-.22, -.21, .34], [-.2, -.17, -.24], .03, M);
-  hmCable(lr, [[-.2, .12, .36], [-.3, .08, .15], [-.27, -.02, -.12], [-.2, -.09, -.2]], .02, M.cable);
-  hmCable(lr, [[-.18, .17, .3], [-.32, .2, .05], [-.25, .17, -.1], [-.14, .16, -.15]], .014, M.cableR);
-  hmPiece(lr, new THREE.PlaneGeometry(.34, .17), marque, -.2315, .03, .14, 0, -Math.PI / 2, 0);
+  hmCable(lr, [[-.2, .05, .36], [-.3, .03, .15], [-.27, -.04, -.1], [-.2, -.09, -.2]], .02, M.cable);
+  hmCable(lr, [[-.18, .08, .32], [-.3, .1, .05], [-.24, .15, -.12], [-.14, .15, -.17]], .014, M.cableR);
+  hmPiece(lr, new THREE.PlaneGeometry(.32, .16), marque, -.2315, -.04, .12, 0, -Math.PI / 2, 0);
   HM.etatMat = hmMat({ color:0x2aff8a }, THREE.MeshBasicMaterial);
-  hmPiece(lr, hmBoite(.05, .05, .07, .012, 2), M.toleF, -.235, .13, .32);
-  HM.etatL = hmPiece(lr, hmBoite(.014, .03, .045, .006, 2), HM.etatMat, -.262, .13, .32);
+  hmPiece(lr, hmBoite(.05, .05, .07, .012, 2), M.toleF, -.235, .02, .33);
+  HM.etatL = hmPiece(lr, hmBoite(.014, .03, .045, .006, 2), HM.etatMat, -.262, .02, .33);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:M.halo, color:0x2aff8a, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true, opacity:.8, fog:false }));
-  HM.mats.push(sp.material); sp.scale.setScalar(.13); sp.position.set(-.27, .13, .32); lr.add(sp); HM.etatSp = sp;
+  HM.mats.push(sp.material); sp.scale.setScalar(.06); sp.position.set(-.27, .02, .33); lr.add(sp); HM.etatSp = sp;
   HM.lr = lr;
 }
 // Chaque image : nez des roquettes chargées et voyant d'état

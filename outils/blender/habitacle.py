@@ -433,20 +433,49 @@ def plafond_boitiers(M1):
     for s in (-1, 1):
         verin((s * .5, .21, -.86), (s * .82, -.06, -.96), .024)
         poignee((s * .56, .265, -.77), (s * .76, .25, -.79), .07, .011, (0, -1, .35))
-    # boîte de jonction au plafond : les faisceaux en sortent
+    # boîtes de jonction sur la pente haute de l'arceau : les faisceaux en sortent
+    t3 = Vector((0, .47 - .34, -.40 + .70)).normalized(); n3 = Vector((0, -t3.z, t3.y))
+    if n3.z < 0: n3 = -n3
+    for s in (-1, 1):
+        with dans('structure', 0), cadre(base((1, 0, 0), t3, n3, (s * .56, .405, -.55))):
+            boite(.24, .2, .07, (0, 0, .035), bev=.012, mid=6)
+            boite(.25, .21, .012, (0, 0, .074), bev=.004, mid=1)
+            for x in (-.105, .105):
+                for y in (-.09, .09): vis((x, y, .0805), (0, 0, 1), .005)
+            etiquette('JONCTION 24 V', T(0, .03, .081), .018, 'blanc')
+            etiquette('B-%d' % (1 if s < 0 else 2), T(0, -.03, .081), .024, 'blanc')
+            for k in range(4):
+                cylindre((s * .12, -.06 + k * .04, .04), (s * .135, -.06 + k * .04, .04), .014, 12, .002, 2)
+    # panneau du plafond (vu en levant les yeux) : interrupteurs à garde, voyants, molettes, plafonnier en cage
+    t3 = Vector((0, .47 - .34, -.40 + .70)).normalized(); n3 = Vector((0, -t3.z, t3.y))
+    if n3.z < 0: n3 = -n3
+    M3 = base((1, 0, 0), t3, n3, (0, .405, -.55))
+    with dans('structure', 0), cadre(M3 @ T(0, 0, .03)):
+        boite(.78, .3, .07, (0, 0, -.03), bev=.012, mid=1)
+        plaque([(-.37, -.135), (.37, -.135), (.37, .135), (-.37, .135)], .006, T(0, 0, .005), .003, 2, 5)
+        for k in range(8):
+            x = -.3 + k * .0857
+            interrupteur(T(x, .05, .011), garde=True, rouge=k in (0, 7), leve=k % 3 == 0)
+            voyant((x, .1, .012), (0, 0, 1), 'verts' if k % 3 else 'ambre', .005)
+            etiquette('ABCDEFGH'[k], T(x, .018, .0115), .01, 'noir')
+        for k, x in enumerate((-.25, -.08, .08, .25)):
+            molette(T(x, -.07, .011), .016, .014)
+            etiquette(('LUM.', 'CHAUF.', 'VENT.', 'RADIO')[k], T(x, -.11, .0115), .011, 'noir')
+        rangee_vis((-.36, -.125, .0115), (.36, -.125, .0115), 9, (0, 0, 1), .0042)
+        rangee_vis((-.36, .125, .0115), (.36, .125, .0115), 9, (0, 0, 1), .0042)
+        etiquette('PANNEAU PLAFOND  P-2', T(0, -.0, .0115), .012, 'noir')
     with dans('structure', 0):
-        boite(.36, .07, .2, (0, .5, -.5), bev=.012, mid=6)
-        boite(.38, .015, .22, (0, .462, -.5), bev=.004, mid=1)
-        for x in (-.16, .16):
-            for z in (-.59, -.41): vis((x, .4535, z), (0, -1, 0), .005)
-        etiquette('JONCTION 24 V', TR((0, .4535, -.47), (math.pi / 2, 0, 0)), .02, 'blanc')
-        for x in (-.12, -.05, .05, .12):
-            cylindre((x, .47, -.6), (x, .47, -.625), .02, 12, .002, 2)
+        cylindre((0, .56, -.02), (0, .53, -.02), .06, 20, .004, 1)
+        for k in range(6):
+            a = k / 6 * math.pi * 2
+            balayage([(math.cos(a) * .05, .53, -.02 + math.sin(a) * .05), (math.cos(a) * .045, .49, -.02 + math.sin(a) * .045), (0, .475, -.02)], .003, 6, 2)
+        with dans('voyants_ambre', 0):
+            boule((0, .515, -.02), .035, 14, sy=.6)
     # faisceaux de câbles sous l'arceau, qui descendent le long des montants
     for s in (-1, 1):
-        faisceau([(s * .12, .47, -.62), (s * .16, .40, -.66), (s * .3, .31, -.70), (s * .55, .27, -.76), (s * .76, .21, -.84), (s * .86, .05, -.90), (s * .95, -.25, -.86)],
+        faisceau([(s * .69, .39, -.60), (s * .74, .33, -.68), (s * .76, .27, -.76), (s * .76, .21, -.84), (s * .86, .05, -.90), (s * .95, -.25, -.86)],
                  [.013, .010, .010, .007], [3, 7 if s > 0 else 8, 3, 3], colliers=6)
-        faisceau([(s * .05, .47, -.6), (s * .1, .43, -.63), (s * .25, .38, -.66), (s * .5, .32, -.68), (s * .68, .27, -.76), (s * .8, .16, -.9)], [.009, .009], [3, 3], colliers=3)
+        faisceau([(s * .69, .41, -.55), (s * .78, .36, -.6), (s * .84, .28, -.72), (s * .86, .16, -.9)], [.009, .009], [3, 3], colliers=3)
 
 # ============================================================== 3. Montants
 def montant(s):
@@ -633,6 +662,9 @@ def consoles():
             with cadre(MC):
                 boite(.46, .46, .3, (0, 0, -.15), bev=.014, mid=1)
                 boite(.46, .035, .014, (0, .215, .004), bev=.004, mid=4)      # bande jaune et noir du haut
+                with cadre(T(-s * .231, 0, -.15) @ R(0, -s * math.pi / 2, 0)):
+                    trappe(Matrix.Identity(4), .2, .3, 0)
+                    etiquette('ACCÈS FUSIBLES', T(0, .19, .001), .016, 'noir')
                 plaque([(-.2, -.2), (.2, -.2), (.2, .2), (-.2, .2)], .008, T(0, 0, 0), .004, 2, 5)
                 for k in range(4):
                     interrupteur(T(-.12 + k * .08, .1, .008), garde=True, rouge=(k == 0 and s < 0), leve=k == 2)

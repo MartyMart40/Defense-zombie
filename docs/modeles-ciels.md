@@ -71,7 +71,10 @@ Directions de l'astre en Three.js (vecteur unitaire, à multiplier par environ 1
 | automne | soleil, u 0,21 | 38 degrés | (-0,196 ; 0,616 ; -0,763) | 1,0 | ≈ 40 % |
 | aube | soleil, u 0,21 | 3 degrés | (-0,248 ; 0,052 ; -0,967) | 0,6 | ≈ 2 % (voilé par la brume) |
 
-CHIFFRES_FINAUX
+Rendu final (2048 x 1024, 8 échantillons, un seul fil, machine très chargée) : 35 min 46 s pour les cinq
+(coucher 639 s, orage 533 s, automne 364 s, aube 52 s, nuit environ 9 min). Poids : coucher 1290 + 137 ko,
+nuit 1000 + 115 ko, orage 420 + 38 ko, automne 889 + 97 ko, aube 371 + 47 ko : **4,4 Mo en tout**. La page d'essai
+charge les cinq sans erreur (captures `page-<nom>.png`).
 
 ## Jugement honnête
 

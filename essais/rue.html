@@ -157,7 +157,7 @@
     for (let i = 0; i < 8; i++) PLACES.push({ x: -5.6 + (r() - 0.5) * 0.5, z: -24 + i * 6.2, ry: (r() - 0.5) * 0.25 });
     for (let i = 0; i < 7; i++) PLACES.push({ x: 5.6 + (r() - 0.5) * 0.5, z: -21 + i * 6.6, ry: Math.PI + (r() - 0.5) * 0.25 });
     for (let i = 0; i < 5; i++) PLACES.push({ x: (r() - 0.5) * 4, z: -16 + i * 8.5, ry: r() * 6.28 });
-    PLACES.forEach((p, i) => { p.brulee = (i === 4 || i === 11 || i === 17); p.couleur = COULEURS[(i * 3) % COULEURS.length]; });
+    PLACES.forEach((p, i) => { p.brulee = (i === 4 || i === 11 || i === 17); p.camion = !p.brulee && (i % 4 === 2); p.couleur = COULEURS[(i * 3) % COULEURS.length]; });
   })();
 
   // Tous les maillages d'un nœud du GLB (un par matériau)
@@ -169,7 +169,7 @@
   }
   const LOINTAIN = 22;   // au-delà : niveau éloigné
   const lots = [];       // { proche:[InstancedMesh], loin:[InstancedMesh], places:[] }
-  function lot(gltf, places) {
+  function lot(gltf, places, etiq) {
     const L = { proche: [], loin: [], places };
     [['auto', L.proche], ['auto_loin', L.loin]].forEach(([nom, liste]) => {
       morceaux(gltf.scene, nom).forEach(m => {
@@ -182,7 +182,7 @@
         im.castShadow = !/^vitres/.test(mat.name); im.receiveShadow = true; im.frustumCulled = false;
         if (/^carrosserie$/.test(mat.name)) places.forEach((p, i) => im.setColorAt(i, new THREE.Color(p.couleur)));
         scene.add(im); liste.push(im);
-        ETAT.modeles[nom + '/' + mat.name] = (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+        ETAT.modeles[etiq + ':' + nom + '/' + mat.name] = (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
       });
     });
     lots.push(L);
@@ -209,9 +209,11 @@
   }
 
   const charge = f => new Promise((ok, ko) => new THREE.GLTFLoader().load(f, ok, undefined, ko));
-  Promise.all([charge('../modeles/auto.glb'), charge('../modeles/auto-brulee.glb').catch(() => null)]).then(([a, b]) => {
-    lot(a, PLACES.filter(p => !p.brulee || !b));
-    if (b) lot(b, PLACES.filter(p => p.brulee));
+  Promise.all([charge('../modeles/auto.glb'), charge('../modeles/auto-brulee.glb').catch(() => null),
+               charge('../modeles/camionnette.glb').catch(() => null)]).then(([a, b, c]) => {
+    lot(a, PLACES.filter(p => (!p.brulee || !b) && (!p.camion || !c)), 'auto');
+    if (b) lot(b, PLACES.filter(p => p.brulee), 'brulee');
+    if (c) lot(c, PLACES.filter(p => p.camion), 'camionnette');
     ETAT.autos = PLACES.length; ETAT.charge = true;
     placer(); allumer();
   }).catch(e => { ETAT.erreur = String(e && e.message || e); info.textContent = 'Erreur de chargement : ' + ETAT.erreur; });
@@ -236,7 +238,7 @@
     if (ETAT.charge && (n++ % 10 === 0 || !tourne)) placer();
     rendu.render(scene, cam);
     ETAT.appels = rendu.info.render.calls; ETAT.triangles = rendu.info.render.triangles;
-    if (ETAT.charge) info.textContent = 'Rue d\'essai : ' + ETAT.autos + ' autos (3 brûlées), ' + ETAT.appels + ' appels de dessin, ' +
+    if (ETAT.charge) info.textContent = 'Rue d\'essai : ' + ETAT.autos + ' autos (3 brûlées, ' + PLACES.filter(p => p.camion).length + ' camionnettes), ' + ETAT.appels + ' appels de dessin, ' +
       Math.round(ETAT.triangles / 1000) + ' k triangles, ' + Math.round(1000 / moy) + ' images/s. ' + (nuit ? 'Nuit.' : 'Soir.');
   })();
 })();

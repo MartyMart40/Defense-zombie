@@ -1,0 +1,169 @@
+diff --git a/outils/blender/habitacle.py b/outils/blender/habitacle.py
+index f88de6a..4c17917 100644
+--- a/outils/blender/habitacle.py
++++ b/outils/blender/habitacle.py
+@@ -38,13 +38,20 @@ scene = bpy.context.scene
+ GENRES = 12
+ class Piece:
+     def __init__(self, nom):
+-        self.nom = nom; self.V = []; self.F = []; self.mid = []; self.lisse = []
++        self.nom = nom; self.V = []; self.F = []; self.mid = []; self.lisse = []; self.petit = []
+ PIECES = {}
+ def piece(nom):
+     if nom not in PIECES: PIECES[nom] = Piece(nom)
+     return PIECES[nom]
+ 
+-ETAT = dict(cible='structure', mid=0, M=[Matrix.Identity(4)])
++ETAT = dict(cible='structure', mid=0, M=[Matrix.Identity(4)], petit=False)
++
++@contextmanager
++def petit():
++    """Petites pièces (vis, interrupteurs, molettes) : leurs UV se superposent dans un coin de l'image."""
++    a = ETAT['petit']; ETAT['petit'] = True
++    try: yield
++    finally: ETAT['petit'] = a
+ 
+ @contextmanager
+ def cadre(M):
+@@ -83,8 +90,12 @@ def verser(bm, M=None, mid=None, lisse=True, cible=None):
+     o = len(P.V)
+     for v in bm.verts: P.V.append(tuple(Mt @ v.co))
+     g = ETAT['mid'] if mid is None else mid
++    # toute pièce de moins de 5 cm compte comme petite (UV superposées dans un coin de l'image)
++    co = [Mt @ v.co for v in bm.verts]
++    tail = max(max(c[i] for c in co) - min(c[i] for c in co) for i in range(3)) if co else 0
++    pt = ETAT['petit'] or tail < .05
+     for f in bm.faces:
+-        P.F.append([o + v.index for v in f.verts]); P.mid.append(g); P.lisse.append(lisse)
++        P.F.append([o + v.index for v in f.verts]); P.mid.append(g); P.lisse.append(lisse); P.petit.append(pt)
+     bm.free()
+ 
+ def biseauter(bm, largeur, seg=2, angle=25.0, aretes=None):
+@@ -203,7 +214,7 @@ def faisceau(ctrl, rs, mids, ecart=None, n=8, colliers=0, k=8):
+ def vis(c, n, r=0.0055, h=0.003, mid=2):
+     """Tête de vis ou rivet bombé, posée sur une face de normale n."""
+     n = Vector(n).normalized(); c = Vector(c)
+-    cylindre(c - n * .001, c + n * h, r, 8, 0.0012, mid)
++    with petit(): cylindre(c - n * .001, c + n * h, r, 8, 0.0012, mid)
+ 
+ def rangee_vis(a, b, k, n, r=0.0055, mid=2):
+     a, b = Vector(a), Vector(b)
+@@ -243,7 +254,7 @@ def voyant(c, n, couleur, r=0.008, carre=False):
+ 
+ def interrupteur(M, garde=True, rouge=False, leve=False):
+     """Interrupteur à bascule dans le repère M (z = sortie de la surface) : socle, levier, garde en U ou capot."""
+-    with cadre(M):
++    with cadre(M), petit():
+         boite(.03, .04, .008, (0, 0, .004), bev=.002, seg=1, mid=1)
+         cylindre((0, 0, .006), (0, 0, .012), .007, 10, .001, 2)
+         a = .45 if leve else -.45
+@@ -261,7 +272,7 @@ def interrupteur(M, garde=True, rouge=False, leve=False):
+                     balayage([(sx * .014, -.016, .006), (sx * .014, -.016, .03), (sx * .014, .016, .03), (sx * .014, .016, .006)], .0022, 6, 2)
+ 
+ def molette(M, r=.018, h=.016, mid=6):
+-    with cadre(M):
++    with cadre(M), petit():
+         cylindre((0, 0, 0), (0, 0, .004), r * 1.25, 18, .001, 1)
+         bm = bmesh.new()
+         bmesh.ops.create_cone(bm, cap_ends=True, segments=24, radius1=r, radius2=r * .9, depth=h)
+@@ -597,7 +608,10 @@ def tableau():
+         # flancs du tableau : joues massives qui descendent vers les consoles
+         for s in (-1, 1):
+             profil_x([(-.30, -.25), (-.30, .09), (-.12, .1), (.24, .05), (.24, -.25)], s * .56, s * .66, .01, 2, 0)
+-            rangee_vis((s * .611 if False else s * .66, .07, -.25), (s * .66, .04, .2), 5, (s, 0, 0), .005)
++            with cadre(T(s * .559, -.09, -.03) @ R(0, -s * math.pi / 2, 0)):
++                trappe(Matrix.Identity(4), .22, .13, 0)
++                etiquette('TABLEAU  T-%d' % (1 if s < 0 else 2), T(0, .1, .001), .016, 'noir')
++                plaque([(-.12, -.095), (.12, -.095), (.12, -.08), (-.12, -.08)], .003, T(0, 0, 0), .001, 1, 4)
+         # cadres des deux écrans (écrans vides : le jeu y dessine) : cadre multifonction avec touches
+         for i, (x, y, z) in enumerate(ECRANS):
+             W, H = ECR_L + .08, ECR_H + .07
+@@ -758,13 +772,25 @@ note('géométrie décrite : %s' % ', '.join('%s %d faces' % (k, len(p.F)) for k
+ 
+ # Faces jamais vues : la caméra est au centre de rotation de l'habitacle (hbRoot tourne autour d'elle), donc une face
+ # tournée dos à l'origine reste invisible quel que soit le regard. On les retire (sauf la vitre).
++# Une face est gardée si un de ses coins entre dans le champ pour un regard possible : tangage de -1.3 à .45 (js/39),
++# écran jusqu'au 21:9, avec de la marge.
++_TG = math.tan(math.radians(27.5))
++def jamais_vu(f):
++    for v in f.verts:
++        x, y, z = v.co
++        for k in range(19):
++            p = -1.3 + k * (1.75 / 18)
++            cy, cz = y * math.cos(-p) - z * math.sin(-p), y * math.sin(-p) + z * math.cos(-p)
++            if cz < -.02 and abs(cy) < -cz * _TG * 1.15 and abs(x) < -cz * _TG * 2.4 * 1.1:
++                return False
++    return True
+ def objet(p):
+     me = bpy.data.meshes.new(p.nom); me.from_pydata(p.V, [], p.F); me.update()
+     bm = bmesh.new(); bm.from_mesh(me)
+-    lay = bm.faces.layers.float.new('mid')
+-    for f, g, l in zip(bm.faces, p.mid, p.lisse): f[lay] = g; f.smooth = l
++    lay = bm.faces.layers.float.new('mid'); lpt = bm.faces.layers.float.new('petit')
++    for f, g, l, pt in zip(bm.faces, p.mid, p.lisse, p.petit): f[lay] = g; f.smooth = l; f[lpt] = 1.0 if pt else 0.0
+     if p.nom != 'vitre':
+-        dos = [f for f in bm.faces if f.normal.dot(f.calc_center_median()) > 1e-4]
++        dos = [f for f in bm.faces if f.normal.dot(f.calc_center_median()) > 1e-4 or not jamais_vu(f) is False]
+         bmesh.ops.delete(bm, geom=dos, context='FACES')
+     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+     bm.to_mesh(me); bm.free()
+diff --git a/outils/blender/habitacle_cuisson.py b/outils/blender/habitacle_cuisson.py
+index ef04094..832df00 100644
+--- a/outils/blender/habitacle_cuisson.py
++++ b/outils/blender/habitacle_cuisson.py
+@@ -45,6 +45,10 @@ def poids_ilots(ob):
+         c = sum((f.calc_center_median() for f in ilot), Vector((0, 0, 0))) / len(ilot)
+         d = max(.35, c.length)
+         k = max(.4, min(1.6, .75 / d))
++        # hors du champ au regard de départ (tangage -.2 : habitacle tourné de +.2 autour de x) : moins de pixels
++        cy, cz = c.y * math.cos(.2) - c.z * math.sin(.2), c.y * math.sin(.2) + c.z * math.cos(.2)
++        vu = cz < -.05 and abs(c.x / (-cz * .5206 * 1.778)) < 1.1 and abs(cy / (-cz * .5206)) < 1.1
++        if not vu: k *= .55
+         if c.y < -1.0 or c.y > .45: k *= .35          # plancher et plafond arrière : vus seulement en levant ou baissant les yeux
+         g = int(round(ilot[0][lay])) if lay else 0
+         if g in (3, 7, 8): k *= .4                     # caoutchouc et gaines : presque unis
+@@ -54,10 +58,42 @@ def poids_ilots(ob):
+             for l in f.loops: l[uvl].uv = cu + (l[uvl].uv - cu) * k
+     bm.to_mesh(me); bm.free()
+ for k in DURS: poids_ilots(OBJ[k])
++# emballage sans les petites pièces (vis, interrupteurs, molettes) ...
++def petits(ob):
++    a = np.zeros(len(ob.data.polygons), np.float32); ob.data.attributes['petit'].data.foreach_get('value', a); return a > .5
++for k in DURS:
++    pt = petits(OBJ[k]); OBJ[k].data.polygons.foreach_set('select', ~pt)
++scene.tool_settings.use_uv_select_sync = False
+ bpy.ops.object.mode_set(mode='EDIT')
+-bpy.ops.mesh.select_all(action='SELECT')
+-bpy.ops.uv.pack_islands(margin=0.002, rotate=True, scale=True)
++bpy.ops.uv.select_all(action='SELECT')
++bpy.ops.uv.pack_islands(margin=0.0015, rotate=True, scale=True)
+ bpy.ops.object.mode_set(mode='OBJECT')
++# ... qui se superposent toutes dans un coin (acier et plastique sombres, peu de détail à cette taille)
++COIN = (.972, .997)
++for k in DURS:
++    me = OBJ[k].data; pt = petits(OBJ[k]); uv = me.uv_layers.active.data
++    n = len(uv); U = np.empty(n * 2, np.float32); uv.foreach_get('uv', U); U = U.reshape(-1, 2)
++    U *= .968                                              # laisse une bande libre en haut et à droite
++    ls = np.empty(len(me.polygons), np.int64); me.polygons.foreach_get('loop_start', ls)
++    lt = np.empty(len(me.polygons), np.int64); me.polygons.foreach_get('loop_total', lt)
++    for i in np.nonzero(pt)[0]:
++        a, b = ls[i], ls[i] + lt[i]; q = U[a:b]
++        lo, hi = q.min(0), q.max(0); t = max((hi - lo).max(), 1e-6)
++        U[a:b] = COIN[0] + (q - lo) / t * (COIN[1] - COIN[0])
++    uv.foreach_set('uv', U.ravel())
++if '--uv' in ARGV:
++    # contrôle : dessin des îlots UV et part de l'image utilisée
++    from skimage.draw import polygon as _poly
++    G = np.zeros((1024, 1024), np.uint8)
++    for k in DURS:
++        me = OBJ[k].data; uv = me.uv_layers.active.data
++        for pg in me.polygons:
++            q = np.array([uv[i].uv[:] for i in pg.loop_indices]) * 1023
++            rr, cc = _poly(1023 - q[:, 1], q[:, 0], G.shape); G[rr, cc] = 255
++    from PIL import Image
++    os.makedirs(TEXDIR or '.', exist_ok=True); Image.fromarray(G).save(os.path.join(TEXDIR or '.', 'uv.png'))
++    note('UV : %.1f %% de l image couverte' % (100 * (G > 0).mean()))
++    raise SystemExit
+ note('UV faits')
+ 
+ # ---------------------------------------------------------------- 2. matériau de cuisson (procédural) et matériau du jeu

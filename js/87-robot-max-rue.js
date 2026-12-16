@@ -46,6 +46,7 @@ function rmxrEnseigne(txt, col){
   const cle = txt + col; if (RMXR.tEns[cle]) return RMXR.tEns[cle];
   const t = canvasTex(512, 96, (g, w, h) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    g.globalAlpha = .3; g.fillStyle = col; g.fillRect(8, 8, w - 16, h - 16); g.globalAlpha = 1; // caisson éclairé : se voit de loin
     g.font = 'bold 64px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.shadowColor = col; g.shadowBlur = 18; g.fillStyle = col; g.fillText(txt, w / 2, h / 2 + 3, w - 30);
     g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText(txt, w / 2, h / 2 + 3, w - 30); // cœur du tube plus blanc
@@ -105,7 +106,7 @@ function rmxrFacades(L, maisons, lots){
     if (rmxR() < RMXR_REGL.enseigne * (maisons ? .3 : 1)){
       const txt = RMXR_TEXTES[Math.floor(rmxR() * RMXR_TEXTES.length)], col = RMXR_NEONS[Math.floor(rmxR() * RMXR_NEONS.length)];
       const lw = Math.min(b.d * .6, 7.5), ht = lw * 96 / 512 * 1.4;
-      const m = rmxrMat({ color:0x111111, roughness:.4, metalness:.2, emissive:0xffffff, emissiveMap:rmxrEnseigne(txt, col), emissiveIntensity:2.6 });
+      const m = rmxrMat({ color:0x111111, roughness:.4, metalness:.2, emissive:0xffffff, emissiveMap:rmxrEnseigne(txt, col), emissiveIntensity:4 });
       if (rmxR() < .55){ // enseigne en drapeau, perpendiculaire au mur : on la voit en avançant dans la rue
         const y = rmxE(4.3, Math.max(4.4, Math.min(b.h - 1.2, 8.5)));
         m.side = THREE.DoubleSide;
@@ -118,7 +119,7 @@ function rmxrFacades(L, maisons, lots){
         pl.position.set(ext(.24), 3.35, cz); pl.rotation.y = rot;
         rmxrPose(lots.metal, ext(.12), 3.35, cz, .2, ht + .15, lw + .15);
       }
-      RMXR.neons.push({ m, base:2.6, gr:rmxR() < .25 ? rmxE(3, 40) : 0, ph:rmxR() * 10 }); // un quart grésille
+      RMXR.neons.push({ m, base:4, gr:rmxR() < .25 ? rmxE(3, 40) : 0, ph:rmxR() * 10 }); // un quart grésille
     }
     // Auvent rayé
     if (rmxR() < RMXR_REGL.auvent){

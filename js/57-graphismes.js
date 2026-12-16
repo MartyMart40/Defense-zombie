@@ -196,6 +196,12 @@ function styleMat(m, mesh, L, leger){
   else { nm.map = styleTex('crasse'); nm.color.multiplyScalar(1.08); }
   return nm;
 }
+// Carte d'ombre libérée en entier : en ombres douces (VSM, Ultra), Three r128 crée aussi shadow.mapPass
+function styleOmbreLibre(sh){
+  if (!sh) return;
+  if (sh.map){ sh.map.dispose(); sh.map = null; }
+  if (sh.mapPass){ sh.mapPass.dispose(); sh.mapPass = null; }
+}
 function styleOmbreSoleil(on){
   if (!world) return;
   const sun = world.children.find(o => o.isDirectionalLight); if (!sun) return;
@@ -205,7 +211,7 @@ function styleOmbreSoleil(on){
   const niv = typeof gfxLevel === 'function' ? gfxLevel() : 'haut';
   const S2 = sun.shadow, cam = S2.camera, n = styleRobotMax() ? 4096 : niv === 'bas' ? 512 : (niv === 'haut' && !isTouch) ? (styleHD() ? 4096 : 2048) : 1024; // suit le réglage Graphismes (4096 en Haute définition)
   cam.left = -48; cam.right = 48; cam.top = 32; cam.bottom = -32; cam.near = 40; cam.far = 270; cam.updateProjectionMatrix();
-  if (S2.mapSize.x !== n){ S2.mapSize.set(n, n); if (S2.map){ S2.map.dispose(); S2.map = null; } }
+  if (S2.mapSize.x !== n){ S2.mapSize.set(n, n); styleOmbreLibre(S2); }
   S2.bias = -.0006; S2.normalBias = .04; S2.radius = 2;
   styleSoleilPlacer(sun);
 }
@@ -278,7 +284,16 @@ function styleLegerRetirer(){
 // Nouvelle rue (fin de buildWorld) : les vieux matériaux d'origine ne servent plus, on les libère
 function styleMonde(L){
   // Carte d'ombre du soleil de la rue d'avant : disposeWorld ne libère pas les lumières (une texture perdue par rue sinon)
-  const so = STY.soleilOmbre; if (so && so.shadow && so.shadow.map && !(world && so.parent === world)){ so.shadow.map.dispose(); so.shadow.map = null; } STY.soleilOmbre = null;
+  // Robot : la carte passe au soleil de la nouvelle rue (pas de carte de 4096 recréée à chaque rue, pas de saccade)
+  // Seulement d'une rue du robot à la suivante, et si la carte est du bon genre (VSM : map et mapPass) ; venir du toit planterait
+  const so = STY.soleilOmbre, avantRobot = STY.mondeRobot; STY.mondeRobot = styleRobot();
+  if (so && so.shadow && so.shadow.map && !(world && so.parent === world)){
+    const bon = avantRobot && STY.mondeRobot && STY.passeOmbre !== false && (!!so.shadow.mapPass) === (renderer.shadowMap.type === THREE.VSMShadowMap);
+    const ns = bon && world && world.children.find(o => o.isDirectionalLight);
+    if (ns && ns.shadow && !ns.shadow.map){ const a = so.shadow, b = ns.shadow; b.mapSize.copy(a.mapSize); b.map = a.map; b.mapPass = a.mapPass; a.map = a.mapPass = null; }
+    else styleOmbreLibre(so.shadow);
+  }
+  STY.soleilOmbre = null;
   STY.orig.forEach(([o, m]) => styleDisposeMat(m));
   STY.legerListe.forEach(([o, m]) => styleDisposeMat(m));
   STY.leger.forEach(nm => styleDisposeMat(nm));

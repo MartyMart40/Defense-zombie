@@ -10,7 +10,8 @@
 // cartes de relief (js/58). Hasard à part (rmxR), objets créés avec styleCalme : aucun tirage dans Math.random.
 // Rien n'est touché par les tirs (le décor n'est pas dans hitMeshes). Retiré et libéré à chaque rue et en quittant.
 
-const RMXR_REGL = { on:true, enseigne:.6, auvent:.45, vitrine:.75, clim:.5, secours:.35, gravats:420, blocs:16, cones:22, fissures:70, egouts:8, bornes:10 };
+const RMXR_REGL = { on:true, prechauffe:false, // préchauffage coupé : en rendu logiciel, la compilation de toute la scène fait planter la page
+  enseigne:.6, auvent:.45, vitrine:.75, clim:.5, secours:.35, gravats:420, blocs:16, cones:22, fissures:70, egouts:8, bornes:10 };
 const RMXR = { monde:null, objets:[], geos:[], mats:[], texs:[], neons:[], t:0, tEns:{} };
 const RMXR_TEXTES = ['PHARMACIE', 'HÔTEL', 'BAR', 'GARAGE', 'ÉPICERIE', 'DÉPANNEUR', 'CAFÉ', 'MOTEL', 'PIZZA', 'BANQUE', 'CINÉMA', 'QUINCAILLERIE', 'TAVERNE', 'BUANDERIE'];
 const RMXR_NEONS = ['#ff3a2a', '#2ae8ff', '#ffb02a', '#5aff6a', '#ff4ab8', '#f4f0e0'];
@@ -206,10 +207,14 @@ function rmxrCables(B){
 }
 
 /* ---------- Poser, retirer ---------- */
-function rmxrRetirer(){
+// Les textures dessinées (enseignes, rayures, fissures) restent d'une rue à l'autre : libérées seulement en quittant
+// le maximum (tout). styleHDOublier (js/58) : la Haute définition ne garde plus de référence à ce qui est libéré.
+const rmxrOublier = o => { if (typeof styleHDOublier === 'function') styleHDOublier(o); };
+function rmxrRetirer(tout){
   RMXR.objets.forEach(o => { if (o.parent) o.parent.remove(o); if (o.isInstancedMesh && o.dispose) o.dispose(); });
-  RMXR.geos.forEach(g => g.dispose()); RMXR.mats.forEach(m => m.dispose()); RMXR.texs.forEach(t => t.dispose());
-  RMXR.objets = []; RMXR.geos = []; RMXR.mats = []; RMXR.texs = []; RMXR.neons = []; RMXR.tEns = {}; RMXR.tRay = null; RMXR.tFis = null; RMXR.monde = null;
+  RMXR.geos.forEach(g => g.dispose()); RMXR.mats.forEach(m => { rmxrOublier(m); m.dispose(); });
+  RMXR.objets = []; RMXR.geos = []; RMXR.mats = []; RMXR.neons = []; RMXR.monde = null;
+  if (tout){ RMXR.texs.forEach(t => { rmxrOublier(t); t.dispose(); }); RMXR.texs = []; RMXR.tEns = {}; RMXR.tRay = null; RMXR.tFis = null; }
 }
 function rmxrPoser(){
   const L = STY.L; if (!L || !world) return;
@@ -244,17 +249,22 @@ function rmxrPoser(){
 }
 const rmxrVeut = () => RMXR_REGL.on && typeof styleRobotMax === 'function' && styleRobotMax() && typeof HD !== 'undefined' && HD.pret && !HD.casse && STY.orig.length > 0;
 function rmxrMaj(){
-  if (!rmxrVeut()){ if (RMXR.monde) rmxrRetirer(); return; }
-  if (RMXR.monde !== world) rmxrRetirer();
-  if (!RMXR.monde) styleCalme(rmxrPoser);
+  if (!rmxrVeut()){ if (RMXR.monde || RMXR.texs.length) rmxrRetirer(true); return; }
+  if (RMXR.monde !== world) rmxrRetirer(false);
+  if (!RMXR.monde){
+    styleCalme(rmxrPoser);
+    // Préchauffage pendant la bannière de la rue : les nuanceurs des nouveaux matériaux sont compilés ici, pas en plein combat
+    if (RMXR_REGL.prechauffe) try { styleCalme(() => renderer.compile(scene, camera)); } catch (e) { errNote(e); }
+  }
 }
 Jeu.on('image', dt => {
   try {
     RMXR.t -= dt || 0;
     if (RMXR.t <= 0){ RMXR.t = .25; rmxrMaj(); }
     // Néons qui grésillent (calculé, pas tiré au hasard)
-    if (RMXR.neons.length){ const t = STY.t; RMXR.neons.forEach(n => { n.m.emissiveIntensity = n.gr ? n.base * (Math.sin(t * n.gr + n.ph) > -.6 ? 1 : .08) * (Math.sin(t * 1.7 + n.ph) > -.85 ? 1 : .1) : n.base; }); }
-  } catch (e) { errNote(e); rmxrRetirer(); }
+    const t = STY.t, N = RMXR.neons;
+    for (let i = 0; i < N.length; i++){ const n = N[i]; n.m.emissiveIntensity = n.gr ? n.base * (Math.sin(t * n.gr + n.ph) > -.6 ? 1 : .08) * (Math.sin(t * 1.7 + n.ph) > -.85 ? 1 : .1) : n.base; }
+  } catch (e) { errNote(e); rmxrRetirer(true); }
 });
 
 // Accès pour les tests automatiques

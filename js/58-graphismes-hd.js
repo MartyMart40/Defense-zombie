@@ -16,7 +16,7 @@ const HD = {
   tex:new Map(), matsEnc:new Set(), // textures passées en sRGB pendant la Haute définition (pour les remettre)
   comp:null, ssao:null, rendu:null, bloom:null, grade:null, fxaa:null, w:0, h:0,
   sv:[], vus:new Set(), mVus:new Set(), envSur:false,
-  nuit:{ monde:null, lum:[], cones:[], eteintes:[], t:0 } // lampadaires qui éclairent vraiment (séance 2)
+  nuit:{ monde:null, lum:[], cones:[], eteintes:[], t:0, allume:true } // lampadaires qui éclairent vraiment (séance 2)
 };
 // Image HDR de chaque ville (toutes de Poly Haven, réduites à 512 x 256), teinte mélangée à la lumière de la ville
 const HD_CIEL = { village:'sunset', ville:'dawn', banlieue:'night', centre:'sunset', port:'city' };
@@ -36,7 +36,7 @@ function styleHDCharger(){
     s.src = 'lib/three-hd.js' + styleHDVersion();
     s.onload = () => ok(); s.onerror = () => non(new Error('lib/three-hd.js introuvable'));
     document.head.appendChild(s);
-  }).then(() => { HD.pret = !!(THREE.SSAOPass && THREE.EXRLoader); styleHDMaj(); })
+  }).then(() => styleCalme(() => { HD.pret = !!(THREE.SSAOPass && THREE.EXRLoader); styleHDMaj(); }))
     .catch(e => { HD.casse = true; errNote(e); });
   return HD.prom;
 }
@@ -45,7 +45,7 @@ function styleHDImage(nom){
   if (HD.envs[nom]) return HD.envs[nom];
   return (HD.envs[nom] = new Promise((ok, non) => {
     const ld = new THREE.EXRLoader(); ld.setDataType(THREE.FloatType);
-    ld.load('hdri/' + nom + '.exr', t => ok(t), undefined, e => non(e || new Error('hdri/' + nom + '.exr')));
+    styleCalme(() => ld.load('hdri/' + nom + '.exr', t => ok(t), undefined, e => non(e || new Error('hdri/' + nom + '.exr')))); // la texture est créée ici
   }));
 }
 // Lumière d'ambiance de la rue : image HDR teintée par la couleur du ciel de la ville, filtrée (PMREM) pour les reflets
@@ -181,6 +181,8 @@ function styleHDTex(t, m){
   if (!HD.tex.has(t)) HD.tex.set(t, t.encoding);
   t.encoding = THREE.sRGBEncoding; HD.matsEnc.add(m); m.needsUpdate = true;
 }
+// Une texture ou un matériau libéré par son propriétaire (décor d'une rue du robot, js/87 et js/88) : on l'oublie ici aussi
+function styleHDOublier(o){ if (!o) return; HD.tex.delete(o); HD.matsEnc.delete(o); }
 function styleHDCouleur(c){
   if (!c || HD.vus.has(c)) return false;
   HD.vus.add(c); HD.sv.push(c, c.r, c.g, c.b); c.convertSRGBToLinear();
@@ -332,7 +334,7 @@ function styleHDNuitVeut(){
 }
 function styleHDNuitRetirer(){
   const N = HD.nuit;
-  N.lum.forEach(l => { if (l.parent) l.parent.remove(l); if (l.target && l.target.parent) l.target.parent.remove(l.target); if (l.shadow && l.shadow.map) l.shadow.map.dispose(); });
+  N.lum.forEach(l => { if (l.parent) l.parent.remove(l); if (l.target && l.target.parent) l.target.parent.remove(l.target); styleOmbreLibre(l.shadow); });
   N.cones.forEach(c => { if (c.parent) c.parent.remove(c); c.geometry.dispose(); c.material.dispose(); });
   N.eteintes.forEach(([l, i]) => { l.intensity = i; });
   N.lum = []; N.cones = []; N.eteintes = []; N.monde = null;
@@ -353,9 +355,22 @@ function styleHDNuitPoser(){
   if (typeof AMB !== 'undefined') AMB.lamps.forEach(l => { N.eteintes.push([l, l.intensity]); l.intensity = 0; });
   N.monde = world;
 }
+// Robot au maximum (js/87) : les projecteurs restent posés jour et nuit, éteints le jour, et déménagent d'une rue à
+// l'autre. Le nombre de lumières ne change jamais : pas de recompilation des nuanceurs quand la météo change à chaque rue.
 function styleHDNuit(){
-  const N = HD.nuit, veut = styleHD() && styleHDIci() && HD.pret && styleHDNuitVeut(); // le toit, ou le robot au maximum (js/87)
+  const N = HD.nuit, toujours = styleRobotMax() && styleHD() && HD.pret && !!world;
+  const veut = toujours || (styleHD() && styleHDIci() && HD.pret && styleHDNuitVeut()); // le toit, ou le robot au maximum
   if (!veut){ if (N.lum.length || N.eteintes.length) styleHDNuitRetirer(); return; }
+  if (toujours){
+    if (N.lum.length && N.monde !== world){ N.lum.forEach(l => { world.add(l); world.add(l.target); }); N.cones.forEach(c => world.add(c)); N.eteintes = []; N.monde = world; }
+    if (!N.lum.length) styleHDNuitPoser();
+    const on = styleHDNuitVeut(); N.allume = on;
+    N.lum.forEach(l => { l.intensity = on ? HD_NUIT.force : 0; l.shadow.autoUpdate = on || !l.shadow.map; }); // le jour : carte d'ombre gardée, plus redessinée
+    N.cones.forEach(c => { c.visible = on; });
+    if (on && typeof AMB !== 'undefined') AMB.lamps.forEach(l => { if (l.intensity > 0 && !N.eteintes.some(e => e[0] === l)){ N.eteintes.push([l, l.intensity]); l.intensity = 0; } });
+    return;
+  }
+  N.allume = true;
   if (N.monde !== world || (typeof AMB !== 'undefined' && AMB.lamps.some(l => l.intensity > 0 && !N.eteintes.some(e => e[0] === l)))) styleHDNuitRetirer();
   if (!N.lum.length) styleHDNuitPoser();
 }

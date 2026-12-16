@@ -35,13 +35,13 @@ const RC_REGL = {
   zone: { avant: 5.2, arriere: .5, demi: 2.4, vitesse: 1.2 }, // emprise au sol devant les pieds (m), vitesse minimale (m/s)
   jetons: { max: 3, recharge: .25 },                       // écrasés d'un coup au plus, un de plus toutes les 0,25 s
   ecrasePV: 200,                                           // dégâts d'écrasement, en vie de base (ZTYPES[type].hp)
-  coutZombie: 2.3,                                         // blindage perdu = 2,3 × z.dmg
+  coutZombie: .5,                                          // blindage perdu = 0,5 × z.dmg (la moitié d'un coup du zombie)
   revoir: .5,                                              // un même zombie n'est pas écrasé deux fois en moins de 0,5 s
-  lourd: { deg: .05, cout: 3, bloque: .7, recul: 1.2, cd: 1.2, avant: 3.6 },
+  lourd: { deg: .05, cout: 2, bloque: .7, recul: 1.2, cd: 1.2, avant: 3.6 },
   auto: { pv: 2200, pvBrulee: .5, demiX: 1.05, demiZ: 2.2, haut: 1.6, rayon: 2, devant: 1, cout: .04, coutFeu: .08, coutCarcasse: .005,
           projEcart: 1.1, projV: 9, projFrein: 14, projR: 1.9, projPV: 200, abimee: .5, explR: 5.5, explPV: 300, explRobot: .05 },
   caisse: { n: 5, pv: 150 },
-  baril: { n: 3, contact: .05 },                           // explosion au contact : part du blindage maximum (moins de loin)
+  baril: { n: 3, contact: .03 },                           // explosion au contact : part du blindage maximum (moins de loin)
   famille: { balle: 1, explosif: 3, feu: 1.5, rayon: 1, arc: .5 },
   armes: { minigun: 'balle', flamer: 'feu', laser: 'rayon', rocket: 'explosif', gl: 'explosif', arc: 'arc', railgun: 'rayon' },
   retour: { secousse: .3, vib: 30, son: .07, chiffre: .6 }

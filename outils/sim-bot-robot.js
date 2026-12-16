@@ -165,6 +165,7 @@
       if (E.chaud) tirG = false;
     }
     MECH.mini = tirG && MECH.hot <= 0;
+    if (BOT_R.style === 'brute'){ MECH.mini = MECH.rocket = false; } // dossier 145 : fonce sans tirer (écrase tout, js/75-robot-choc.js)
     // 4. Déplacement : pas de côté contre les crachats, sinon avancer (s'arrêter quand trop de zombies frappent)
     // Il remarque chaque crachat après son temps de réaction et décide une fois s'il l'esquive ; il va alors à l'endroit
     // le plus proche qui est loin de tous les crachats qu'il a vus venir
@@ -188,7 +189,7 @@
     // Il s'arrête pour nettoyer quand trop de zombies le frappent, mais il repart quand les renforts arrivent (le jeu
     // lui dit « Avance ! ») ou quand son blindage passe sous la moitié : rester sur place, c'est mourir
     const presse = (MECH.renf || 0) > 0 || S.bar < S.barMax * .5;
-    const avance = style === 'fonce' || (style !== 'reste' && (frappent < J.arret || presse));
+    const avance = style === 'fonce' || style === 'brute' || (style !== 'reste' && (frappent < J.arret || presse));
     if (avance && but2 === null) vzW = -MECH_WALK * (1 + .08 * mUp('legs')); // il esquive : il s'arrête pour faire son pas de côté
     // Monde → commandes du robot (elles suivent la direction du regard)
     const sy = Math.sin(yaw), cy = Math.cos(yaw), spd = MECH_WALK * (1 + .08 * mUp('legs'));
@@ -246,7 +247,7 @@
   }
 
   /* ---------- Une course ---------- */
-  // o : { joueur, graine, maxMin, style ('normal', 'fonce', 'reste'), tour } ; le profil (garage) est celui de P
+  // o : { joueur, graine, maxMin, style ('normal', 'fonce', 'reste', 'brute' : fonce sans jamais tirer), tour } ; le profil (garage) est celui de P
   // o.tour : force ce tour (débloqué au besoin) ; sans lui, le tour choisi dans le profil
   const BOT_R = { style:'normal', routes:{} };
   async function course(o){

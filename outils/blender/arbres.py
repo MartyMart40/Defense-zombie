@@ -644,6 +644,7 @@ def rendre_case(nom, case, vue, Wm):
     p = os.path.join(TMP, 'loin-%s-%s.png' % (nom, vue)); scene.render.filepath = p
     bpy.ops.render.render(write_still=True)
     im = np.asarray(Image.open(p).convert('RGBA'), float) / 255.0
+    if nom == 'arbre_mort': im[..., :3] *= 0.62   # bois nu rendu sous un ciel blanc : trop pâle sans cela
     im[:2, :, 3] = 0; im[-2:, :, 3] = 0; im[:, :2, 3] = 0; im[:, -2:, 3] = 0   # bord vide : rien ne bave d'une case à l'autre
     ATLAS[r0:r0 + h, c0:c0 + w] = im
     note('image éloignée', nom, vue)

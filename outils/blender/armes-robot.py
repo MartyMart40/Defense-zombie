@@ -189,7 +189,7 @@ def verin(nom, A, C, rc=0.028, rt=0.014, frac=0.58):
     cyl_ab(nom + '_bague', M - d * 0.012, M + d * 0.006, rc * 1.12, n=14, zone=Z_ACIER)
     cyl_ab(nom + '_tige', M, C - d * 0.025, rt, n=10, zone=Z_CHROME)
     for P in (A, C):
-        cyl(nom + '_chape', 0.02, 0.05, P, (1, 0, 0), n=10, zone=Z_ACIER, bis=0.003)
+        cyl(nom + '_chape', 0.02, 0.05, P, (1, 0, 0), n=8, zone=Z_ACIER, bis=0.003)
     cyl_ab(nom + '_fond', A + d * 0.012, A + d * 0.035, rc * 1.05, n=14, zone=Z_ACIER)
     return M
 
@@ -305,11 +305,11 @@ def minigun():
     for s in (-1, 1):
         x = X + s * 0.162
         boite('flanc', (0.026, 0.44, 0.16), (x, 1.25, Zc - 0.01), bis=0.008, seg=2)
-        for (yy, zz) in ((1.06, 0.055), (1.44, 0.055), (1.06, -0.075), (1.44, -0.075), (1.25, 0.055), (1.25, -0.075)):
+        for (yy, zz) in ((1.055, 0.055), (1.445, 0.055), (1.055, -0.075), (1.445, -0.075)):
             vis((x + s * 0.013, yy, Zc + zz), (s, 0, 0), r=0.009)
-        # fentes d'aération du flanc
-        for k in range(4):
-            boite('fente', (0.006, 0.2, 0.012), (x + s * 0.013, 1.25, Zc - 0.035 + k * 0.026), bis=0.0, seg=1, zone=Z_NOIR)
+        # fentes d'aération du flanc (bas), le haut reste lisse pour les inscriptions
+        for k in range(3):
+            boite('fente', (0.006, 0.24, 0.01), (x + s * 0.013, 1.25, Zc - 0.07 + k * 0.022), bis=0.0, seg=1, zone=Z_NOIR)
     # plaque arrière (vers le pilote), poignée et plaque signalétique
     boite('arriere', (0.27, 0.04, 0.21), (X, 0.94, Zc), bis=0.014, seg=2, zone=Z_ACIER)
     for (dx, dz) in ((-0.1, 0.075), (0.1, 0.075), (-0.1, -0.075), (0.1, -0.075)):
@@ -318,18 +318,18 @@ def minigun():
     tuyau('poignee_arr', [(X - 0.08, 0.92, Zc + 0.06), (X - 0.08, 0.86, Zc + 0.08), (X + 0.08, 0.86, Zc + 0.08), (X + 0.08, 0.92, Zc + 0.06)],
           0.011, n=8, zone=Z_ACIER)
     # carter avant (palier des canons)
-    cyl('palier', 0.155, 0.2, (X, 1.6, -0.90), n=32, bis=0.012, seg=2, zone=Z_ACIER)
+    cyl('palier', 0.155, 0.2, (X, 1.6, -0.90), n=28, bis=0.012, seg=2, zone=Z_ACIER)
     cyl('collier', 0.168, 0.035, (X, 1.52, -0.90), n=28, bis=0.006, zone=Z_PEINT)
     cyl('collier2', 0.162, 0.03, (X, 1.69, -0.90), n=28, bis=0.006, zone=Z_PEINT)
-    for k in range(10):
-        t = 2 * math.pi * k / 10 + 0.3
+    for k in range(8):
+        t = 2 * math.pi * k / 8 + 0.3
         vis((X + math.cos(t) * 0.14, 1.705, -0.90 + math.sin(t) * 0.14), (0, 1, 0), r=0.008)
         if k % 2 == 0: vis((X + math.cos(t) * 0.168, 1.52, -0.90 + math.sin(t) * 0.168), (math.cos(t), 0, math.sin(t)), r=0.007, long=0.006)
     # moteur électrique (haut, côté pilote)
     mx, mz = X + 0.15, Zc + 0.15
     cyl('moteur', 0.064, 0.34, (mx, 1.2, mz), n=24, bis=0.006, zone=Z_PEINT2)
     for k in range(7):
-        cyl('ailette', 0.074, 0.011, (mx, 1.08 + k * 0.034, mz), n=20, bis=0.0, zone=Z_PEINT2)
+        cyl('ailette', 0.074, 0.011, (mx, 1.08 + k * 0.034, mz), n=16, bis=0.0, zone=Z_PEINT2)
     cyl('moteur_fond', 0.068, 0.035, (mx, 1.02, mz), n=24, bis=0.008, zone=Z_ACIER)
     cyl('moteur_av', 0.068, 0.03, (mx, 1.385, mz), n=24, bis=0.006, zone=Z_ACIER)
     for k in range(4):
@@ -340,7 +340,16 @@ def minigun():
     boite('engrenage', (0.11, 0.12, 0.15), (mx - 0.02, 1.47, mz - 0.05), bis=0.02, seg=2)
     cyl('presse_etoupe', 0.018, 0.03, (mx, 0.995, mz + 0.03), n=10, zone=Z_LAITON)
     tuyau('cable_moteur', [(mx, 0.985, mz + 0.03), (mx, 0.93, mz + 0.04), (mx + 0.02, 0.86, mz - 0.05), (mx - 0.02, 0.8, mz - 0.25), (mx - 0.06, 0.78, mz - 0.45)],
-          0.016, n=10, zone=Z_CAOUT)
+          0.016, n=8, zone=Z_CAOUT)
+    # boîtier de commande sur le flanc côté pilote, câble qui plonge sous le berceau ; anneau de levage
+    boite('commande', (0.04, 0.12, 0.09), (X + 0.195, 1.02, Zc - 0.03), bis=0.008, seg=1, zone=Z_PEINT2)
+    for dz in (-0.025, 0.025):
+        vis((X + 0.215, 0.975, Zc - 0.03 + dz), (1, 0, 0), r=0.006)
+        vis((X + 0.215, 1.065, Zc - 0.03 + dz), (1, 0, 0), r=0.006)
+    cyl('presse_cmd', 0.013, 0.025, (X + 0.195, 1.02, Zc - 0.085), (0, 0, 1), n=8, zone=Z_LAITON)
+    tuyau('cable_cmd', [(X + 0.195, 1.02, Zc - 0.09), (X + 0.2, 1.0, Zc - 0.16), (X + 0.15, 0.95, Zc - 0.26), (X + 0.08, 0.86, Zc - 0.42)], 0.01, n=8)
+    cyl('voyant_cmd', 0.008, 0.008, (X + 0.215, 1.0, Zc - 0.0), (1, 0, 0), n=8, zone=Z_CUIVRE)
+    tuyau('levage', [(X - 0.12, 1.33, Zc + 0.155), (X - 0.12, 1.33, Zc + 0.2), (X - 0.12, 1.39, Zc + 0.2), (X - 0.12, 1.39, Zc + 0.155)], 0.009, n=8, zone=Z_ACIER)
     # boîte à munitions (côté extérieur, bas) et couloir d'alimentation en maillons
     bx, by, bz = X - 0.33, 1.08, -1.0
     boite('caisse', (0.2, 0.40, 0.28), (bx, by, bz), bis=0.016, seg=2, zone=Z_PEINT2)
@@ -399,7 +408,7 @@ def minigun():
         cyl('raccord', 0.014, 0.025, p, (1, 0, 0), n=6, zone=Z_LAITON, bis=0.0)
     # canons (objet séparé, tourne autour de +y)
     G = 'canons'; A = AXE_MINI
-    cyl('moyeu', 0.12, 0.06, A + Vector((0, 0.03, 0)), n=32, bis=0.008, zone=Z_ACIER, groupe=G)
+    cyl('moyeu', 0.12, 0.06, A + Vector((0, 0.03, 0)), n=24, bis=0.008, zone=Z_ACIER, groupe=G)
     cyl('broche', 0.026, 0.8, A + Vector((0, 0.42, 0)), n=12, zone=Z_ACIER, groupe=G)
     for k in range(6):
         t = 2 * math.pi * k / 6
@@ -409,16 +418,16 @@ def minigun():
         tour('bouche_c', [(0.0145, -0.02), (0.036, -0.02), (0.036, 0.014), (0.031, 0.02), (0.019, 0.02), (0.0145, 0.012), (0.0145, -0.02)],
              o + Vector((0, 0.88, 0)), n=12, zone=Z_BRONZE, groupe=G, zf_rayon=(0.0175, Z_NOIR))
     for (yy, rr, ep) in ((0.32, 0.075, 0.035), (0.76, 0.07, 0.045)):
-        cyl('frette_c', rr, ep, A + Vector((0, yy, 0)), n=24, bis=0.005, zone=Z_ACIER, groupe=G)
+        cyl('frette_c', rr, ep, A + Vector((0, yy, 0)), n=24, bis=0.005, zone=Z_PEINT, groupe=G)
         for k in range(6):
             t = 2 * math.pi * k / 6
-            cyl('frette_l', 0.046, ep, A + Vector((math.cos(t) * 0.09, yy, math.sin(t) * 0.09)), n=14, bis=0.0, zone=Z_ACIER, groupe=G)
+            cyl('frette_l', 0.046, ep, A + Vector((math.cos(t) * 0.09, yy, math.sin(t) * 0.09)), n=14, bis=0.0, zone=Z_PEINT, groupe=G)
             t2 = t + math.pi / 6
             vis(A + Vector((math.cos(t2) * 0.07, yy + ep / 2, math.sin(t2) * 0.07)), (0, 1, 0), r=0.007, groupe=G, long=0.006)
     # pochoirs
-    pochoir('flanc_int', ['M6-R  ROTATIVE 20 MM', 'SÉRIE 0417-B  LOT 22'], (X + 0.176, 1.25, Zc + 0.035), (1, 0, 0), 0.34, 0.07,
-            '#d8d2c0')
-    pochoir('flanc_ext', ['M6-R  ROTATIVE 20 MM'], (X - 0.176, 1.25, Zc + 0.035), (-1, 0, 0), 0.32, 0.04, '#d8d2c0')
+    pochoir('flanc_int', ['M6-R  ROTATIVE 20 MM', 'SÉRIE 0417-B  LOT 22'], (X + 0.176, 1.25, Zc + 0.03), (1, 0, 0), 0.3, 0.055,
+            '#d8d2c0', profondeur=0.012)
+    pochoir('flanc_ext', ['M6-R  ROTATIVE 20 MM'], (X - 0.176, 1.25, Zc + 0.03), (-1, 0, 0), 0.3, 0.035, '#d8d2c0', profondeur=0.012)
     pochoir('couvercle', ['→ ROTATION →'], (X - 0.04, 1.22, Zc + 0.156), (0, 0, 1), 0.16, 0.035, '#e0c040', haut_vec=(-1, 0, 0))
     pochoir('plaque', ['ATELIER 7', 'N° 0417', '20 MM x 102'], (X, 0.914, Zc - 0.005), (0, -1, 0), 0.12, 0.058, '#141414',
             police=POLICE_M, usure=0.1)
@@ -444,7 +453,9 @@ def roquettes():
         x = X + s * 0.245
         boite('flanc', (0.03, 0.54, 0.30), (x, Y - 0.08, Zc - 0.01), bis=0.014, seg=1)
         for k in range(5):
-            boite('ailette', (0.016, 0.34, 0.014), (x + s * 0.02, Y - 0.12, Zc - 0.11 + k * 0.035), rot=(0.35, 0, 0), bis=0.0, seg=1, zone=Z_ACIER)
+            boite('ailette', (0.03, 0.3, 0.008), (x + s * 0.022, Y - 0.15, Zc - 0.12 + k * 0.03), rot=(0, s * 0.6, 0), bis=0.0, seg=1, zone=Z_ACIER)
+        boite('cadre_ailettes', (0.012, 0.33, 0.012), (x + s * 0.02, Y - 0.15, Zc - 0.137), bis=0.003, seg=1, zone=Z_ACIER)
+        boite('cadre_ailettes', (0.012, 0.33, 0.012), (x + s * 0.02, Y - 0.15, Zc + 0.007), bis=0.003, seg=1, zone=Z_ACIER)
         for (yy, zz) in ((-0.32, 0.12), (0.16, 0.12), (-0.32, -0.14), (0.16, -0.14)):
             vis((x + s * 0.015, Y + yy, Zc + zz), (s, 0, 0), r=0.01)
     # avant : bloc percé des 6 tubes, cerclé d'une bande jaune et noire
@@ -453,6 +464,8 @@ def roquettes():
     for (t, p_) in (((0.49, 0.06, 0.02), (X, Y + 0.31, Zc + 0.198)), ((0.49, 0.06, 0.02), (X, Y + 0.31, Zc - 0.198)),
                     ((0.02, 0.06, 0.41), (X - 0.238, Y + 0.31, Zc)), ((0.02, 0.06, 0.41), (X + 0.238, Y + 0.31, Zc))):
         boite('bande', t, p_, bis=0.006, seg=1, zone=Z_RAYURE)
+    for (dx, dz) in ((-0.2, 0.165), (0.2, 0.165), (-0.2, -0.165), (0.2, -0.165), (0, 0.165), (0, -0.165)):
+        vis((X + dx, Y + 0.405, Zc + dz), (0, 1, 0), r=0.01)
     for i, (tx, tz) in enumerate(TUBES):
         # tube : lèvre chanfreinée qui dépasse, âme sombre jusqu'au fond
         tour('tube', [(0.049, -0.115), (0.061, -0.115), (0.061, 0.07), (0.057, 0.075), (0.049, 0.075), (0.049, -0.115)],
@@ -467,8 +480,8 @@ def roquettes():
     ty = Y - 0.395
     boite('trappe', (0.40, 0.03, 0.32), (X, ty, Zc), bis=0.012, seg=1, zone=Z_PEINT2)
     boite('trappe_cadre', (0.44, 0.012, 0.36), (X, ty + 0.012, Zc), bis=0.006, seg=1, zone=Z_PEINT)
-    for k in range(3):
-        boite('trappe_renf', (0.34, 0.012, 0.022), (X, ty - 0.018, Zc - 0.09 + k * 0.09), bis=0.004, seg=1, zone=Z_PEINT2)
+    for zz in (0.075, -0.105):
+        boite('trappe_renf', (0.34, 0.012, 0.022), (X, ty - 0.018, Zc + zz), bis=0.004, seg=1, zone=Z_PEINT2)
     for dx in (-0.13, 0.13):
         cyl('charniere', 0.018, 0.08, (X + dx, ty - 0.01, Zc + 0.175), (1, 0, 0), n=12, zone=Z_ACIER, bis=0.003)
         boite('charn_patte', (0.07, 0.006, 0.05), (X + dx, ty - 0.017, Zc + 0.145), bis=0.002, seg=1, zone=Z_ACIER)
@@ -478,8 +491,8 @@ def roquettes():
     for dx in (-0.15, 0.15):
         boite('loquet', (0.04, 0.025, 0.05), (X + dx, ty - 0.022, Zc - 0.13), bis=0.006, seg=1, zone=Z_ACIER)
         cyl_ab('levier', (X + dx, ty - 0.04, Zc - 0.12), (X + dx * 0.75, ty - 0.045, Zc - 0.155), 0.008, n=8, zone=Z_ACIER)
-    tuyau('poignee_trappe', [(X - 0.07, ty - 0.018, Zc - 0.02), (X - 0.07, ty - 0.06, Zc - 0.02), (X + 0.07, ty - 0.06, Zc - 0.02),
-                             (X + 0.07, ty - 0.018, Zc - 0.02)], 0.01, n=8, zone=Z_ACIER)
+    tuyau('poignee_trappe', [(X - 0.15, ty - 0.018, Zc - 0.04), (X - 0.15, ty - 0.055, Zc - 0.04), (X - 0.15, ty - 0.055, Zc + 0.05),
+                             (X - 0.15, ty - 0.018, Zc + 0.05)], 0.009, n=8, zone=Z_ACIER)
     boite('bande_trappe', (0.40, 0.006, 0.035), (X, ty - 0.018, Zc + 0.115), bis=0.002, seg=1, zone=Z_RAYURE)
     # poignée de transport (dessus)
     hz = Zc + 0.235
@@ -494,6 +507,14 @@ def roquettes():
     for k in range(3):
         cyl_ab('grille', (vx - 0.035, Y - 0.30 + k * 0.03, Zc + 0.07), (vx - 0.035, Y - 0.30 + k * 0.03, Zc + 0.13), 0.004, n=6, zone=Z_ACIER)
     cyl('voyant', 0.022, 0.02, (vx - 0.02, Y - 0.27, Zc + 0.1), (-1, 0, 0), n=16, zone=Z_NOIR, groupe='voyant', bis=0.004)
+    # panneau de connecteurs (côté pilote, sous le voyant) et ses câbles
+    boite('connecteurs', (0.025, 0.16, 0.07), (vx + 0.005, Y - 0.02, Zc + 0.09), bis=0.006, seg=1, zone=Z_PEINT2)
+    for k in range(3):
+        cyl('prise', 0.017, 0.03, (vx - 0.015, Y - 0.07 + k * 0.05, Zc + 0.09), (-1, 0, 0), n=12, zone=Z_ACIER, bis=0.003)
+        cyl('prise_bague', 0.02, 0.01, (vx - 0.033, Y - 0.07 + k * 0.05, Zc + 0.09), (-1, 0, 0), n=12, zone=Z_LAITON)
+    tuyau('cable_prise1', [(vx - 0.035, Y - 0.07, Zc + 0.09), (vx - 0.06, Y - 0.08, Zc + 0.05), (vx - 0.06, Y - 0.12, Zc - 0.2), (X - 0.1, Y - 0.1, Zc - 0.4)], 0.009, n=8)
+    tuyau('cable_prise2', [(vx - 0.035, Y - 0.02, Zc + 0.09), (vx - 0.07, Y - 0.03, Zc + 0.04), (vx - 0.075, Y - 0.06, Zc - 0.22), (X - 0.1, Y - 0.03, Zc - 0.42)], 0.008, n=8)
+    pochoir('prises', ['28 V  BUS A'], (vx - 0.008, Y - 0.02, Zc + 0.14), (-1, 0, 0), 0.14, 0.025, '#e8e0c8', profondeur=0.015)
     # berceau, tourillon, socle, vérin, câbles
     boite('berceau', (0.3, 0.56, 0.04), (X, Y - 0.05, Zc - 0.22), bis=0.01, seg=1)
     for s in (-1, 1):
@@ -503,18 +524,229 @@ def roquettes():
     boite('socle', (0.18, 0.22, 0.14), (X, Y - 0.06, Zc - 0.41), bis=0.02, seg=1)
     verin('verin', (X - 0.05, Y - 0.42, Zc - 0.41), (X - 0.05, Y + 0.12, Zc - 0.245))
     tuyau('hydro1', [(X - 0.08, Y - 0.36, Zc - 0.40), (X - 0.12, Y - 0.42, Zc - 0.36), (X - 0.13, Y - 0.5, Zc - 0.42), (X - 0.1, Y - 0.58, Zc - 0.55)], 0.009, n=8)
-    tuyau('cable1', [(X - 0.15, Y - 0.38, Zc - 0.12), (X - 0.17, Y - 0.46, Zc - 0.14), (X - 0.16, Y - 0.52, Zc - 0.3), (X - 0.12, Y - 0.56, Zc - 0.5)], 0.016, n=10)
-    tuyau('cable2', [(X + 0.12, Y - 0.38, Zc - 0.12), (X + 0.13, Y - 0.47, Zc - 0.16), (X + 0.12, Y - 0.53, Zc - 0.32), (X + 0.08, Y - 0.57, Zc - 0.5)], 0.012, n=8)
+    tuyau('cable1', [(X - 0.15, Y - 0.38, Zc - 0.12), (X - 0.17, Y - 0.45, Zc - 0.15), (X - 0.14, Y - 0.42, Zc - 0.33), (X - 0.06, Y - 0.2, Zc - 0.42)], 0.016, n=10)
+    tuyau('cable2', [(X + 0.12, Y - 0.38, Zc - 0.12), (X + 0.13, Y - 0.45, Zc - 0.16), (X + 0.11, Y - 0.4, Zc - 0.33), (X + 0.06, Y - 0.2, Zc - 0.42)], 0.012, n=8)
     for p in ((X - 0.15, Y - 0.385, Zc - 0.12), (X + 0.12, Y - 0.385, Zc - 0.12)):
         cyl('presse', 0.022, 0.025, p, (0, 1, 0), n=10, zone=Z_LAITON, bis=0.002)
     # pochoirs
-    pochoir('trappe', ['TRAPPE DE', 'RECHARGEMENT'], (X, ty - 0.016, Zc + 0.03), (0, -1, 0), 0.26, 0.08, '#e8e0c8')
-    pochoir('trappe2', ['6 x 120 MM  HE'], (X, ty - 0.016, Zc - 0.07), (0, -1, 0), 0.22, 0.03, '#c03020')
-    pochoir('flanc_int', ['R-2', 'NACELLE 6 TUBES'], (X - 0.262, Y + 0.05, Zc + 0.06), (-1, 0, 0), 0.3, 0.1, '#e8e0c8')
+    pochoir('trappe', ['TRAPPE DE', 'RECHARGEMENT'], (X, ty - 0.016, Zc + 0.012), (0, -1, 0), 0.26, 0.07, '#e8e0c8', profondeur=0.02)
+    pochoir('trappe2', ['6 x 120 MM  HE'], (X, ty - 0.016, Zc - 0.065), (0, -1, 0), 0.22, 0.032, '#c83424', profondeur=0.02, usure=0.15)
+    pochoir('flanc_int', ['R-2', '6 TUBES'], (X - 0.262, Y + 0.125, Zc + 0.06), (-1, 0, 0), 0.11, 0.1, '#e8e0c8', profondeur=0.02)
     pochoir('dessus', ['DANGER  SOUFFLE ARRIÈRE'], (X + 0.05, Y + 0.17, Zc + 0.234), (0, 0, 1), 0.3, 0.035, '#e0c040', haut_vec=(0, -1, 0))
     pochoir('dessus2', ['CHARGE  EXPLOSIVE'], (X + 0.08, Y - 0.04, Zc + 0.234), (0, 0, 1), 0.08, 0.2, '#c03020', haut_vec=(1, 0, 0))
     pochoir('flanc_ext', ['R-2  NACELLE 6 TUBES'], (X + 0.262, Y + 0.05, Zc + 0.06), (1, 0, 0), 0.34, 0.04, '#e8e0c8')
     return dict(pivots={}, cam_pilote=(0.3, 0.3, -0.62), detail=(X - 0.1, Y - 0.38, Zc + 0.0))
+
+
+def support(X, Yc, Zc, larg, cote):
+    # berceau sous l'arme, joues, tourillon, socle, vérin d'élévation et flexibles (commun aux armes)
+    boite('berceau', (larg, 0.5, 0.04), (X, Yc, Zc - 0.14), bis=0.01, seg=1)
+    for s in (-1, 1):
+        boite('joue', (0.03, 0.2, 0.17), (X + s * (larg / 2 - 0.025), Yc + 0.02, Zc - 0.23), bis=0.008, seg=1)
+        vis((X + s * (larg / 2 - 0.008), Yc + 0.02, Zc - 0.25), (s, 0, 0), r=0.016, long=0.012)
+    cyl('tourillon', 0.03, larg + 0.03, (X, Yc + 0.02, Zc - 0.25), (1, 0, 0), n=16, zone=Z_ACIER, bis=0.004)
+    boite('socle', (0.16, 0.2, 0.14), (X, Yc + 0.02, Zc - 0.33), bis=0.02, seg=1)
+    xv = X + cote * 0.04
+    verin('verin', (xv, Yc - 0.26, Zc - 0.33), (xv, Yc + 0.2, Zc - 0.17))
+    tuyau('hydro1', [(xv + cote * 0.03, Yc - 0.18, Zc - 0.32), (xv + cote * 0.06, Yc - 0.24, Zc - 0.28), (xv + cote * 0.07, Yc - 0.3, Zc - 0.34), (xv + cote * 0.02, Yc - 0.12, Zc - 0.42)], 0.009, n=8)
+    cyl('raccord', 0.014, 0.025, (xv + cote * 0.03, Yc - 0.18, Zc - 0.32), (1, 0, 0), n=6, zone=Z_LAITON, bis=0.0)
+
+def flancs_boitier(X, Yc, Zc, t, zone=Z_PEINT):
+    # boîtier biseauté, plaque du dessus nervurée, flancs vissés
+    boite('boitier', t, (X, Yc, Zc), bis=0.03, seg=2, zone=zone)
+    boite('couvercle', (t[0] - 0.08, t[1] - 0.12, 0.035), (X, Yc - 0.01, Zc + t[2] / 2 + 0.012), bis=0.01, seg=1, zone=zone)
+    for i in range(4):
+        boite('nervure', (t[0] - 0.12, 0.016, 0.016), (X, Yc - t[1] / 2 + 0.12 + i * (t[1] - 0.24) / 3, Zc + t[2] / 2 + 0.035), bis=0.004, seg=1, zone=zone)
+    for s in (-1, 1):
+        x = X + s * (t[0] / 2 + 0.01)
+        boite('flanc', (0.024, t[1] - 0.14, t[2] - 0.08), (x, Yc, Zc - 0.005), bis=0.007, seg=1, zone=zone)
+        for (dy, dz) in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
+            vis((x + s * 0.012, Yc + dy * (t[1] / 2 - 0.1), Zc + dz * (t[2] / 2 - 0.065)), (s, 0, 0), r=0.009)
+    boite('arriere', (t[0] - 0.04, 0.035, t[2] - 0.04), (X, Yc - t[1] / 2 - 0.012, Zc), bis=0.012, seg=1, zone=Z_ACIER)
+    for (dx, dz) in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
+        vis((X + dx * (t[0] / 2 - 0.05), Yc - t[1] / 2 - 0.03, Zc + dz * (t[2] / 2 - 0.05)), (0, -1, 0), r=0.009)
+
+@arme
+def flamer():
+    PAL.update(peint='#3e4038', peint2='#7a6a4a', chaleur=(1.95, 2.27))
+    X, Zc = -1.05, -0.92
+    flancs_boitier(X, 1.25, Zc, (0.32, 0.6, 0.26))
+    # réservoir de carburant (dessus), sangles, bouchon, manomètre
+    tour('reservoir', [(0.0, -0.27), (0.07, -0.265), (0.11, -0.245), (0.13, -0.21), (0.13, 0.21), (0.11, 0.245), (0.07, 0.265), (0.0, 0.27)],
+         (X, 1.2, -0.67), (0, 1, 0), n=24, zone=Z_OGIVE)
+    cyl('bande_res', 0.133, 0.04, (X, 1.36, -0.67), n=24, zone=Z_RAYURE, bis=0.0)
+    for yy in (1.05, 1.32):
+        tour('sangle', [(0.131, -0.012), (0.138, -0.012), (0.138, 0.012), (0.131, 0.012), (0.131, -0.012)], (X, yy, -0.67), (0, 1, 0), n=24, zone=Z_ACIER)
+        boite('sangle_pied', (0.2, 0.03, 0.06), (X, yy, -0.765), bis=0.006, seg=1, zone=Z_ACIER)
+    cyl('bouchon', 0.03, 0.03, (X - 0.03, 1.12, -0.54), (0, 0, 1), n=12, zone=Z_LAITON, bis=0.004)
+    cyl('mano', 0.03, 0.02, (X + 0.1, 0.99, -0.6), (0.6, -0.8, 0.3), n=16, zone=Z_ACIER, bis=0.003)
+    cyl('mano_verre', 0.025, 0.005, Vector((X + 0.1, 0.99, -0.6)) + Vector((0.6, -0.8, 0.3)).normalized() * 0.012, (0.6, -0.8, 0.3), n=16, zone=Z_PEINT2)
+    cyl_ab('mano_tige', (X + 0.06, 1.03, -0.64), (X + 0.1, 0.99, -0.6), 0.008, n=6)
+    # bouteille de gaz propulseur (côté pilote) et vanne
+    cyl('bouteille', 0.05, 0.4, (X + 0.2, 1.15, -0.82), n=16, zone=Z_PEINT2, bis=0.012)
+    tour('bouteille_tete', [(0.05, 0.0), (0.045, 0.02), (0.02, 0.035), (0.0, 0.04)], (X + 0.2, 1.35, -0.82), (0, 1, 0), n=16, zone=Z_PEINT2)
+    for yy in (1.02, 1.28):
+        boite('collier_b', (0.03, 0.02, 0.11), (X + 0.18, yy, -0.82), bis=0.004, seg=1, zone=Z_ACIER)
+    cyl('vanne', 0.012, 0.04, (X + 0.2, 1.4, -0.82), n=8)
+    tour('volant', [(0.03, -0.005), (0.036, -0.005), (0.036, 0.005), (0.03, 0.005), (0.03, -0.005)], (X + 0.2, 1.42, -0.82), (0, 1, 0), n=12, zone=Z_OGIVE)
+    # canon : tube, gaine percée, buse, allumeur
+    cyl('tube_lf', 0.062, 0.72, (X, 1.86, -0.90), n=16, zone=Z_BRONZE, bis=0.006)
+    cyl('gaine', 0.085, 0.42, (X, 1.75, -0.90), n=20, zone=Z_PEINT, bis=0.008)
+    for k in range(5):
+        for q in range(6):
+            a = 2 * math.pi * q / 6 + (0.5 if k % 2 else 0)
+            n_ = Vector((math.cos(a), 0, math.sin(a)))
+            cyl('trou_gaine', 0.012, 0.006, Vector((X, 1.6 + k * 0.07, -0.90)) + n_ * 0.085, n_, n=8, zone=Z_NOIR, bis=0.0)
+    tour('buse', [(0.06, -0.06), (0.1, -0.05), (0.11, 0.03), (0.09, 0.06), (0.05, 0.06), (0.035, 0.0), (0.035, -0.06), (0.06, -0.06)],
+         (X, 2.21, -0.90), (0, 1, 0), n=20, zone=Z_BRONZE, zf_rayon=(0.04, Z_NOIR))
+    cyl_ab('allumeur', (X, 2.0, -0.97), (X, 2.25, -0.985), 0.012, n=8, zone=Z_ACIER)
+    cyl('allumeur_bout', 0.014, 0.02, (X, 2.26, -0.985), n=8, zone=Z_CUIVRE)
+    cyl_ab('allumeur_fil', (X, 2.0, -0.97), (X, 1.55, -0.99), 0.006, n=6, zone=Z_CAOUT)
+    for yy in (1.55, 2.0):
+        tour('collier_t', [(0.062, -0.012), (0.075, -0.012), (0.075, 0.012), (0.062, 0.012), (0.062, -0.012)], (X, yy, -0.90), (0, 1, 0), n=16, zone=Z_ACIER)
+    tuyau('flex1', [(X - 0.04, 1.44, -0.73), (X - 0.05, 1.56, -0.74), (X - 0.05, 1.6, -0.84), (X - 0.03, 1.56, -0.88)], 0.016, n=10)
+    tuyau('flex2', [(X + 0.2, 1.44, -0.82), (X + 0.18, 1.55, -0.8), (X + 0.1, 1.58, -0.84), (X + 0.06, 1.55, -0.88)], 0.011, n=8)
+    support(X, 1.25, Zc, 0.24, 1)
+    pochoir('reservoir', ['INFLAMMABLE'], (X + 0.131, 1.2, -0.67), (1, 0, 0), 0.26, 0.05, '#e8e0c8', haut_vec=(0, 0, 1))
+    pochoir('flanc_int', ['LF-4  LANCE-FLAMMES', 'PRESSION 200 BAR'], (X + 0.172, 1.25, Zc + 0.02), (1, 0, 0), 0.32, 0.06, '#d8d2c0', profondeur=0.012)
+    pochoir('bouteille', ['GAZ'], (X + 0.25, 1.15, -0.82), (1, 0, 0), 0.12, 0.04, '#1a1a1a')
+    vide('bouche', (X, 2.27, -0.90))
+    return dict(pivots={}, cam_pilote=(-0.3, 0.3, -0.62), detail=(X + 0.12, 1.25, Zc + 0.1))
+
+@arme
+def laser():
+    PAL.update(peint='#8f918c', peint2='#3c3f43', chaleur=(1.9, 2.22), lueur='#40e8ff')
+    X, Zc = -1.05, -0.92
+    flancs_boitier(X, 1.35, Zc, (0.34, 0.7, 0.28))
+    # radiateur à ailettes (dessus)
+    for k in range(9):
+        boite('ailette', (0.22, 0.012, 0.07), (X, 1.08 + k * 0.05, Zc + 0.2), bis=0.003, seg=1, zone=Z_PEINT2)
+    boite('ailette_pied', (0.24, 0.46, 0.02), (X, 1.28, Zc + 0.16), bis=0.005, seg=1, zone=Z_PEINT2)
+    # bande lumineuse des flancs (objet émissif à part)
+    for s in (-1, 1):
+        boite('bande_l', (0.008, 0.5, 0.018), (X + s * 0.187, 1.36, Zc + 0.06), bis=0.0, seg=1, zone=Z_NOIR, groupe='lueur')
+        boite('bande_l', (0.008, 0.5, 0.018), (X + s * 0.187, 1.36, Zc - 0.04), bis=0.0, seg=1, zone=Z_NOIR, groupe='lueur')
+    # condensateurs (côté pilote)
+    for k in range(3):
+        cyl('condo', 0.035, 0.16, (X + 0.21, 1.12 + k * 0.09, Zc - 0.04), (0, 0, 1), n=14, zone=Z_PEINT2, bis=0.006)
+        cyl('condo_tete', 0.03, 0.012, (X + 0.21, 1.12 + k * 0.09, Zc + 0.045), (0, 0, 1), n=14, zone=Z_ACIER)
+    boite('condo_pied', (0.08, 0.3, 0.03), (X + 0.21, 1.21, Zc - 0.13), bis=0.006, seg=1, zone=Z_ACIER)
+    tuyau('cable_hv1', [(X + 0.21, 1.12, Zc + 0.05), (X + 0.24, 1.15, Zc + 0.1), (X + 0.2, 1.55, Zc + 0.1), (X + 0.1, 1.72, Zc + 0.04)], 0.014, n=8)
+    tuyau('cable_hv2', [(X + 0.21, 1.3, Zc + 0.05), (X + 0.23, 1.4, Zc + 0.11), (X + 0.15, 1.65, Zc + 0.12), (X + 0.08, 1.76, Zc + 0.07)], 0.012, n=8, zone=Z_RAYURE)
+    # canon : corps conique, trois dissipateurs, lentille
+    cyl('canon_l', 0.13, 0.5, (X, 1.95, -0.90), n=28, zone=Z_PEINT, bis=0.01, r2=0.095)
+    for k, yy in enumerate((1.8, 1.94, 2.08)):
+        tour('dissip', [(0.11 - k * 0.008, -0.02), (0.145 - k * 0.006, -0.02), (0.145 - k * 0.006, 0.02), (0.11 - k * 0.008, 0.02), (0.11 - k * 0.008, -0.02)],
+             (X, yy, -0.90), (0, 1, 0), n=28, zone=Z_BRONZE)
+        for q in range(6):
+            a = 2 * math.pi * q / 6
+            vis((X + math.cos(a) * 0.13, yy - 0.02, -0.90 + math.sin(a) * 0.13), (0, -1, 0), r=0.006, long=0.005)
+    tour('emetteur', [(0.05, -0.02), (0.095, -0.02), (0.095, 0.02), (0.08, 0.03), (0.05, 0.03), (0.05, -0.02)], (X, 2.21, -0.90), (0, 1, 0), n=24, zone=Z_ACIER)
+    tour('lentille', [(0.0, -0.01), (0.05, -0.01), (0.048, 0.005), (0.03, 0.018), (0.0, 0.022)], (X, 2.225, -0.90), (0, 1, 0), n=20, zone=Z_NOIR, groupe='lueur')
+    support(X, 1.3, Zc, 0.26, 1)
+    pochoir('flanc_int', ['LASER LOURD  L-9', 'CLASSE 4  NE PAS REGARDER'], (X + 0.182, 1.36, Zc + 0.01), (1, 0, 0), 0.4, 0.05, '#1a1a1a', profondeur=0.012)
+    pochoir('canon', ['DANGER  RAYON'], (X + 0.115, 1.88, -0.86), (0.95, 0, 0.3), 0.14, 0.03, '#c03020', profondeur=0.03)
+    vide('bouche', (X, 2.24, -0.90))
+    return dict(pivots={}, cam_pilote=(-0.3, 0.3, -0.62), detail=(X + 0.15, 1.4, Zc + 0.05))
+
+@arme
+def gl():
+    PAL.update(peint='#4f553f', peint2='#7d7356', chaleur=(1.85, 2.13))
+    X, Zc = 1.10, -0.90
+    flancs_boitier(X, 1.3, Zc, (0.44, 0.6, 0.34))
+    # barillet à six chambres (objet à part, pivot sur l'axe : le jeu peut le faire tourner)
+    A = Vector((X, 1.55, -0.85))
+    cyl('barillet_corps', 0.24, 0.3, A, n=36, zone=Z_PEINT, bis=0.02, seg=2, groupe='barillet')
+    for k in range(6):
+        t = 2 * math.pi * k / 6 + math.pi / 6
+        o = A + Vector((math.cos(t) * 0.15, 0, math.sin(t) * 0.15))
+        tour('chambre', [(0.052, -0.03), (0.066, -0.03), (0.066, 0.152), (0.06, 0.158), (0.052, 0.158), (0.052, -0.03)], o, (0, 1, 0),
+             n=16, zone=Z_ACIER, groupe='barillet', zf_rayon=(0.0535, Z_NOIR))
+        cyl('rainure', 0.012, 0.29, A + Vector((math.cos(t + math.pi / 6) * 0.238, 0, math.sin(t + math.pi / 6) * 0.238)), n=6, zone=Z_NOIR, groupe='barillet', bis=0.0)
+        g = 'grenade_%d' % (k + 1)
+        tour(g, [(0.0, -0.05), (0.048, -0.05), (0.05, -0.03), (0.05, 0.02), (0.046, 0.05), (0.03, 0.075), (0.012, 0.088), (0.0, 0.09)],
+             o + Vector((0, 0.03, 0)), (0, 1, 0), n=14, zone=Z_OGIVE, groupe=g, zones=[(0.0, 0.02, Z_RAYURE), (0.08, 0.2, Z_LAITON)])
+    cyl('barillet_axe', 0.04, 0.36, A, n=14, zone=Z_CHROME, groupe='barillet')
+    # canon et frein de bouche
+    cyl('canon_g', 0.1, 0.42, (X, 1.9, -0.85), n=24, zone=Z_BRONZE, bis=0.01)
+    tour('frein', [(0.05, -0.05), (0.115, -0.05), (0.115, 0.05), (0.1, 0.06), (0.05, 0.06), (0.05, -0.05)], (X, 2.07, -0.85), (0, 1, 0), n=24, zone=Z_ACIER,
+         zf_rayon=(0.055, Z_NOIR))
+    for s in (-1, 1):
+        boite('event', (0.012, 0.05, 0.05), (X + s * 0.112, 2.07, -0.85), bis=0.0, seg=1, zone=Z_NOIR)
+    boite('guidon', (0.02, 0.04, 0.05), (X, 2.03, -0.72), bis=0.004, seg=1, zone=Z_ACIER)
+    tour('collier_c', [(0.1, -0.015), (0.112, -0.015), (0.112, 0.015), (0.1, 0.015), (0.1, -0.015)], (X, 1.78, -0.85), (0, 1, 0), n=24, zone=Z_ACIER)
+    # boîte de cartouches côté pilote
+    boite('chargeur', (0.08, 0.22, 0.16), (X - 0.27, 1.25, Zc - 0.02), bis=0.01, seg=1, zone=Z_PEINT2)
+    tuyau('anse', [(X - 0.31, 1.18, Zc + 0.04), (X - 0.34, 1.2, Zc + 0.04), (X - 0.34, 1.3, Zc + 0.04), (X - 0.31, 1.32, Zc + 0.04)], 0.008, n=8, zone=Z_ACIER)
+    support(X, 1.3, Zc, 0.3, -1)
+    pochoir('flanc_int', ['LG-6  40 MM', 'GRENADES HE'], (X - 0.232, 1.33, Zc + 0.05), (-1, 0, 0), 0.24, 0.07, '#e8e0c8', profondeur=0.012)
+    pochoir('chargeur', ['40 MM'], (X - 0.311, 1.25, Zc - 0.02), (-1, 0, 0), 0.14, 0.05, '#e8e0c8', profondeur=0.012)
+    pochoir('barillet', ['6'], (X - 0.241, 1.55, -0.85), (-1, 0, 0), 0.08, 0.08, '#e0c040', profondeur=0.02)
+    vide('bouche', (X, 2.13, -0.85))
+    return dict(pivots={'barillet': A}, cam_pilote=(0.3, 0.3, -0.62), detail=(X - 0.15, 1.4, Zc + 0.05))
+
+@arme
+def arc():
+    PAL.update(peint='#3a4554', peint2='#c8c4b4', chaleur=False, lueur='#b070ff')
+    X, Zc = 1.10, -0.90
+    flancs_boitier(X, 1.25, Zc, (0.4, 0.6, 0.32))
+    # tige centrale, bobines de cuivre, isolateurs en céramique
+    cyl('tige', 0.05, 0.8, (X, 1.75, -0.85), n=14, zone=Z_ACIER, bis=0.006)
+    for k in range(7):
+        yy = 1.5 + k * 0.08
+        tour('bobine', [(0.06, -0.02), (0.14, -0.02), (0.145, -0.012), (0.145, 0.012), (0.14, 0.02), (0.06, 0.02), (0.06, -0.02)], (X, yy, -0.85), (0, 1, 0), n=24, zone=Z_CUIVRE)
+        if k < 6:
+            tour('isolant', [(0.05, -0.02), (0.075, -0.02), (0.085, -0.008), (0.075, 0.0), (0.085, 0.008), (0.075, 0.02), (0.05, 0.02), (0.05, -0.02)],
+                 (X, yy + 0.04, -0.85), (0, 1, 0), n=16, zone=Z_PEINT2)
+    for q in range(4):
+        a = 2 * math.pi * q / 4 + math.pi / 4
+        cyl_ab('cage', (X + math.cos(a) * 0.16, 1.45, -0.85 + math.sin(a) * 0.16), (X + math.cos(a) * 0.12, 2.1, -0.85 + math.sin(a) * 0.12), 0.01, n=6, zone=Z_ACIER)
+    tour('collet', [(0.05, -0.03), (0.18, -0.03), (0.18, 0.03), (0.05, 0.03), (0.05, -0.03)], (X, 1.43, -0.85), (0, 1, 0), n=28, zone=Z_PEINT)
+    # boule émettrice (émissive à part) et sa monture
+    tour('monture', [(0.05, -0.04), (0.13, -0.04), (0.14, 0.0), (0.12, 0.02), (0.05, 0.02), (0.05, -0.04)], (X, 2.12, -0.85), (0, 1, 0), n=24, zone=Z_ACIER)
+    prof = [(0.0, -0.15)] + [(0.15 * math.sin(math.pi * i / 10), -0.15 * math.cos(math.pi * i / 10)) for i in range(1, 10)] + [(0.0, 0.15)]
+    tour('sphere', prof, (X, 2.24, -0.85), (0, 1, 0), n=20, zone=Z_NOIR, groupe='lueur')
+    # câbles haute tension et isolateurs du boîtier
+    for s in (-1, 1):
+        tour('isol_hv', [(0.0, 0.0), (0.03, 0.0), (0.03, 0.02), (0.04, 0.03), (0.025, 0.04), (0.035, 0.05), (0.02, 0.06), (0.0, 0.065)],
+             (X + s * 0.1, 1.1, Zc + 0.175), (0, 0, 1), n=12, zone=Z_PEINT2)
+        tuyau('cable_hv', [(X + s * 0.1, 1.1, Zc + 0.24), (X + s * 0.12, 1.2, Zc + 0.3), (X + s * 0.1, 1.42, Zc + 0.2), (X + s * 0.05, 1.47, Zc + 0.1)], 0.012, n=8,
+              zone=Z_RAYURE if s < 0 else Z_CAOUT)
+    support(X, 1.25, Zc, 0.28, -1)
+    pochoir('flanc_int', ['ARC  AE-3', 'HAUTE TENSION'], (X - 0.212, 1.25, Zc + 0.04), (-1, 0, 0), 0.26, 0.07, '#e0c040', profondeur=0.012)
+    pochoir('dessus', ['⚡ 40 kV ⚡'], (X, 1.25, Zc + 0.189), (0, 0, 1), 0.2, 0.05, '#e0c040', haut_vec=(0, -1, 0), profondeur=0.01)
+    vide('bouche', (X, 2.39, -0.85))
+    return dict(pivots={}, cam_pilote=(0.3, 0.3, -0.62), detail=(X - 0.12, 1.5, Zc + 0.08))
+
+@arme
+def railgun():
+    PAL.update(peint='#34404e', peint2='#7f7a6c', chaleur=(2.0, 2.45), lueur='#3aa8ff')
+    X, Zc = 1.10, -0.92
+    flancs_boitier(X, 1.2, Zc, (0.44, 0.55, 0.34))
+    # rails, plaques de cuivre, frettes et bobines
+    for s in (-1, 1):
+        boite('rail', (0.06, 1.2, 0.2), (X + s * 0.1, 1.85, -0.85), bis=0.012, seg=1, zone=Z_PEINT)
+        boite('rail_cuivre', (0.012, 1.18, 0.12), (X + s * 0.066, 1.86, -0.85), bis=0.0, seg=1, zone=Z_CUIVRE)
+        for k in range(10):
+            vis((X + s * 0.132, 1.32 + k * 0.12, -0.85 + 0.06), (s, 0, 0), r=0.007, long=0.006)
+            vis((X + s * 0.132, 1.32 + k * 0.12, -0.85 - 0.06), (s, 0, 0), r=0.007, long=0.006)
+    for k in range(4):
+        yy = 1.55 + k * 0.2
+        tour('bobine_r', [(0.16, -0.03), (0.2, -0.03), (0.205, -0.02), (0.205, 0.02), (0.2, 0.03), (0.16, 0.03), (0.16, -0.03)], (X, yy, -0.85), (0, 1, 0), n=28, zone=Z_CUIVRE)
+        boite('frette_r', (0.3, 0.04, 0.05), (X, yy, -0.68), bis=0.008, seg=1, zone=Z_ACIER)
+        boite('frette_r', (0.3, 0.04, 0.05), (X, yy, -1.02), bis=0.008, seg=1, zone=Z_ACIER)
+    boite('noyau', (0.08, 1.2, 0.05), (X, 1.85, -0.85), bis=0.0, seg=1, zone=Z_NOIR, groupe='lueur')
+    boite('bouche_r', (0.3, 0.05, 0.26), (X, 2.43, -0.85), bis=0.015, seg=1, zone=Z_ACIER)
+    # condensateurs (dessus) et câbles
+    for s in (-1, 1):
+        cyl('condo', 0.06, 0.34, (X + s * 0.11, 1.14, Zc + 0.24), n=20, zone=Z_PEINT2, bis=0.01)
+        cyl('condo_tete', 0.05, 0.02, (X + s * 0.11, 1.32, Zc + 0.24), n=20, zone=Z_ACIER)
+        tuyau('cable_r', [(X + s * 0.11, 1.33, Zc + 0.24), (X + s * 0.12, 1.4, Zc + 0.24), (X + s * 0.13, 1.48, Zc + 0.15), (X + s * 0.13, 1.5, Zc + 0.1)], 0.014, n=8)
+    support(X, 1.2, Zc, 0.3, -1)
+    pochoir('flanc_int', ['CANON EM  R-12', 'CHARGE 9 MJ'], (X - 0.232, 1.2, Zc + 0.04), (-1, 0, 0), 0.26, 0.07, '#e8e0c8', profondeur=0.012)
+    pochoir('rail', ['DANGER  HAUTE TENSION'], (X - 0.131, 1.95, -0.85), (-1, 0, 0), 0.5, 0.04, '#e0c040', profondeur=0.012)
+    vide('bouche', (X, 2.46, -0.85))
+    return dict(pivots={}, cam_pilote=(0.3, 0.3, -0.62), detail=(X - 0.1, 1.5, Zc + 0.1))
 
 if ARME not in ARMES:
     raise SystemExit('arme inconnue : %s (%s)' % (ARME, ', '.join(ARMES)))
@@ -543,7 +775,7 @@ OBJS = []
 corps = fusion('corps', PIECES); OBJS.append(corps)
 for g, obs in GROUPES.items():
     ob = fusion(g, obs, INFO['pivots'].get(g))
-    if g.startswith('ogive_'):
+    if g.startswith('ogive_') or g.startswith('grenade_'):
         # pivot de l'ogive : son centre
         bb = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
         c = sum(bb, Vector()) / 8
@@ -558,12 +790,24 @@ if '--compte' in ARGS:
     note('par pièce :', cc.most_common(25)); raise SystemExit(0)
 
 # ---------------------------------------------------------------- UV (tout dans une même image)
-CUITS = [o for o in OBJS if o.name != 'voyant']
+EMISSIFS = {'voyant': ('#3a2a10', '#ffa020'), 'lueur': ('#101418', PAL.get('lueur', '#40e0ff'))}
+CUITS = [o for o in OBJS if o.name not in EMISSIFS]
 actif(CUITS[0])
 for o in CUITS: o.select_set(True)
 bpy.ops.object.mode_set(mode='EDIT')
 bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.002, scale_to_bounds=False)
+bpy.ops.object.mode_set(mode='OBJECT')
+# faces sombres de l'intérieur (âmes, fonds de tubes, fentes) : presque pas de place dans l'image
+for o in CUITS:
+    me = o.data; zl = me.attributes['zone'].data; uv = me.uv_layers.active.data
+    for p in me.polygons:
+        if abs(zl[p.index].value - Z_NOIR) < 0.5:
+            idx = list(p.loop_indices); c = sum((uv[i].uv for i in idx), Vector((0, 0))) / len(idx)
+            for i in idx: uv[i].uv = c + (uv[i].uv - c) * 0.12
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.select_all(action='SELECT')
 bpy.ops.uv.pack_islands(margin=0.0025, rotate=True)
 bpy.ops.object.mode_set(mode='OBJECT')
 note('UV faits')
@@ -589,11 +833,11 @@ aon = N.n.new('ShaderNodeAmbientOcclusion'); aon.samples = 8; aon.inputs['Distan
 cav = N.un_moins(aon.outputs['AO'])
 cav = N.lisse(cav, 0.15, 0.85)
 # usure des arêtes (peinture arrachée) et éclats
-usure = N.m('ADD', N.m('MULTIPLY', arete, 1.25), N.m('MULTIPLY', N.m('SUBTRACT', n_moy, 0.5), 0.9))
-usure = N.m('ADD', usure, N.m('MULTIPLY', N.m('SUBTRACT', n_fin, 0.5), 0.5))
-usure = N.lisse(usure, 0.55, 0.62)
-eclats = N.lisse(N.bruit(P, 7, 8, 0.75), 0.69, 0.71)
-usure = N.m('MAXIMUM', usure, N.m('MULTIPLY', eclats, 0.9))
+usure = N.m('ADD', N.m('MULTIPLY', arete, 1.1), N.m('MULTIPLY', N.m('SUBTRACT', n_moy, 0.5), 0.6))
+usure = N.m('ADD', usure, N.m('MULTIPLY', N.m('SUBTRACT', n_fin, 0.5), 0.45))
+usure = N.lisse(usure, 0.6, 0.66)
+eclats = N.lisse(N.bruit(P, 9, 8, 0.75), 0.71, 0.725)
+usure = N.m('MAXIMUM', usure, N.m('MULTIPLY', eclats, 0.85))
 # rayures fines
 wv = N.n.new('ShaderNodeTexWave'); wv.wave_type = 'BANDS'; wv.bands_direction = 'DIAGONAL'
 N.l.new(P, wv.inputs['Vector']); wv.inputs['Scale'].default_value = 35; wv.inputs['Distortion'].default_value = 18
@@ -608,7 +852,7 @@ peinte = N.m('MAXIMUM', N.m('MAXIMUM', zm[Z_PEINT], zm[Z_PEINT2]), N.m('MAXIMUM'
 def varie(c1, c2, f): return N.mix(f, srgb(c1), srgb(c2))
 c_peint = varie(PAL['peint'], '#2e3133' if ARME == 'minigun' else '#454a37', N.lisse(n_grand, 0.35, 0.7))
 c_peint2 = varie(PAL['peint2'], '#6e6247', N.lisse(n_grand, 0.3, 0.7))
-c_acier = varie('#5d6064', '#7a7d80', N.lisse(n_moy, 0.3, 0.7))
+c_acier = varie('#4b4e52', '#65686c', N.lisse(n_moy, 0.3, 0.7))
 c_bronze = varie('#232426', '#303236', n_moy)
 stripe = N.m('GREATER_THAN', N.m('FRACT', N.m('MULTIPLY', N.m('ADD', N.m('ADD', PX, PY), PZ), 11.0)), 0.5)
 c_rayure = N.mix(stripe, srgb('#151515'), srgb('#c79a1e'))
@@ -624,8 +868,9 @@ for k, c in ((Z_PEINT2, c_peint2), (Z_ACIER, c_acier), (Z_BRONZE, c_bronze), (Z_
     col = N.mix(zm[k], col, c)
 # bleuissement de chaleur au bout des canons (minigun)
 if PAL.get('chaleur'):
-    ch = N.m('MULTIPLY', N.lisse(PY, 2.2, 2.62), zm[Z_BRONZE])
-    teinte = N.mix(N.lisse(PY, 2.35, 2.6), srgb('#3a3020'), srgb('#283246'))
+    y0, y1 = PAL['chaleur'] if isinstance(PAL['chaleur'], tuple) else (2.2, 2.62)
+    ch = N.m('MULTIPLY', N.lisse(PY, y0, y1), zm[Z_BRONZE])
+    teinte = N.mix(N.lisse(PY, y0 + (y1 - y0) * 0.35, y1 - 0.02), srgb('#3a3020'), srgb('#283246'))
     col = N.mix(N.m('MULTIPLY', ch, 0.75), col, teinte)
 # pochoirs projetés (sur la peinture, avant l'usure)
 masque_poch = None
@@ -647,9 +892,9 @@ for i, pc in enumerate(POCHOIRS):
     masque_poch = a if masque_poch is None else N.m('MAXIMUM', masque_poch, a)
 # usure : la peinture part sur les arêtes et les éclats, l'acier dessous
 us_p = N.m('MULTIPLY', usure, peinte)
-col = N.mix(us_p, col, varie('#6a6c6e', '#8c8e90', n_fin))
+col = N.mix(us_p, col, varie('#48494b', '#66686a', n_fin))
 # acier nu : arêtes polies
-col = N.mix(N.m('MULTIPLY', N.m('MULTIPLY', arete, 0.6), N.m('MAXIMUM', zm[Z_ACIER], zm[Z_BRONZE])), col, srgb('#8f9194'))
+col = N.mix(N.m('MULTIPLY', N.m('MULTIPLY', arete, 0.5), N.m('MAXIMUM', zm[Z_ACIER], zm[Z_BRONZE])), col, srgb('#7f8184'))
 # rayures claires
 col = N.mix(N.m('MULTIPLY', rayure, 0.7), col, srgb('#9a9a96'))
 # crasse dans les creux et coulures
@@ -746,15 +991,15 @@ M_ARME = mat_jeu('arme')
 M_PART = {}
 for o in CUITS:
     nom = 'arme'
-    if o.name == 'canons': nom = 'canons'
-    elif o.name.startswith('ogive_'): nom = 'ogives'
+    if o.name in ('canons', 'barillet'): nom = o.name
+    elif o.name.startswith('ogive_') or o.name.startswith('grenade_'): nom = 'ogives'
     if nom not in M_PART: M_PART[nom] = M_ARME if nom == 'arme' else mat_jeu(nom)
     o.data.materials.clear(); o.data.materials.append(M_PART[nom])
 for o in OBJS:
-    if o.name == 'voyant':
-        mv = bpy.data.materials.new('voyant'); mv.use_nodes = True; pb = mv.node_tree.nodes.get('Principled BSDF')
-        pb.inputs['Base Color'].default_value = srgb('#3a2a10'); pb.inputs['Roughness'].default_value = 0.15
-        pb.inputs['Emission Color'].default_value = srgb('#ffa020'); pb.inputs['Emission Strength'].default_value = 1.0
+    if o.name in EMISSIFS:
+        mv = bpy.data.materials.new(o.name); mv.use_nodes = True; pb = mv.node_tree.nodes.get('Principled BSDF')
+        pb.inputs['Base Color'].default_value = srgb(EMISSIFS[o.name][0]); pb.inputs['Roughness'].default_value = 0.15
+        pb.inputs['Emission Color'].default_value = srgb(EMISSIFS[o.name][1]); pb.inputs['Emission Strength'].default_value = 1.0
         o.data.materials.clear(); o.data.materials.append(mv)
 
 # ---------------------------------------------------------------- hiérarchie et export
@@ -817,8 +1062,9 @@ if APERCUS:
     # vue du pilote : caméra du jeu (fov 55, 16:9) placée comme au maximum (bras remontés de 0,62, avancés de 0,3)
     cp = Vector(INFO['cam_pilote'])
     rendre('pilote', cp, cp + Vector((0, 1, 0)), fov=55, res=(640, 360))
-    rendre('trois-quarts-arriere', centre + Vector((-s * 0.9, -1.1, 0.55)), centre, focale=40)
-    rendre('trois-quarts-avant', centre + Vector((-s * 0.8, 1.6, 0.35)), centre + Vector((0, 0.1, 0)), focale=40)
+    rendre('pilote-zoom', cp, Vector(INFO['detail']) + Vector((0, 0.25, 0)), fov=26, res=(640, 360))
+    rendre('trois-quarts-arriere', centre + Vector((-s * 1.3, -1.5, 0.8)), centre, focale=40)
+    rendre('trois-quarts-avant', centre + Vector((-s * 1.1, 2.1, 0.45)), centre + Vector((0, 0.1, 0)), focale=40)
     dc = Vector(INFO.get('detail', centre))
     rendre('detail', dc + Vector((-s * 0.42, -0.45, 0.3)), dc, focale=45)
 note('fini')

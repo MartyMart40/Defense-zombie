@@ -518,7 +518,10 @@ def attributs(P):
     wz = R['zone']
     A['os'] = peau * np.clip(wz * 1.6, 0, 1) * (1 - sstep(-0.5, 2.0, R['cotes'] - (R['tronc'] - 0.0)))
     A['chair'] = peau * np.clip((wz - 0.25) * 2.0, 0, 1) * (1 - A['os'])
-    A['dents'] = peau * (1 - sstep(0.3, 1.6, R['dents'] - np.minimum(R['tete_sans_yeux'], R['machoire'])))
+    dn = peau * (1 - sstep(0.3, 1.6, R['dents'] - np.minimum(R['tete_sans_yeux'], R['machoire'])))
+    ai = np.arcsin(np.clip(x / 23.0, -1, 1)) / 0.27 + 0.5
+    fente = 1 - sstep(0.12, 0.3, np.abs(ai - np.round(ai)))
+    A['dents'] = dn * (1 - 0.85 * fente)
     A['oeil'] = peau * (1 - sstep(0.3, 1.5, R['yeux'] - R['tete_sans_yeux']))
     pl = np.zeros(len(P), np.float32); halo = np.zeros(len(P), np.float32); cou_ = np.zeros(len(P), np.float32)
     nb = bruit(P, 7, 61)
@@ -544,9 +547,9 @@ def attributs(P):
     so = np.zeros(len(P), np.float32)
     for s in (1, -1):
         so = np.maximum(so, 1 - sstep(10, 32, sphere(P, (s * 30, -80, 1683), 0)))
-    so = np.maximum(so, 1 - sstep(14, 40, sphere(P, (0, -104, 1596), 0)))
+    so = np.maximum(so, 1 - sstep(18, 46, sphere(P, (0, -104, 1596), 0)))
     so = np.maximum(so, 1 - sstep(6, 22, sphere(P, (0, -108, 1654), 0)))
-    A['sombre'] = so * peau
+    A['sombre'] = np.maximum(so * peau, dn * fente * 0.9)
     A['peau'] = peau
     A['cheveux'] = peau * R['cheveux']
     return A
@@ -1055,13 +1058,13 @@ def p_mort_cles():
     P3 = Pose(); P3.L = dict(P2.L)                      # au sol, sur le dos (rebond)
     P3.L['bassin'] = E(x=-86, y=6, z=6); P3.L['colonne'] = E(x=-2); P3.L['torse'] = E(x=-4, y=5); P3.L['cou'] = E(x=6); P3.L['tete'] = E(x=-4, y=12, z=20)
     P3.L['machoire'] = E(x=30)
-    jambe(P3, 'g', 66, 58, 20, 8, -86); jambe(P3, 'd', 80, 22, 25, 18, -86)
-    bras(P3, 'g', (0.88, 0.4, -0.12), (0.6, 0.78, -0.12), (0.4, 0.9, -0.15), -10, 0, -10)
-    bras(P3, 'd', (0.92, 0.2, -0.1), (0.85, 0.5, -0.12), (0.7, 0.7, -0.15), -10, 0, -10)
+    jambe(P3, 'g', 98, 44, 20, 8, -86); jambe(P3, 'd', 90, 14, 25, 18, -86)
+    bras(P3, 'g', (0.88, 0.4, -0.06), (0.6, 0.78, -0.06), (0.4, 0.9, -0.1), -10, 0, -10)
+    bras(P3, 'd', (0.92, 0.2, -0.05), (0.85, 0.5, -0.06), (0.7, 0.7, -0.1), -10, 0, -10)
     P3.dep = P1.dep + np.array([0, 560, -2000.0])
     P4 = Pose(); P4.L = dict(P3.L)                      # immobile
     P4.L['cou'] = E(x=-6); P4.L['tete'] = E(x=-14, y=14, z=38)
-    jambe(P4, 'g', 74, 42, 25, 10, -86); jambe(P4, 'd', 85, 10, 30, 20, -86)
+    jambe(P4, 'g', 104, 48, 25, 10, -86); jambe(P4, 'd', 91, 6, 30, 20, -86)
     P4.dep = P3.dep.copy()
     return [(0.0, P0, 'doux'), (0.18, P1, 'doux'), (0.52, P2, 'chute'), (0.72, P3, 'chute'), (0.82, P3, 'doux'), (1.0, P4, 'doux')]
 
@@ -1110,6 +1113,8 @@ note('mort, fin : bassin %s, genou g %s, pied g %s, tête %s' % tuple(np.round(D
 ys = [fk(p_marche(f / 40))['pied_g'][0] @ SEMELLE['g'][1] + fk(p_marche(f / 40))['pied_g'][1] for f in range(40)]
 ys = np.array([v[1] for v in ys])
 PAS = 2 * (ys.max() - ys.min())
+yc = np.array([(lambda D: (D['pied_g'][0] @ SEMELLE['g'][1] + D['pied_g'][1])[1])(fk(p_court(f / 16))) for f in range(16)])
+note('court : environ %.2f m par cycle de %.2f s, soit %.2f m/s à vitesse 1' % (2 * np.ptp(yc) / 1000, 16 / FPS, 2 * np.ptp(yc) / 1000 / (16 / FPS)))
 note('marche : environ %.2f m par cycle de %.2f s, soit %.2f m/s à vitesse 1' % (PAS / 1000, 40 / FPS, PAS / 1000 / (40 / FPS)))
 
 # ---------------------------------------------------------------- 10. export GLB
@@ -1124,6 +1129,30 @@ bpy.ops.export_scene.gltf(filepath=SORTIE, export_format='GLB', use_selection=Tr
                           export_image_format='JPEG', export_jpeg_quality=88, export_image_quality=88,
                           export_animations=True, export_animation_mode='ACTIONS', export_skins=True,
                           export_yup=True, export_apply=False, export_force_sampling=True)
+# L'exportateur glTF refait l'image métal-rugosité (R mis à 1) : on remet la nôtre, R = masque des vêtements.
+def remplacer_image_glb(chemin, nom, octets):
+    import json, struct
+    b = open(chemin, 'rb').read()
+    lj = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20 + lj])
+    o_bin = 20 + lj + 8; BIN = b[o_bin:o_bin + struct.unpack('<I', b[20 + lj:24 + lj])[0]]
+    cible = [im['bufferView'] for im in J['images'] if im.get('name') == nom]
+    assert len(cible) == 1, nom
+    nouv = bytearray()
+    for i, bv in sorted(enumerate(J['bufferViews']), key=lambda e: e[1].get('byteOffset', 0)):
+        d = octets if i == cible[0] else BIN[bv.get('byteOffset', 0):bv.get('byteOffset', 0) + bv['byteLength']]
+        while len(nouv) % 4: nouv.append(0)
+        bv['byteOffset'] = len(nouv); bv['byteLength'] = len(d); nouv += d
+    while len(nouv) % 4: nouv.append(0)
+    J['buffers'][0]['byteLength'] = len(nouv)
+    js = json.dumps(J, separators=(',', ':')).encode()
+    js += b' ' * ((4 - len(js) % 4) % 4)
+    out = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(nouv)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(nouv), 0x004E4942) + bytes(nouv)
+    open(chemin, 'wb').write(out)
+import io
+from PIL import Image as PILImage
+img = (np.clip(rgo.reshape(TEX, TEX, 4)[::-1, :, :3], 0, 1) * 255 + 0.5).astype(np.uint8)
+tampon = io.BytesIO(); PILImage.fromarray(img).save(tampon, 'JPEG', quality=90, subsampling=0)
+remplacer_image_glb(SORTIE, 'zombie_rugosite', tampon.getvalue())
 note('GLB écrit : %s (%.2f Mo), jeu %d triangles, loin %d triangles' % (SORTIE, os.path.getsize(SORTIE) / 1e6, len(bas.data.polygons), len(loin.data.polygons)))
 
 # ---------------------------------------------------------------- 11. aperçus rendus avec Cycles

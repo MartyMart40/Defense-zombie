@@ -218,7 +218,7 @@ function hmPouce(o, k){
 // Main droite telle quelle, main gauche par le miroir du groupe de la manette. Le nœud « poignee » (axe z) est posé sur
 // l'axe de la manette ; pose « serre » figée, « presse » mêlée au tir. Les objets du chargeur sont créés pendant que
 // Math.random est prêté à mon générateur (seulement pour les appels qui viennent de lib/three-gltf.js).
-const HMG = { etat:'rien', buf:null, prom:null, angle:-2.6, sens:1, haut:0, ech:1, presse:.0 };
+const HMG = { etat:'rien', buf:null, prom:null, angle:-2.6, sens:1, haut:0, ech:1 };
 function hmGlbVersion(){ const sc = document.querySelector('script[src*="88-robot-mains-max"]'), m = sc && /\?v=[0-9]+/.exec(sc.getAttribute('src')); return m ? m[0] : ''; }
 function hmGlbCharger(){
   if (HMG.prom) return HMG.prom;

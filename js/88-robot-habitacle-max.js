@@ -382,7 +382,6 @@ function hmBras(M){
   // canons du minigun : lueur rouge quand le bras chauffe
   HM.chaudMat = hmMat({ color:0x2a2c30, roughness:.5, metalness:.8, emissive:0xff3008, emissiveIntensity:0, envMap:HM.envTex });
 }
-const hmBrasRef = { L:{ y:-.9, fy:-.9 }, R:{ y:-.85 } };
 function hmBrasPlacer(on){
   const dy = on ? HMX.brasY : 0, dxx = on ? HMX.brasX : 0;
   Object.keys(mechArmsG).forEach(id => { const W = MECH_W[id]; if (!W) return; const g = mechArmsG[id]; g.position.y = dy; g.position.z = on ? HMX.brasZ : 0; if (on) g.position.x = (W.side === 'L' ? HB.dx : -HB.dx) + (W.side === 'L' ? dxx : -dxx); });

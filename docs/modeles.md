@@ -63,10 +63,14 @@ mdlClone('titan', { parent:world, anim:'marche' }) // copie à soi (squelette, m
   h.jouer('frappe', { fondu:.2, boucle:false }); h.fini(); h.os('main_d'); h.figer('serre', .6); h.liberer();
 mdlInstances('auto', world, 40)                    // décor sans animation : un InstancedMesh par matériau
   const id = h.ajouter(); h.poser(id, x, 0, z, ry, 1); h.teinter(id, 0x884422); h.cacher(id); h.retirer(id);
-mdlFoule('zombie', 150, { parent:world, anim:'marche' })   // foule animée, mêmes fonctions que les instances, plus :
-  h.anim(id, 'attaque', { fondu:.25, boucle:false, vitesse:1.2 }); h.fini(id);
+mdlFoule('zombie', 150, { parent:world, anim:'marche', maillages:['zombie'], habits:true })   // foule animée :
+  const id = h.ajouter(); h.poser(id, x, 0, z, ry, 1.15); h.habits(id, chemise, pantalon);
+  h.anim(id, 'touche', { fondu:.1, boucle:false, puis:'marche' }); h.anim(id, 'mort', { boucle:false }); h.fini(id); h.retirer(id);
 mdlLiberer()                                       // retire et libère tout (aussi fait seul en quittant le maximum)
 ```
+- `maillages` : noms des maillages pris (le zombie a `zombie`, 4 197 triangles, et `zombie_loin`, 794 : sans ce choix, les deux seraient dessinés l'un sur l'autre). Une copie cache les autres ; une foule ne réunit que ceux-là (deux foules pour deux niveaux de détail).
+- `habits:true` : chemise et pantalon teints par zombie, d'après le masque du rouge de la texture de rugosité (1 chemise, 0,5 pantalon, 0 peau) ; couleurs données en sRGB comme dans le jeu. Copie : `h.habits(chemise, pantalon)` (matériau à soi, programme partagé) ; foule : `h.habits(id, chemise, pantalon)` (deux attributs d'instance).
+- `puis` : animation reprise avec fondu au bout d'une animation sans boucle (touche ou frappe, puis marche). Toutes les animations du GLB sont cuites, donc frappe, touche et mort marchent aussi dans la foule, pour chaque zombie.
 - Toutes les fonctions rendent une promesse de poignée, ou `null` si le modèle manque ou si tout a été libéré pendant le chargement.
 - `h.objet` est l'objet à placer (déjà ajouté à `parent` si donné). Les animations avancent seules à chaque image (`Jeu.on('image')`, arrêtées pendant la pause) ; `auto:false` pour appeler `h.maj(dt)` soi-même.
 - Vie : par défaut une poignée vit tant que `styleRobotMax()` est vrai ; dès que c'est faux (quitter le robot, changer de style), elle est libérée, puis le cache aussi quand il ne reste rien. `garde:null` à la création pour la garder (on la libère alors soi-même), ou `garde:() => ...` pour une autre règle.
@@ -98,6 +102,16 @@ Mesures (`essais/foule.html`, 150 mains gantées de 16 000 triangles, Chromium s
 | Code d'animation par image : poser 150 | 0,09 ms | (dans le graphe de scène) |
 | Page d'essai, poser + animer, moyenne sur 30 images | 0,44 ms | 13,6 ms |
 | `render()` côté processeur, avec ombres | 29 ms | 93 ms |
+
+Avec le vrai zombie (`modeles/zombie.glb`, maillage proche de 4 197 triangles, 19 os, 5 animations, habits teints, échelle 1,15) :
+
+| 150 zombies, ombre du soleil | Foule (poses cuites) | Copies à squelette |
+|---|---|---|
+| Appels de dessin (sol compris) | 3 | 301 |
+| Page d'essai, poser + animer, moyenne sur 30 images | 0,33 ms | 9,7 ms |
+| `render()` côté processeur | 16 ms | 70 ms |
+
+Texture des poses du zombie : 80 × 167 texels (20 os, 5 animations à 30 images par seconde), 214 Ko. La fiche `docs/modeles-zombie.md` proposait un mélange (squelettes pour les proches, poses cuites pour les autres) parce que ses poses cuites étaient 12 géométries de la marche seule : ici chaque zombie de la foule a toutes les animations, interpolées entre deux images à 30 par seconde, avec fondus ; le mélange n'est plus nécessaire pour frapper, sursauter et mourir. Il reste utile seulement pour ce que la foule ne sait pas faire : perdre la tête ou un bras, ou suivre un os précis (mains d'un grappin).
 
 Les mesures de `render()` comprennent le dessin par le processeur (pas de carte graphique dans le banc) : seul l'écart compte. Le dessin de 150 × 16 000 triangles est lent sans carte graphique ; un zombie de jeu aura moins de triangles. La texture des poses de la main : 68 × 57 texels (17 os, 2 animations à 30 images par seconde), 62 Ko.
 

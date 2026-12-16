@@ -54,10 +54,10 @@ function errNote(e){ JOURNAL.push(String(e && e.message || e)); console.error(e)
   rendu.info.autoReset = false;
   document.body.appendChild(rendu.domElement);
   __modeles.MDL.rendu = rendu;
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2028); scene.fog = new THREE.Fog(0x1b2028, 8, 30);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2028).convertSRGBToLinear(); scene.fog = new THREE.Fog(scene.background.getHex(), 8, 30);
   const cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, .1, 100); cam.position.set(0, 4.5, 9); cam.lookAt(0, 0, -1);
   scene.add(new THREE.HemisphereLight(0x9fb0c8, 0x302820, .9));
-  const sol = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color:0x3a3e44, roughness:.9 }));
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color:new THREE.Color(0x3a3e44).convertSRGBToLinear(), roughness:.9 }));
   sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; scene.add(sol);
   const soleil = new THREE.DirectionalLight(0xffe2c0, 2.2); soleil.position.set(4, 8, 5); soleil.castShadow = ombres;
   soleil.shadow.mapSize.set(2048, 2048); Object.assign(soleil.shadow.camera, { left:-10, right:10, top:10, bottom:-10, near:1, far:30 });

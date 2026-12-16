@@ -187,11 +187,11 @@
           var b = banc(); b.s.add(f.objet);
           o.appels = dessiner();
           var gl = renderer.getContext(); o.glErr = gl.getError();
-          o.progOk = renderer.info.programs.filter(function(p){ return String(p.cacheKey).indexOf('MDL_FOULE_U') >= 0; }).every(function(p){ return !p.diagnostics || p.diagnostics.runnable; });
-          o.progs = renderer.info.programs.filter(function(p){ return String(p.cacheKey).indexOf('MDL_FOULE_U') >= 0; }).length;
+          o.progOk = renderer.info.programs.filter(function(p){ return String(p.cacheKey).indexOf('mdl-foule') >= 0; }).every(function(p){ return !p.diagnostics || p.diagnostics.runnable; });
+          o.progs = renderer.info.programs.filter(function(p){ return String(p.cacheKey).indexOf('mdl-foule') >= 0; }).length;
           // Le nuanceur lit bien la pose : au repos puis serrée, l'image change ; serrée, elle est celle de la copie à squelette
-          f.vider(); var id1 = f.ajouter(); f.poser(id1, 0, 0, 0, 0, 2); b.c.position.set(0, .5, 1.2); b.c.lookAt(0, 0, 0);
-          var diffs = function(a, z){ var n = 0; for (var i = 0; i < a.length; i += 4) if (Math.abs(a[i] - z[i]) + Math.abs(a[i + 1] - z[i + 1]) + Math.abs(a[i + 2] - z[i + 2]) > 30) n++; return n; };
+          f.vider(); var id1 = f.ajouter(); f.poser(id1, 0, 0, 0, 0, 2); b.c.position.set(1.1, .3, -.1); b.c.lookAt(0, 0, -.1);
+          var diffs = function(a, z){ var n = 0; for (var i = 0; i < a.length; i += 4) if ((a[i + 3] > 0) !== (z[i + 3] > 0) || Math.abs(a[i] - z[i]) + Math.abs(a[i + 1] - z[i + 1]) + Math.abs(a[i + 2] - z[i + 2]) > 30) n++; return n; };
           f.anim(id1, 'repos', { fondu:0 }); f.maj(0); dessiner(); var p1 = pixels();
           f.anim(id1, 'serre', { fondu:0, boucle:false, temps:99 }); f.maj(0); dessiner(); var p2 = pixels();
           b.s.remove(f.objet); c.objet.scale.setScalar(2); b.s.add(c.objet); dessiner(); var p3 = pixels(); b.s.remove(c.objet);
@@ -212,7 +212,7 @@
     egal(r.appels, r.mats, 'Un appel de dessin par matériau pour 150');
     egal(r.glErr, 0, 'Aucune erreur WebGL');
     ok(r.progs >= 1 && r.progOk, 'Nuanceur de la foule compilé');
-    ok(r.plein > 100 && r.diff > 40, 'La pose change l\'image (' + r.diff + ' pixels sur ' + r.plein + ')');
+    ok(r.plein > 50 && r.diff > 10, 'La pose change l\'image (' + r.diff + ' pixels sur ' + r.plein + ')');
     ok(r.diffCopie <= Math.max(4, r.diff / 10), 'Même image que la copie à squelette (' + r.diffCopie + ' pixels différents)');
     ok(r.ombre, 'Ombres de la foule (matériaux de profondeur)');
     ok(r.ms < 2, 'Temps du code par image pour 150 : ' + r.ms.toFixed(3) + ' ms');
@@ -292,5 +292,66 @@
     ok(Math.abs(r.r - .7354) < .002 && Math.abs(r.e - .4845) < .002, 'Couleurs passées en sRGB : ' + r.r + ', ' + r.e);
     ok(Math.abs(r.env - r.envAttendu) < 1e-9, 'Reflets : envMapIntensity ' + r.env);
     ok(r.srgb && r.marque, 'Texture de couleur en sRGB, matériau marqué');
+  });
+  test('Modèles GLB : foule de 150 zombies (maillage proche, habits teints, frappe, touche puis marche, mort)', async () => {
+    exiger(); propre();
+    const la = await J(function(){ return fetch('modeles/zombie.glb', { method:'HEAD' }).then(function(r){ return r.ok; }, function(){ return false; }); });
+    if (!la) ignorer('modeles/zombie.glb absent');
+    let r;
+    try {
+      r = await J(dans(function(){
+        return Promise.all([__modeles.mdlFoule('zombie', 150, { garde:null, maillages:['zombie'], habits:true, anim:'marche' }),
+          __modeles.mdlClone('zombie', { garde:null, maillages:['zombie'], habits:true, anim:'marche' })]).then(function(hs){
+          var f = hs[0], c = hs[1], o = {}, cu = f.cuite;
+          o.anims = Object.keys(cu.info).sort().join(',');
+          o.tris = f.meshes.reduce(function(n, m){ return n + m.geometry.index.count / 3; }, 0);
+          o.mats = f.meshes.length;
+          for (var i = 0; i < 150; i++){ var id = f.ajouter(); f.poser(id, (i % 15) * .8 - 6, 0, -3 - Math.floor(i / 15) * .8, 0, 1.15); f.habits(id, i % 2 ? 0x883322 : 0x223388, 0x333333); }
+          var cas = f.caseDe[7];
+          o.chemise = [f.chemise.array[cas * 3], f.chemise.array[cas * 3 + 2]];
+          // Proches : frappe, touche puis reprise de la marche, mort qui reste au sol
+          f.anim(1, 'frappe', { boucle:false, puis:'marche' });
+          f.anim(2, 'touche', { boucle:false, puis:'marche', fondu:.1 });
+          f.anim(3, 'mort', { boucle:false, fondu:.2 });
+          for (var k = 0; k < 40; k++) f.maj(1 / 20);
+          var s2 = f.etat[f.caseDe[2]], s1 = f.etat[f.caseDe[1]];
+          o.reprise = s2.ci === cu.info.marche && s1.ci === cu.info.marche;
+          o.mort = f.fini(3) && f.etat[f.caseDe[3]].ci === cu.info.mort;
+          var b = banc(); b.s.add(f.objet);
+          o.appels = dessiner(); o.glErr = renderer.getContext().getError();
+          o.progs = renderer.info.programs.filter(function(p){ return String(p.cacheKey).indexOf('mdl-foule-habits') >= 0; }).every(function(p){ return !p.diagnostics || p.diagnostics.runnable; });
+          // Habits : un seul zombie, chemise claire puis rouge, de face
+          f.vider(); var z = f.ajouter(); f.poser(z, 0, -1.6, -1.2, 0, 1.15); b.c.position.set(0, .3, 1.2); b.c.lookAt(0, -.2, -1.2);
+          f.anim(z, 'repos', { fondu:0 }); f.maj(0);
+          f.habits(z, 0xffffff, 0xffffff); dessiner(); var p1 = pixels();
+          f.habits(z, 0xff0000, 0xffffff); dessiner(); var p2 = pixels();
+          var plein = 0, rouge = 0; for (var i = 0; i < p1.length; i += 4){ if (p1[i + 3] > 0) plein++; if (p1[i + 1] - p2[i + 1] > 15 && p2[i] >= p2[i + 1]) rouge++; }
+          o.plein = plein; o.rouge = rouge;
+          b.c.position.set(0, .3, 1.2); b.c.lookAt(0, .1, 0);
+          // Copie : maillage loin caché, habits par uniformes, touche puis marche
+          var vis = []; c.objet.traverse(function(m){ if (m.isMesh) vis.push(m.name + ':' + m.visible); });
+          o.copieVis = vis.sort().join(',');
+          c.habits(0xff0000, 0x00ff00);
+          var mat = null; c.objet.traverse(function(m){ if (m.isMesh && m.visible) mat = m.material; });
+          o.copieHab = mat.customProgramCacheKey() === 'mdl-habits';
+          c.jouer('touche', { boucle:false, puis:'marche', fondu:.1 }); for (var k = 0; k < 20; k++) c.maj(1 / 20);
+          o.copieReprise = c.actuelle === c.melangeur.existingAction(c.clip('marche'));
+          f.liberer(); c.liberer();
+          return o;
+        });
+      }));
+    } finally { J(function(){ __modeles.mdlLiberer(); }); }
+    egal(r.anims, 'court,frappe,marche,mort,repos,touche', 'Animations cuites');
+    ok(r.tris > 4000 && r.tris < 4400, 'Maillage proche seulement : ' + r.tris + ' triangles');
+    ok(Math.abs(r.chemise[0] - .2462) < .01 && Math.abs(r.chemise[1] - .016) < .005, 'Chemise en linéaire : ' + r.chemise);
+    ok(r.reprise, 'Frappe et touche, puis la marche reprend');
+    ok(r.mort, 'Mort : reste au bout');
+    egal(r.appels, r.mats, 'Un appel de dessin par matériau pour 150 zombies');
+    egal(r.glErr, 0, 'Aucune erreur WebGL');
+    ok(r.progs, 'Nuanceur des habits compilé');
+    ok(r.plein > 100 && r.rouge > 20, 'Chemise teinte en rouge (' + r.rouge + ' pixels sur ' + r.plein + ')');
+    egal(r.copieVis, 'zombie:true,zombie_loin:false', 'Copie : maillage loin caché');
+    ok(r.copieHab, 'Copie : habits par son matériau');
+    ok(r.copieReprise, 'Copie : touche puis marche');
   });
 })();

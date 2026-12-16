@@ -15,7 +15,8 @@
 const HMX = {
   on:true,
   basY:.06,          // le tableau de bord et les manettes remontent un peu (les mains se voient en entier)
-  brasY:.42, brasX:.2, brasZ:.38, // bras du robot remontés et rapprochés : on les voit dans les coins du bas
+  brasY:.55, brasX:.45, brasZ:.38,
+  manettes:.8,        // les manettes se rapprochent du centre (les coins restent aux bras du robot) // bras du robot remontés et rapprochés : on les voit dans les coins du bas
   lumiere:{ cle:1.55, remplissage:.45, ciel:.55, contour:.6, ecran:.5, rouge:.7 },
   env:.9
 };
@@ -163,7 +164,7 @@ function hmMateriaux(){
     metalClair:hmMat({ color:0xb8bcc2, roughness:.3, metalness:1, envMap:env, envMapIntensity:1.2 }),
     boutonRouge:hmMat({ color:0x9a140c, emissive:0x5a0804, roughness:.3, metalness:0, envMap:env }),
     // pièces d'origine (couleurs par sommet de js/04, arêtes usées comprises) en métal physique
-    vieux:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.9, 1.9, 1.9), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.55, envMap:env, envMapIntensity:1 })),
+    vieux:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.45, 1.45, 1.45), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.55, envMap:env, envMapIntensity:1 })),
     jambes:hmLueur(hmMat({ vertexColors:true, color:new THREE.Color(1.6, 1.6, 1.6), map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.8, metalness:.5 })),
     tole:hmMat({ color:0x34373b, map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.85, metalness:.7, envMap:env, envMapIntensity:1 }),
     toleF:hmMat({ color:0x222428, map:tm.map, roughnessMap:tm.roughnessMap, normalMap:tm.normalMap, roughness:.8, metalness:.75, envMap:env, envMapIntensity:1 }),
@@ -317,24 +318,33 @@ function hmBras(M){
   HM.carter = [-1, 1].map(s => {
     const g = new THREE.Group(); mechCk.add(g); HM.neufs.push(g);
     const lourd = s > 0;
-    // gros carter (épaule et avant-bras) derrière l'arme
-    hmPiece(g, hmBoite(lourd ? .5 : .4, lourd ? .4 : .32, .55, .04, 4), lourd ? M.pochoir : M.tole, 0, 0, 0);
-    hmPiece(g, hmBoite(lourd ? .54 : .44, .06, .5, .02, 3), M.toleF, 0, lourd ? .22 : .18, 0);
-    hmPiece(g, hmBoite(.06, lourd ? .3 : .24, .58, .02, 3), M.toleF, -s * (lourd ? .26 : .21), 0, 0);
-    for (let i = 0; i < 4; i++) hmPiece(g, hmBoite(.02, lourd ? .34 : .28, .03, .006, 2), M.toleF, -s * (lourd ? .275 : .225), 0, -.2 + i * .13);
-    for (const x of [-.18, .18]) for (const z of [-.22, .22]) hmVis(g, M, x * (lourd ? 1.15 : .95), lourd ? .2 : .16, z, 0);
+    // gros carter qui enveloppe le corps de l'arme (la bouche de chaque arme dépasse devant)
+    const W = lourd ? .6 : .44, H = lourd ? .5 : .38, D = .72, i = -s;   // i : côté tourné vers le pilote
+    hmPiece(g, hmBoite(W, H, D, .05, 5), lourd ? M.pochoir : M.tole, 0, 0, 0);
+    hmPiece(g, hmBoite(W + .04, .05, D - .06, .02, 3), M.toleF, 0, H / 2 + .02, 0);                       // plaque du dessus
+    for (let k = 0; k < 6; k++) hmPiece(g, hmBoite(W - .1, .018, .025, .006, 2), M.toleF, 0, H / 2 + .052, -.27 + k * .11);  // nervures
+    hmPiece(g, hmBoite(.05, H - .08, D - .1, .02, 3), M.toleF, i * (W / 2 + .02), 0, 0);                  // blindage du côté
+    for (let k = 0; k < 5; k++) hmPiece(g, hmBoite(.02, .03, D - .22, .008, 2), M.renfort, i * (W / 2 + .05), -.12 + k * .06, .02);   // fentes
+    for (const y of [-H / 2 + .05, H / 2 - .05]) for (const z of [-.3, -.1, .1, .3]) hmVis(g, M, i * (W / 2 + .047), y, z, 0).rotation.set(0, 0, Math.PI / 2);
+    const col = new THREE.Mesh(new THREE.TorusGeometry(lourd ? .2 : .15, .035, 12, 32), M.toleF); col.position.z = -D / 2 - .01; g.add(col);   // collier avant
+    for (let k = 0; k < 8; k++){ const t = k / 8 * Math.PI * 2; hmVis(g, M, Math.cos(t) * (lourd ? .2 : .15), Math.sin(t) * (lourd ? .2 : .15), -D / 2 - .05, 0); }
+    const ep = new THREE.Mesh(new THREE.CylinderGeometry(H * .55, H * .55, W + .1, 28), M.tole); ep.rotation.z = Math.PI / 2; ep.position.set(0, .02, D / 2 + .02); g.add(ep);   // articulation de l'épaule
+    hmPiece(g, new THREE.CylinderGeometry(H * .3, H * .3, W + .16, 20), M.chrome, 0, .02, D / 2 + .02, 0, 0, Math.PI / 2);
     if (lourd){
-      // poignée de transport, vérin, tuyaux, voyants
-      const p = new THREE.Mesh(new THREE.TorusGeometry(.12, .018, 10, 24, Math.PI), M.toleF); p.position.set(0, .25, 0); p.rotation.y = Math.PI / 2; g.add(p);
-      hmVerin(g, [-.24, -.12, .22], [-.22, -.06, -.36], .03, M);
-      hmCable(g, [[.2, .1, .25], [.3, .05, 0], [.24, -.02, -.3], [.12, -.08, -.5]], .022, M.cable);
-      hmCable(g, [[.22, .0, .25], [.32, -.08, 0], [.2, -.12, -.45]], .016, M.cableR);
-      hmVoyant(g, M.rouge, -.15, .14, -.28, .03); hmVoyant(g, M.rouge, -.08, .14, -.28, .03); hmVoyant(g, M.ambre, -.01, .14, -.28, .03);
+      // poignée de transport, vérin, tuyaux, voyants, bande jaune et noire
+      const p = new THREE.Mesh(new THREE.TorusGeometry(.13, .02, 10, 24, Math.PI), M.metal); p.position.set(.02, H / 2 + .05, -.02); p.rotation.y = Math.PI / 2; g.add(p);
+      hmVerin(g, [i * (W / 2 + .1), -.12, .3], [i * (W / 2 + .08), -.08, -.3], .032, M);
+      hmCable(g, [[i * .1, H / 2 + .05, .36], [i * .3, H / 2 - .02, .1], [i * .34, .02, -.2], [i * .22, -.1, -.42]], .024, M.cable);
+      hmCable(g, [[i * .05, H / 2 + .04, .36], [i * .36, .1, .05], [i * .3, -.14, -.38]], .017, M.cableR);
+      for (let k = 0; k < 3; k++) hmVoyant(g, k < 2 ? M.rouge : M.ambre, i * (W / 2 + .06), .17, -.22 + k * .07, .03);
+      hmPiece(g, hmBoite(.12, .07, .1, .015, 3), M.toleF, i * .1, H / 2 + .06, .22);                      // boîtier de visée
+      hmPiece(g, new THREE.CylinderGeometry(.025, .025, .1, 16), M.verre, i * .1, H / 2 + .07, .16, Math.PI / 2);
     } else {
-      hmCable(g, [[-.18, .08, .25], [-.25, 0, 0], [-.18, -.05, -.4]], .018, M.cable);
-      hmVoyant(g, M.cyan, .12, .12, -.28, .024);
+      hmCable(g, [[i * .1, H / 2, .36], [i * .3, 0, 0], [i * .2, -.1, -.4]], .02, M.cable);
+      hmVerin(g, [i * (W / 2 + .08), -.08, .28], [i * (W / 2 + .06), -.06, -.25], .026, M);
+      hmVoyant(g, M.cyan, i * (W / 2 + .06), .1, -.2, .026); hmVoyant(g, M.cyan, i * (W / 2 + .06), .1, -.12, .026);
     }
-    return { g, s, x:lourd ? 1.12 : -1.05, y:lourd ? -.9 : -.92, z:-.8 };
+    return { g, s, x:lourd ? 1.1 : -1.05, y:lourd ? -.88 : -.92, z:-1.28 };
   });
   // canons du minigun : lueur rouge quand le bras chauffe
   HM.chaudMat = hmMat({ color:0x2a2c30, roughness:.5, metalness:.8, emissive:0xff3008, emissiveIntensity:0, envMap:HM.envTex });
@@ -388,7 +398,7 @@ function hmLiberer(){
   });
   HM.mats.forEach(m => m.dispose()); HM.texs.forEach(t => t.dispose()); (HM.squelettes || []).forEach(k => { if (k.dispose) k.dispose(); });
   if (HM.envRT) HM.envRT.dispose();
-  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null });
+  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null, socX:null });
 }
 // Reflet d'ambiance : celui de js/87 (vmScene.environment) s'il existe, sinon le mien
 function hmEnvSuivre(){
@@ -406,6 +416,9 @@ function hmImage(dt){
   if (HM.haut) HM.haut.visible = hbForme() !== 'vertical';
   hbHaut.visible = false; hbVitre.visible = false;
   hmBrasPlacer(true);
+  if (!HM.socX){ HM.socX = [hbMG.socle.position.x, hbMD.socle.position.x, HB.aspect]; }
+  if (HM.socX[2] !== HB.aspect) HM.socX = [hbMG.socle.position.x, hbMD.socle.position.x, HB.aspect];   // js/40 vient de les replacer
+  hbMG.socle.position.x = HM.socX[0] * HMX.manettes; hbMD.socle.position.x = HM.socX[1] * HMX.manettes;
   // voyants qui respirent, rouges du plafond qui clignotent doucement, minigun qui chauffe
   const t = HM.t, alerte = MECH.hot > 0 || (S && S.bar < S.barMax * .3);
   HM.voyants.forEach(v => { v.sp.material.opacity = .55 + .3 * Math.sin(t * (1.3 + (v.k % 5) * .4) + v.k); });

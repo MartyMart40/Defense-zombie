@@ -273,8 +273,8 @@ def plaque(T, dir_, h, genre, spin=0.0, enfonce=0.5, r=0.04):
 
 ANCRES = []   # pour les barres d'armature : (point, normale, os)
 def ancre(p, n): ANCRES.append((np.array(p), np.array(n), os_pres(p)))
-for args in [((2.55, -0.2, 7.9), (1, 0, 0.7), (0.5, 0.42, 0.12), 'beton', 20, 0.55),        # dalle sur l'épaule gauche
-             ((-2.85, -0.1, 7.95), (-1, 0, 0.6), (0.62, 0.5, 0.14), 'beton', -15, 0.55),    # dalle sur la grosse épaule
+for args in [((2.55, -0.2, 7.9), (1, 0, 0.7), (0.5, 0.42, 0.12), 'beton', 20, 0.7),        # dalle sur l'épaule gauche
+             ((-2.85, -0.1, 7.95), (-1, 0, 0.6), (0.62, 0.5, 0.14), 'beton', -15, 0.7),    # dalle sur la grosse épaule
              ((0.25, 1.25, 6.5), (0, 1, 0.2), (0.75, 0.62, 0.12), 'beton', 8),       # grande dalle dans le dos
              ((-0.75, -1.45, 6.15), (-0.2, -1, 0), (0.42, 0.5, 0.1), 'beton', 12),    # poitrine, côté droit
              ((1.15, -0.9, 2.75), (0.3, -1, 0), (0.33, 0.42, 0.09), 'beton', -5),     # cuisse gauche
@@ -846,7 +846,7 @@ def couronne():
     VV, FF = [], []
     def ajoute(v, f):
         off = sum(len(x) for x in VV); VV.append(np.asarray(v, np.float32)); FF.append(np.asarray(f, np.int32) + off)
-    c0 = H + (0, 0.02, 0.33); n_ = 28; rx, ry = 0.47, 0.52
+    c0 = H + (0, 0.04, 0.24); n_ = 28; rx, ry = 0.46, 0.5
     # bande de tôle tordue (épaisse, bord dentelé)
     v = []; f = []
     hb_ = []
@@ -925,7 +925,7 @@ pb.inputs['Emission Strength'].default_value = 2.0; pb.inputs['Roughness'].defau
 cour.data.materials.append(M_COUR); cour.data.materials.append(M_COUR_L)
 # lueur : faces dont le centre est haut au-dessus de la bande
 ck = Vk[Fk].mean(1)
-cour.data.polygons.foreach_set('material_index', (ck[:, 2] > H[2] + 0.33 + 0.28).astype(np.int32))
+cour.data.polygons.foreach_set('material_index', (ck[:, 2] > H[2] + 0.24 + 0.28).astype(np.int32))
 for p in cour.data.polygons: p.use_smooth = False
 # attaché à l'os de la tête
 cour.parent = arm; cour.parent_type = 'BONE'; cour.parent_bone = 'tete'

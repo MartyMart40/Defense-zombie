@@ -35,12 +35,18 @@ const MDL_FOULE_U = new WeakMap();   // matériau → uniformes de sa foule
 function mdlFouleCompile(sh){
   const u = MDL_FOULE_U.get(this); if (!u) return;
   sh.uniforms.mdlTex = u.mdlTex; sh.uniforms.mdlTaille = u.mdlTaille;
+  const hab = u.habits && !this.isMeshDepthMaterial && !this.isMeshDistanceMaterial;
   sh.vertexShader = sh.vertexShader
-    .replace('#include <skinning_pars_vertex>', MDL_GLSL.pars)
+    .replace('#include <skinning_pars_vertex>', MDL_GLSL.pars + (hab ? '\nattribute vec3 mdlChemise; attribute vec3 mdlPantalon; varying vec3 vMdlC; varying vec3 vMdlP;' : ''))
+    .replace('#include <begin_vertex>', '#include <begin_vertex>' + (hab ? '\nvMdlC = mdlChemise; vMdlP = mdlPantalon;' : ''))
     .replace('#include <skinbase_vertex>', MDL_GLSL.base)
     .replace('#include <skinnormal_vertex>', MDL_GLSL.normale)
     .replace('#include <skinning_vertex>', MDL_GLSL.sommet);
+  if (hab) mdlHabitsFrag(sh);
 }
+// Le programme dépend des habits : la clé le dit (le texte de mdlFouleCompile est le même pour tous)
+function mdlCleFoule(){ return 'mdl-foule'; }
+function mdlCleFouleHabits(){ return 'mdl-foule-habits'; }
 
 /* ---------- Cuisson des poses ---------- */
 // Ligne 0 : pose de repos. Puis, pour chaque animation, n + 1 lignes (de 0 à la durée comprise).
@@ -75,9 +81,11 @@ function mdlCuire(prep, clips){
 }
 
 /* ---------- 3. Foule ---------- */
-// options : parent, anim (animation de départ, sinon la pose de repos), ombres (vrai), auto (vrai), garde.
+// options : parent, anim (animation de départ, sinon la pose de repos), ombres (vrai), auto (vrai), garde,
+//   maillages (noms des maillages pris : ['zombie'] ou ['zombie_loin']), habits (vrai : teinte de la chemise et du pantalon).
 // Poignée : en plus de celle des instances (ajouter, poser, matrice, teinter, cacher, montrer, retirer, vider, liberer) :
-//   anim(id, nom, { fondu, boucle, vitesse, temps }), fini(id) (animation sans boucle arrivée au bout), maj(dt), cuite.
+//   anim(id, nom, { fondu, boucle, vitesse, temps, puis }), fini(id) (animation sans boucle arrivée au bout),
+//   habits(id, chemise, pantalon), maj(dt), cuite. « puis » : animation reprise au bout d'une animation sans boucle.
 function mdlFoule(nom, n, o){
   o = o || {};
   const gen = MDL.gen;
@@ -86,23 +94,29 @@ function mdlFoule(nom, n, o){
     const rendu = mdlRenduJeu();
     if (rendu && rendu.capabilities && !rendu.capabilities.floatVertexTextures){ console.warn('Foule : textures flottantes absentes dans les nuanceurs'); return null; }
     return mdlCalme(() => {
-      const prep = mdlPrep(nom); if (!prep) return null;
+      const prep = mdlPrep(nom, o.maillages); if (!prep) return null;
       const cuite = mdlCuire(prep, g.animations || []);
       const h = { type:'foule', nom:mdlNom(nom), objet:new THREE.Group(), meshes:[], materiaux:[], geos:[], cuite, libre:false };
       h.objet.name = 'mdl-foule:' + h.nom;
       const N = Math.max(1, n | 0), anim = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
       anim.setUsage(THREE.DynamicDrawUsage); h.animAttr = anim;
-      mdlCases(h, N, [{ attr:anim, taille:3 }]);
-      const u = { mdlTex:{ value:cuite.tex }, mdlTaille:{ value:new THREE.Vector2(cuite.W, cuite.H) } };
+      const par = [{ attr:anim, taille:3 }];
+      if (o.habits){
+        h.chemise = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3); h.pantalon = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3);
+        par.push({ attr:h.chemise, taille:3 }, { attr:h.pantalon, taille:3 });
+      }
+      mdlCases(h, N, par);
+      const u = { mdlTex:{ value:cuite.tex }, mdlTaille:{ value:new THREE.Vector2(cuite.W, cuite.H) }, habits:!!o.habits };
       const ombres = o.ombres === undefined ? MDL_REGL.ombres : !!o.ombres, depart = o.anim && cuite.info[o.anim] ? o.anim : 'repos';
       const prof = new THREE.MeshDepthMaterial({ depthPacking:THREE.RGBADepthPacking }), dist = new THREE.MeshDistanceMaterial();
-      [prof, dist].forEach(m => { MDL_FOULE_U.set(m, u); m.onBeforeCompile = mdlFouleCompile; h.materiaux.push(m); });
+      [prof, dist].forEach(m => { MDL_FOULE_U.set(m, u); m.onBeforeCompile = mdlFouleCompile; m.customProgramCacheKey = mdlCleFoule; h.materiaux.push(m); });
       prep.parts.forEach(p => {
         const geo = new THREE.BufferGeometry();
         Object.keys(p.at).forEach(k => geo.setAttribute(k, p.at[k]));
         geo.setAttribute('mdlAnim', anim); geo.setIndex(p.index);
+        if (o.habits){ geo.setAttribute('mdlChemise', h.chemise); geo.setAttribute('mdlPantalon', h.pantalon); }
         geo.boundingSphere = p.fixe.boundingSphere ? p.fixe.boundingSphere.clone() : null;
-        const mat = p.mat.clone(); MDL_FOULE_U.set(mat, u); mat.onBeforeCompile = mdlFouleCompile;
+        const mat = p.mat.clone(); MDL_FOULE_U.set(mat, u); mat.onBeforeCompile = mdlFouleCompile; mat.customProgramCacheKey = o.habits ? mdlCleFouleHabits : mdlCleFoule;
         const m = mdlInstMesh(h, geo, mat, ombres);
         m.customDepthMaterial = prof; m.customDistanceMaterial = dist;
         h.meshes.push(m); h.geos.push(geo); h.materiaux.push(mat); h.objet.add(m);
@@ -110,7 +124,8 @@ function mdlFoule(nom, n, o){
       // Nouvelle instance : animation de départ, décalée (nombre d'or, pas de hasard) pour que la foule ne marche pas au pas
       h.nouvelle = (c, id) => {
         const ci = cuite.info[depart];
-        h.etat[c] = { ci, t:(id * .618034 % 1) * ci.duree, v:1, boucle:true, pi:null, pt:0, pv:1, pb:true, f:0, fd:0 };
+        h.etat[c] = { ci, t:(id * .618034 % 1) * ci.duree, v:1, boucle:true, pi:null, pt:0, pv:1, pb:true, f:0, fd:0, puis:null };
+        if (h.chemise){ h.chemise.array.fill(1, c * 3, c * 3 + 3); h.pantalon.array.fill(1, c * 3, c * 3 + 3); }
         h.ecrire(c);
       };
       const pos = (ci, t, boucle) => {
@@ -128,11 +143,18 @@ function mdlFoule(nom, n, o){
         const c = id >= 0 && id < N ? h.caseDe[id] : -1, ci = cuite.info[nomA]; if (c < 0 || !ci) return false;
         op = op || {};
         const s = h.etat[c], f = op.fondu === undefined ? MDL_REGL.fondu : op.fondu;
-        if (s.ci === ci && op.temps === undefined){ s.v = op.vitesse === undefined ? s.v : op.vitesse; s.boucle = op.boucle !== false; return true; }
+        s.puis = op.boucle === false && op.puis && cuite.info[op.puis] ? { nom:op.puis, fondu:f } : null;
+        if (s.ci === ci && op.temps === undefined && !(s.boucle === false && s.t >= ci.duree)){ s.v = op.vitesse === undefined ? s.v : op.vitesse; s.boucle = op.boucle !== false; return true; }
         if (f > 0 && s.ci !== cuite.info.repos){ s.pi = s.ci; s.pt = s.t; s.pv = s.v; s.pb = s.boucle; s.f = s.fd = f; } else { s.pi = null; s.f = 0; }
         s.ci = ci; s.t = op.temps || 0; s.v = op.vitesse === undefined ? 1 : op.vitesse; s.boucle = op.boucle !== false;
         h.ecrire(c); anim.needsUpdate = true;
         return true;
+      };
+      const _hc = new THREE.Color();
+      h.habits = (id, chemise, pantalon) => {
+        const c = id >= 0 && id < N ? h.caseDe[id] : -1; if (c < 0 || !h.chemise) return;
+        mdlLin(chemise, _hc).toArray(h.chemise.array, c * 3); mdlLin(pantalon, _hc).toArray(h.pantalon.array, c * 3);
+        h.chemise.needsUpdate = h.pantalon.needsUpdate = true;
       };
       h.fini = id => { const c = id >= 0 && id < N ? h.caseDe[id] : -1, s = c >= 0 ? h.etat[c] : null; return !!s && !s.boucle && s.t >= s.ci.duree; };
       h.maj = dt => {
@@ -142,6 +164,7 @@ function mdlFoule(nom, n, o){
           s.t += dt * s.v;
           if (!s.boucle && s.t > s.ci.duree) s.t = s.ci.duree;
           if (s.f > 0){ s.pt += dt * s.pv; s.f -= dt; if (s.f <= 0){ s.f = 0; s.pi = null; } }
+          if (s.puis && s.t >= s.ci.duree){ const p = s.puis; s.puis = null; h.anim(h.idDe[c], p.nom, { fondu:p.fondu }); }
           h.ecrire(c);
         }
         if (h.nVis) anim.needsUpdate = true;

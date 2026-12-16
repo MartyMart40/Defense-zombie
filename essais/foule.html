@@ -18,6 +18,8 @@
   <a class="b" href="?voie=foule&n=150">Foule (poses cuites), 150</a>
   <a class="b" href="?voie=copies&n=150">Copies à squelette, 150</a>
   <a class="b" href="?voie=foule&n=150&ombres=0">Foule sans ombres</a>
+  <a class="b" href="?modele=zombie&voie=foule&n=150">Zombies, foule, 150</a>
+  <a class="b" href="?modele=zombie&voie=copies&n=150">Zombies, copies, 150</a>
 </div>
 <script src="../lib/three.min.js"></script>
 <script>
@@ -37,7 +39,10 @@ function errNote(e){ JOURNAL.push(String(e && e.message || e)); console.error(e)
 (function(){
   const Q = new URLSearchParams(location.search);
   const voie = Q.get('voie') || 'foule', N = +(Q.get('n') || 150), nom = Q.get('modele') || 'main-gantee', ombres = Q.get('ombres') !== '0';
-  const ech = +(Q.get('echelle') || 3);
+  const ech = +(Q.get('echelle') || (nom === 'zombie' ? 1.15 : 3));
+  const maillages = Q.get('maillage') ? Q.get('maillage').split(',') : (nom === 'zombie' ? ['zombie'] : null), habits = Q.get('habits') === '1' || nom === 'zombie';
+  // Teintes des habits, sans hasard : chemise et pantalon tirés d'une petite palette selon le numéro
+  const CHEMISES = [0x8a3a2a, 0x2f4f6f, 0xb8b0a0, 0x4f5f2f, 0x6a4a7a], PANTALONS = [0x2a3040, 0x4a3a2a, 0x3a3a3a, 0x5a5040];
   const info = document.getElementById('info');
   const MESURE = window.MESURE = { pret:false, voie, n:N, appels:0, tris:0, msCode:0, msRendu:0, images:0, erreur:null };
   __modeles.MDL_REGL.garde = null; __modeles.MDL_REGL.pause = null;
@@ -67,17 +72,17 @@ function errNote(e){ JOURNAL.push(String(e && e.message || e)); console.error(e)
     return { x:Math.cos(a) * p.r, z:Math.sin(a) * p.r - 1, ry:-a };
   };
   const creer = () => voie === 'copies'
-    ? Promise.all(Array.from({ length:N }, () => __modeles.mdlClone(nom, { auto:false, ombres }))).then(hs => {
+    ? Promise.all(Array.from({ length:N }, () => __modeles.mdlClone(nom, { auto:false, ombres, maillages, habits }))).then(hs => {
         copies = hs.filter(Boolean);
-        copies.forEach((h, i) => { h.objet.scale.setScalar(ech); scene.add(h.objet); h.jouer(anims[i % anims.length], { fondu:0 }); h.maj(i * .037); });
+        copies.forEach((h, i) => { h.objet.scale.setScalar(ech); scene.add(h.objet); h.jouer(anims[i % anims.length], { fondu:0 }); h.maj(i * .037); h.habits(CHEMISES[i % 5], PANTALONS[i % 4]); });
       })
-    : __modeles.mdlFoule(nom, N, { auto:false, ombres, parent:scene }).then(f => {
+    : __modeles.mdlFoule(nom, N, { auto:false, ombres, parent:scene, maillages, habits }).then(f => {
         foule = f;
-        for (let i = 0; i < N; i++){ const id = f.ajouter(); f.anim(id, anims[i % anims.length], { fondu:0, temps:i * .037 }); }
+        for (let i = 0; i < N; i++){ const id = f.ajouter(); f.anim(id, anims[i % anims.length], { fondu:0, temps:i * .037 }); f.habits(id, CHEMISES[i % 5], PANTALONS[i % 4]); }
       });
   __modeles.modele(nom).then(g => {
     if (!g) throw new Error('Modèle introuvable : ' + nom);
-    anims = g.animations.map(a => a.name); if (!anims.length) anims = ['repos'];
+    anims = g.animations.map(a => a.name).filter(a => a !== 'mort'); if (!anims.length) anims = ['repos'];
     return creer();
   }).then(() => { MESURE.pret = true; requestAnimationFrame(image); })
     .catch(e => { MESURE.erreur = String(e && e.message || e); info.textContent = MESURE.erreur; });

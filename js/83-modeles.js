@@ -81,7 +81,7 @@ function modele(nom){
   if (!MDL_REGL.on) return Promise.resolve(null);
   let e = MDL.cache.get(nom);
   if (e && e.prom) return e.prom;
-  if (!e){ e = { nom, buf:null, gltf:null, prep:null, prom:null, casse:false }; MDL.cache.set(nom, e); }
+  if (!e){ e = { nom, buf:null, gltf:null, preps:new Map(), prom:null, casse:false }; MDL.cache.set(nom, e); }
   const gen = MDL.gen;
   e.prom = mdlLibGltf()
     .then(() => e.buf || fetch(mdlChemin(MDL_REGL.dossier + nom + '.glb') + mdlVersion()).then(r => {
@@ -172,15 +172,17 @@ function mdlLiberer(o){
   Array.from(MDL.poignees).forEach(h => { try { h.liberer(); } catch (e) { errNote(e); } });
   MDL.poignees.clear();
   MDL.cache.forEach((e, nom) => {
-    if (e.prep) mdlPrepJeter(e.prep);
+    e.preps.forEach(mdlPrepJeter); e.preps.clear();
     if (e.gltf) mdlJeter(e.gltf);
-    e.prep = null; e.gltf = null; e.prom = null; e.casse = false;
+    e.gltf = null; e.prom = null; e.casse = false;
     if (o && o.tout) MDL.cache.delete(nom);
   });
 }
 
 /* ---------- 1. Copie avec squelette et animations ---------- */
 // options : parent, ombres (vrai), brume (vrai), materiaux:'propres' (matériaux à soi, pour une teinte ou un éclat),
+//   maillages (noms des maillages montrés, les autres cachés : ['zombie'] sans 'zombie_loin'),
+//   habits (vrai : chemise et pantalon teints par h.habits(chemise, pantalon), masque dans le rouge de la rugosité),
 //   anim (nom joué tout de suite), auto (vrai : animations avancées à chaque image), garde (voir MDL_REGL.garde)
 function mdlClone(nom, o){
   o = o || {};
@@ -197,13 +199,15 @@ function mdlClone(nom, o){
 function mdlCopie(nom, g, o){
   const racine = THREE.SkeletonUtils ? THREE.SkeletonUtils.clone(g.scene) : g.scene.clone(true);
   const h = { type:'copie', nom, objet:racine, gltf:g, melangeur:null, actuelle:null, materiaux:[], squelettes:[], libre:false };
-  const ombres = o.ombres === undefined ? MDL_REGL.ombres : !!o.ombres, propres = o.materiaux === 'propres', copies = new Map();
+  const ombres = o.ombres === undefined ? MDL_REGL.ombres : !!o.ombres, propres = o.materiaux === 'propres' || !!o.habits, copies = new Map();
+  const habU = o.habits ? { mdlUC:{ value:new THREE.Color(1, 1, 1) }, mdlUP:{ value:new THREE.Color(1, 1, 1) } } : null;
   const rendu = mdlRenduJeu(), fvt = rendu && rendu.capabilities && rendu.capabilities.floatVertexTextures;
   racine.traverse(c => {
     if (!c.isMesh) return;
     c.castShadow = c.receiveShadow = ombres;
+    if (!mdlPris(c, o.maillages)) c.visible = false;
     if (propres || o.brume === false){
-      c.material = Array.isArray(c.material) ? c.material.map(m => mdlMatCopie(m, copies, h)) : mdlMatCopie(c.material, copies, h);
+      c.material = Array.isArray(c.material) ? c.material.map(m => mdlMatCopie(m, copies, h, habU)) : mdlMatCopie(c.material, copies, h, habU);
       if (o.brume === false) (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => { m.fog = false; });
     }
     if (c.skeleton && h.squelettes.indexOf(c.skeleton) < 0){
@@ -219,7 +223,8 @@ function mdlCopie(nom, g, o){
   if (g.animations && g.animations.length) h.melangeur = new THREE.AnimationMixer(racine);
   h.os = n => racine.getObjectByName(n);
   h.clip = n => (g.animations || []).find(a => a.name === n) || null;
-  // Joue une animation par son nom, avec fondu depuis celle d'avant. op : fondu (s), boucle (vrai), vitesse (1)
+  // Joue une animation par son nom, avec fondu depuis celle d'avant. op : fondu (s), boucle (vrai), vitesse (1),
+  //   puis (nom de l'animation reprise après une animation sans boucle)
   h.jouer = (n, op) => {
     op = op || {};
     const clip = h.clip(n); if (!clip || !h.melangeur) return null;
@@ -228,7 +233,8 @@ function mdlCopie(nom, g, o){
       const boucle = op.boucle !== false;
       a.setLoop(boucle ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = !boucle;
       a.setEffectiveTimeScale(op.vitesse === undefined ? 1 : op.vitesse);
-      if (a === avant) return a;
+      h.puis = !boucle && op.puis ? { nom:op.puis, op:{ fondu:f } } : null;
+      if (a === avant){ if (op.temps !== undefined || !a.isRunning()){ a.reset(); a.play(); } return a; }
       a.reset(); a.setEffectiveWeight(1); a.play();
       if (avant){ if (f > 0) a.crossFadeFrom(avant, f, false); else avant.stop(); }
       h.actuelle = a;
@@ -238,7 +244,13 @@ function mdlCopie(nom, g, o){
   // Pose figée : animation n au temps t (s)
   h.figer = (n, t) => { const a = h.jouer(n, { fondu:0, boucle:false }); if (a){ a.time = t || 0; a.paused = true; h.melangeur.update(0); } return a; };
   h.fini = () => !h.actuelle || !h.actuelle.isRunning();
-  h.maj = dt => { if (h.melangeur) h.melangeur.update(dt); };
+  h.habits = (chemise, pantalon) => { if (!habU) return; mdlLin(chemise, habU.mdlUC.value); mdlLin(pantalon, habU.mdlUP.value); };
+  // puis : animation reprise (avec fondu) quand une animation sans boucle arrive au bout (touche puis marche)
+  h.maj = dt => {
+    if (!h.melangeur) return;
+    h.melangeur.update(dt);
+    if (h.puis && h.actuelle && !h.actuelle.isRunning()){ const p = h.puis; h.puis = null; h.jouer(p.nom, p.op); }
+  };
   h.liberer = () => {
     if (h.libre) return; h.libre = true;
     MDL.poignees.delete(h);
@@ -252,26 +264,49 @@ function mdlCopie(nom, g, o){
   if (o.anim) h.jouer(o.anim, { fondu:0 });
   return h;
 }
-function mdlMatCopie(m, copies, h){
+function mdlMatCopie(m, copies, h, habU){
   if (!m) return m;
-  if (!copies.has(m)){ const c = m.clone(); copies.set(m, c); h.materiaux.push(c); }
+  if (!copies.has(m)){
+    const c = m.clone(); copies.set(m, c); h.materiaux.push(c);
+    if (habU){ MDL_HABITS_U.set(c, habU); c.onBeforeCompile = mdlHabitsCopie; c.customProgramCacheKey = mdlCleHabits; }
+  }
   return copies.get(m);
 }
+
+/* ---------- Habits : chemise et pantalon teints, d'après le masque du rouge de la rugosité (1 chemise, 0,5 pantalon, 0 peau) ---------- */
+// Couleurs données en sRGB comme toutes celles du jeu ; passées en linéaire ici (la chaîne du maximum calcule en linéaire)
+const MDL_HABITS_U = new WeakMap();
+const MDL_HABITS_FRAG = '#include <map_fragment>\n#ifdef USE_ROUGHNESSMAP\n{ float mdlMsk = texture2D(roughnessMap, vUv).r;'
+  + ' float kc = smoothstep(0.7, 0.9, mdlMsk); float kp = smoothstep(0.3, 0.45, mdlMsk) * (1.0 - kc);'
+  + ' diffuseColor.rgb *= mix(vec3(1.0), vMdlC, kc) * mix(vec3(1.0), vMdlP, kp); }\n#endif';
+function mdlHabitsFrag(sh){ sh.fragmentShader = 'varying vec3 vMdlC; varying vec3 vMdlP;\n' + sh.fragmentShader.replace('#include <map_fragment>', MDL_HABITS_FRAG); }
+function mdlHabitsCopie(sh){
+  const u = MDL_HABITS_U.get(this); if (!u) return;
+  sh.uniforms.mdlUC = u.mdlUC; sh.uniforms.mdlUP = u.mdlUP;
+  sh.vertexShader = 'uniform vec3 mdlUC; uniform vec3 mdlUP; varying vec3 vMdlC; varying vec3 vMdlP;\n'
+    + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMdlC = mdlUC; vMdlP = mdlUP;');
+  mdlHabitsFrag(sh);
+}
+function mdlCleHabits(){ return 'mdl-habits'; }
+function mdlLin(c, sortie){ (sortie || (sortie = new THREE.Color())).set(c === undefined || c === null ? 0xffffff : c); return sortie.convertSRGBToLinear(); }
 
 /* ---------- Géométrie réunie par matériau (pour les instances et les foules) ---------- */
 // Chaque maillage du modèle devient une pièce : un maillage à peau garde ses os, un maillage rigide suit son propre nœud.
 // « Entrées » : une matrice par os et par nœud rigide, dans le repère de la racine du modèle.
-function mdlPrep(nom){
+// maillages : noms des maillages à prendre (ex. ['zombie'] sans 'zombie_loin') ; tous si absent
+function mdlPrep(nom, maillages){
   const e = MDL.cache.get(mdlNom(nom));
   if (!e || !e.gltf) return null;
-  if (!e.prep) e.prep = mdlCalme(() => mdlReunir(e.gltf));
-  return e.prep;
+  const cle = maillages && maillages.length ? maillages.join('|') : '*';
+  if (!e.preps.has(cle)) e.preps.set(cle, mdlCalme(() => mdlReunir(e.gltf, maillages)));
+  return e.preps.get(cle);
 }
-function mdlReunir(g){
+const mdlPris = (o, maillages) => !maillages || !maillages.length || maillages.indexOf(o.name) >= 0;
+function mdlReunir(g, maillages){
   const racine = g.scene, entrees = [], sqBase = new Map(), groupes = new Map();
   racine.updateMatrixWorld(true);
   racine.traverse(o => {
-    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || !mdlPris(o, maillages)) return;
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     let base = -1;
     if (o.isSkinnedMesh && o.skeleton && o.geometry.attributes.skinIndex){
@@ -453,7 +488,7 @@ function mdlInstances(nom, parent, n, o){
   return modele(nom).then(g => {
     if (!g || gen !== MDL.gen) return null;
     return mdlCalme(() => {
-      const prep = mdlPrep(nom); if (!prep) return null;
+      const prep = mdlPrep(nom, o.maillages); if (!prep) return null;
       const h = { type:'instances', nom:mdlNom(nom), objet:new THREE.Group(), meshes:[], libre:false };
       h.objet.name = 'mdl:' + h.nom;
       mdlCases(h, Math.max(1, n | 0));
@@ -472,4 +507,4 @@ function mdlInstances(nom, parent, n, o){
 }
 
 // Accès pour les tests et les autres fichiers
-window.__modeles = { MDL, MDL_REGL, modele, mdlDeja, mdlClone, mdlInstances, mdlLiberer, mdlCalme, mdlRnd, mdlImage, mdlPrep, mdlMatrices, mdlChemin };
+window.__modeles = { MDL, MDL_REGL, mdlLin, modele, mdlDeja, mdlClone, mdlInstances, mdlLiberer, mdlCalme, mdlRnd, mdlImage, mdlPrep, mdlMatrices, mdlChemin };

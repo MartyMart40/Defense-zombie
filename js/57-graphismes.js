@@ -285,9 +285,11 @@ function styleLegerRetirer(){
 function styleMonde(L){
   // Carte d'ombre du soleil de la rue d'avant : disposeWorld ne libère pas les lumières (une texture perdue par rue sinon)
   // Robot : la carte passe au soleil de la nouvelle rue (pas de carte de 4096 recréée à chaque rue, pas de saccade)
-  const so = STY.soleilOmbre;
+  // Seulement d'une rue du robot à la suivante, et si la carte est du bon genre (VSM : map et mapPass) ; venir du toit planterait
+  const so = STY.soleilOmbre, avantRobot = STY.mondeRobot; STY.mondeRobot = styleRobot();
   if (so && so.shadow && so.shadow.map && !(world && so.parent === world)){
-    const ns = styleRobot() && world && world.children.find(o => o.isDirectionalLight);
+    const bon = avantRobot && STY.mondeRobot && STY.passeOmbre !== false && (!!so.shadow.mapPass) === (renderer.shadowMap.type === THREE.VSMShadowMap);
+    const ns = bon && world && world.children.find(o => o.isDirectionalLight);
     if (ns && ns.shadow && !ns.shadow.map){ const a = so.shadow, b = ns.shadow; b.mapSize.copy(a.mapSize); b.map = a.map; b.mapPass = a.mapPass; a.map = a.mapPass = null; }
     else styleOmbreLibre(so.shadow);
   }

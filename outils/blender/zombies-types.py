@@ -48,40 +48,52 @@ def champ(P, complet=False):
 COTES = cotes_de(G)
 
 # ---------------------------------------------------------------- 1. surface fine (bande étroite)
-note('champ grossier')
-lo = np.array([-560 if GAB != 'costaud' else -640, -480 if GAB == 'gonfle' else -300, -8], np.float32)
-hi = np.array([-lo[0], 300, 1840], np.float32)
-PG = VOXEL * GROS
-ng = ((hi - lo) / PG).astype(int) + 2
-hi = lo + PG * (ng - 1)
-gx = [lo[i] + PG * np.arange(ng[i]) for i in range(3)]
-GR = np.meshgrid(*gx, indexing='ij')
-Pg = np.stack([g.ravel() for g in GR], 1).astype(np.float32)
-volg = np.concatenate([champ(Pg[i:i + 300000]) for i in range(0, len(Pg), 300000)]).reshape(ng)
-del Pg, GR
-note('grille grossière %s' % (tuple(int(v) for v in ng),))
-nf = (ng - 1) * GROS + 1
-def agrandir(a, ax):
-    a = np.moveaxis(a, ax, 0); n = a.shape[0]
-    out = np.empty(((n - 1) * GROS + 1,) + a.shape[1:], np.float32)
-    for k in range(GROS):
-        out[k:-1:GROS] = a[:-1] * (1 - k / GROS) + a[1:] * (k / GROS)
-    out[-1] = a[-1]
-    return np.moveaxis(out, 0, ax)
-vol = volg
-for ax in range(3): vol = agrandir(vol, ax)
-vol = np.ascontiguousarray(vol)
-del volg
-proche = np.nonzero(np.abs(vol.ravel()) < PG * 1.6)[0]
-note('grille fine %s, %d points près de la surface' % (tuple(int(v) for v in nf), len(proche)))
-for i in range(0, len(proche), 300000):
-    idx = proche[i:i + 300000]
-    ii = np.stack(np.unravel_index(idx, nf), 1).astype(np.float32)
-    vol.ravel()[idx] = champ(lo + ii * VOXEL)
-V, F, _, _ = marching_cubes(vol, 0.0, spacing=(VOXEL,) * 3)
-V = (V + lo).astype(np.float32)
-del vol
-note('surface fine : %d sommets, %d triangles' % (len(V), len(F)))
+# cache de la surface fine : réutilisée tant que les formes (pas les couleurs) n'ont pas changé
+import hashlib
+_src = open(os.path.join(ICI, 'zombies-types-formes.py'), encoding='utf-8').read()
+_cle = hashlib.sha1((_src.split('# ---------------------------------------------------------------- attributs pour la texture')[0] + GAB + str(VOXEL)).encode()).hexdigest()[:12]
+CACHE = arg('--cache')
+_fc = os.path.join(CACHE, 'surface-%s-%s.npz' % (GAB, _cle)) if CACHE else None
+if _fc and os.path.exists(_fc):
+    _d = np.load(_fc); V, F = _d['V'], _d['F']
+    note('surface fine lue dans le cache : %d triangles' % len(F))
+else:
+  note('champ grossier')
+  lo =   np.array([-560 if GAB != 'costaud' else -640, -480 if GAB == 'gonfle' else -300, -8], np.float32)
+  hi = np.array([-lo[0], 300, 1840], np.float32)
+  PG = VOXEL * GROS
+  ng = ((hi - lo) / PG).astype(int) + 2
+  hi = lo + PG * (ng - 1)
+  gx = [lo[i] + PG * np.arange(ng[i]) for i in range(3)]
+  GR = np.meshgrid(*gx, indexing='ij')
+  Pg = np.stack([g.ravel() for g in GR], 1).astype(np.float32)
+  volg = np.concatenate([champ(Pg[i:i + 300000]) for i in range(0, len(Pg), 300000)]).reshape(ng)
+  del Pg, GR
+  note('grille grossière %s' % (tuple(int(v) for v in ng),))
+  nf = (ng - 1) * GROS + 1
+  def agrandir(a, ax):
+      a = np.moveaxis(a, ax, 0); n = a.shape[0]
+      out = np.empty(((n - 1) * GROS + 1,) + a.shape[1:], np.float32)
+      for k in range(GROS):
+          out[k:-1:GROS] = a[:-1] * (1 - k / GROS) + a[1:] * (k / GROS)
+      out[-1] = a[-1]
+      return np.moveaxis(out, 0, ax)
+  vol = volg
+  for ax in range(3): vol = agrandir(vol, ax)
+  vol = np.ascontiguousarray(vol)
+  del volg
+  proche = np.nonzero(np.abs(vol.ravel()) < PG * 1.6)[0]
+  note('grille fine %s, %d points près de la surface' % (tuple(int(v) for v in nf), len(proche)))
+  for i in range(0, len(proche), 300000):
+      idx = proche[i:i + 300000]
+      ii = np.stack(np.unravel_index(idx, nf), 1).astype(np.float32)
+      vol.ravel()[idx] = champ(lo + ii * VOXEL)
+  V, F, _, _ = marching_cubes(vol, 0.0, spacing=(VOXEL,) * 3)
+  V = (V + lo).astype(np.float32)
+  del vol
+  note('surface fine : %d sommets, %d triangles' % (len(V), len(F)))
+  if _fc:
+    os.makedirs(CACHE, exist_ok=True); np.savez(_fc, V=V, F=F)
 
 # ---------------------------------------------------------------- scène Blender
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -417,7 +429,7 @@ cuire('EMIT', 'masque', 1)
 if LUEUR: cuire('EMIT', 'lueur', 2)
 cuire('NORMAL', 'NORMAL', 4)
 scene.world.light_settings.distance = 0.04 * K
-cuire('AO', 'AO', 10)
+cuire('AO', 'AO', 6)
 NPX = TEX * TEX * 4
 def px(im):
     a = np.empty(NPX, np.float32); im.pixels.foreach_get(a); return a
@@ -731,7 +743,9 @@ for pbn in arm.pose.bones:
 for o in list(bpy.context.selected_objects): o.select_set(False)
 for o in (arm, bas, loin): o.select_set(True)
 bpy.context.view_layer.objects.active = arm
-bpy.ops.export_scene.gltf(filepath=SORTIE, export_format='GLB', use_selection=True,
+# repères pour le jeu (userData du nœud du squelette dans Three.js)
+arm['gabarit'] = GAB; arm['echelle_type'] = K; arm['hauteur_m'] = round(float(TT[2] * MM), 3)
+bpy.ops.export_scene.gltf(export_extras=True, filepath=SORTIE, export_format='GLB', use_selection=True,
                           export_image_format='JPEG', export_jpeg_quality=88, export_image_quality=88,
                           export_animations=True, export_animation_mode='ACTIONS', export_skins=True,
                           export_yup=True, export_apply=False, export_force_sampling=True)

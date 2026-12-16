@@ -107,7 +107,7 @@ GABARITS['costaud'] = dict(
     cou=((0, 24, 1400), (0, -6, 1560), 86, 78),
     tete_c=(0, -24, 1622), hs=0.92, bouche=6, cheveux=False, sourcils=True,
     bras_r=(80, 62), delto=(86, 84, 92), avb_r=(68, 50), avb_bosse=(66, 64, 106), main=1.42,
-    cuisse_r=(114, 78), cuisse_bosse=(90, 80, 132), tibia_r=(74, 52), mollet=(64, 64, 100),
+    cuisse_r=(122, 84), cuisse_bosse=(96, 84, 134), tibia_r=(74, 52), mollet=(64, 64, 100),
     chaussure='botte', creux=False, vertebres=False,
     plaies=[((-206, -60, 1430), 38, 6.0), ((104, -190, 1150), 34, 5.0), ((-128, -84, 660), 34, 5.0),
             ((40, 140, 1300), 40, 5.0), ((70, -94, 1686), 16, 4.0)],
@@ -117,17 +117,17 @@ GABARITS['costaud'] = dict(
 GABARITS['coureur'] = dict(
     nom='coureur', K=0.95, titre='Coureur',
     # maigre, sec, membres longs, bouche grande ouverte
-    S=(166, 26, 1424), dirs=((0.52, -0.10, -0.85), (0.46, -0.24, -0.86), (0.36, -0.28, -0.89)), L=(318, 298, 196),
+    S=(174, 26, 1424), dirs=((0.52, -0.10, -0.85), (0.46, -0.24, -0.86), (0.36, -0.28, -0.89)), L=(318, 298, 196),
     H=(86, 16, 956), Kn=(92, -6, 522), A=(95, 30, 90), T=(102, -132, 22),
-    tronc=[((0, 22, 1306), (122, 84, 166), 0), ((0, 10, 1366), (132, 80, 78), 30), ((0, 34, 1132), (90, 58, 110), 40),
+    tronc=[((0, 22, 1306), (130, 88, 166), 0), ((0, 10, 1366), (132, 80, 78), 30), ((0, 34, 1132), (90, 58, 110), 40),
            ((0, 22, 990), (128, 82, 100), 40)],
     fesses=((50, 60, 960), (46, 38, 54)),
     trapezes=((30, 28, 1478), (150, 30, 1432), 24, 19),
     bosse=None, pecs=[],
     cou=((0, 18, 1428), (0, -8, 1610), 36, 31),
     tete_c=(0, 2, 1716), hs=0.95, bouche=26, cheveux=True, sourcils=False,
-    bras_r=(33, 25), delto=(36, 36, 44), avb_r=(26, 19), avb_bosse=(24, 24, 60), main=1.02,
-    cuisse_r=(58, 38), cuisse_bosse=(44, 38, 100), tibia_r=(36, 24), mollet=(30, 32, 78),
+    bras_r=(36, 27), delto=(40, 40, 46), avb_r=(28, 20), avb_bosse=(24, 24, 60), main=1.02,
+    cuisse_r=(62, 40), cuisse_bosse=(48, 40, 100), tibia_r=(36, 24), mollet=(30, 32, 78),
     chaussure='basket', creux=True, vertebres=True,
     plaies=[((-120, -60, 1250), 30, 5.0), ((84, -40, 1470), 22, 4.0), ((-98, -40, 610), 26, 4.0),
             ((60, 90, 1180), 34, 5.0), ((-50, -60, 1748), 15, 4.0)],
@@ -143,7 +143,7 @@ GABARITS['gonfle'] = dict(
     fesses=((60, 66, 930), (56, 44, 60)),
     trapezes=((36, 30, 1478), (160, 32, 1424), 32, 25),
     bosse=None, pecs=[],
-    ventre=((0, -112, 1128), (238, 262, 236)),                 # le ventre gonflé
+    ventre=((0, -108, 1068), (234, 256, 230)),                 # le ventre gonflé
     cou=((0, 18, 1420), (0, -6, 1598), 56, 50),
     tete_c=(0, -6, 1698), hs=0.90, bouche=10, cheveux=False, sourcils=False,
     bras_r=(36, 27), delto=(42, 42, 50), avb_r=(30, 22), avb_bosse=(28, 28, 66), main=1.0,
@@ -372,7 +372,12 @@ def habits(G, P, R, corps):
     nom = G['nom']
     plis = (fbm(P * np.array([1, 1, 0.55], np.float32), 55, 3, 3) - 0.5) * (14.0 if nom == 'costaud' else 10.0)
     base_tr = R['tronc_sans_ventre'] if nom == 'gonfle' else R['tronc_lisse']
-    base_ch = smin(base_tr, smin(R['hb+1'], R['hb-1'], 1), 30)
+    # le haut du bras ne compte que près de l'épaule (les manches font le reste)
+    hbs = []
+    for s, C in cotes_de(G):
+        _, tq, _ = rcone(P, C['S'], C['E'], (0, -1, 0), 1, 1)
+        hbs.append(R['hb%+d' % s] + 400 * np.maximum(0, tq - 0.08))
+    base_ch = smin(base_tr, smin(hbs[0], hbs[1], 1), 30)
     base_ch = smin(base_ch, R['cou'] + 6, 18)
     ep = {'costaud': 7.5, 'coureur': 5.0, 'gonfle': 6.0}[nom]
     chem = base_ch - ep + plis
@@ -516,12 +521,13 @@ def attributs_g(G, P):
     devant = (y < -60)
     A = dict(chemise=chem, pantalon=pant, ceinture=ceint * (1 - sstep(16, 26, np.abs(x)) * devant),
              boucle=ceint * (1 - sstep(16, 26, np.abs(x))) * devant, chaussure=chaus, bretelle=bret)
-    dn = peau * (1 - sstep(0.3, 1.6, R['dents'] - np.minimum(R['tete_sans_yeux'], R['machoire'])))
+    pres = (1 - sstep(150, 190, sphere(P, G['tete_c'], 0) / G['hs'])).astype(np.float32)   # loin de la tête, les distances approchées ne valent rien
+    dn = peau * pres * (1 - sstep(0.3, 1.6, R['dents'] - np.minimum(R['tete_sans_yeux'], R['machoire'])))
     Q = R['Q']
     ai = np.arcsin(np.clip(Q[:, 0] / 23.0, -1, 1)) / 0.27 + 0.5
     fente = 1 - sstep(0.12, 0.3, np.abs(ai - np.round(ai)))
     A['dents'] = dn * (1 - 0.85 * fente)
-    A['oeil'] = peau * (1 - sstep(0.3, 1.5, R['yeux'] - R['tete_sans_yeux']))
+    A['oeil'] = peau * pres * (1 - sstep(0.3, 1.5, R['yeux'] - R['tete_sans_yeux']))
     pl = np.zeros(len(P), np.float32); halo = np.zeros(len(P), np.float32); cou_ = np.zeros(len(P), np.float32)
     nb = bruit(P, 7, 61)
     for c, r, p in G['plaies']:

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai : zombies spéciaux</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14171c; color: #d8dde3; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; left: 12px; top: 10px; max-width: 70ch; line-height: 1.4; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #boutons { position: fixed; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .groupe { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; background: #1b2028cc; border-radius: 8px; padding: 4px 6px; }
+  .groupe b { margin-right: 4px; font-weight: 600; }
+  button { background: #222831; color: #e8ecf0; border: 1px solid #3a4350; border-radius: 6px; padding: 7px 10px; font: inherit; }
+  button.actif { background: #3c4a5e; border-color: #6a7d96; }
+</style>
+</head>
+<body>
+<div id="info">Zombies spéciaux générés par Blender (outils/blender/zombies-types.py). Chargement...</div>
+<div id="boutons"></div>
+<script src="../lib/three.min.js"></script>
+<script src="../lib/three-gltf.js"></script>
+<script>
+'use strict';
+// Page d'essai autonome : charge modeles/zombie-costaud.glb, zombie-coureur.glb et zombie-gonfle.glb côte à côte,
+// avec un repère de taille humaine (1,80 m), et joue leurs animations par boutons.
+// Les vêtements sont teintés par le masque rangé dans le canal R de la texture de rugosité (1 haut, 0,5 bas, 0 le reste).
+// Paramètres pour les captures : ?fige=frappe:0.5 (toutes les poses figées : animation:fraction, ou modele:anim:fraction
+// séparés par des virgules), ?angle=20 (degrés), ?loin=1 (niveau éloigné), ?seul=costaud, ?dist=9.
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const info = document.getElementById('info');
+  const ETAT = window.ETAT = { charges: 0, erreurs: [], modeles: {}, appels: 0, triangles: 0 };
+  const MODELES = [
+    { nom: 'costaud', titre: 'Costaud', x: -2.3, chem: 0xd8641e, pant: 0x24303a },
+    { nom: 'coureur', titre: 'Coureur', x: 0.1, chem: 0x3a7cc0, pant: 0x2b2b33 },
+    { nom: 'gonfle', titre: 'Gonflé', x: 2.3, chem: 0xbcb8a8, pant: 0x3d4a5c }
+  ].filter(function (m) { return !Q.has('seul') || Q.get('seul') === m.nom; });
+
+  const rendu = new THREE.WebGLRenderer({ antialias: true });
+  rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  rendu.setSize(innerWidth, innerHeight);
+  rendu.outputEncoding = THREE.sRGBEncoding;
+  rendu.toneMapping = THREE.ACESFilmicToneMapping;
+  rendu.toneMappingExposure = 1.05;
+  rendu.physicallyCorrectLights = true;
+  rendu.shadowMap.enabled = true;
+  rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(rendu.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1d2129);
+  scene.fog = new THREE.Fog(0x1d2129, 14, 30);
+  const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 60);
+
+  // Lumière de soir : soleil bas et chaud, ciel froid, contre-jour
+  scene.add(new THREE.HemisphereLight(0x7c8aa3, 0x2b2520, 0.9));
+  const soleil = new THREE.DirectionalLight(0xffc89a, 3.4);
+  soleil.position.set(-4, 4.5, 5);
+  soleil.castShadow = true;
+  soleil.shadow.mapSize.set(2048, 2048);
+  Object.assign(soleil.shadow.camera, { left: -5, right: 5, top: 5, bottom: -2, near: 0.5, far: 20 });
+  soleil.shadow.bias = -0.0005; soleil.shadow.normalBias = 0.02;
+  scene.add(soleil);
+  const contre = new THREE.DirectionalLight(0xa8c0ff, 1.6);
+  contre.position.set(3, 3, -6);
+  scene.add(contre);
+
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x2a2826, roughness: 0.92 }));
+  sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; scene.add(sol);
+
+  // Repère de taille humaine : silhouette de 1,80 m (gris) et règle graduée tous les 50 cm
+  (function () {
+    const m = new THREE.MeshStandardMaterial({ color: 0x7d8590, roughness: 0.7 });
+    const g = new THREE.Group(); g.position.set(-4.2, 0, 0.3);
+    const corps = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.85, 16), m); corps.position.y = 1.12; g.add(corps);
+    const tete = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 14), m); tete.position.y = 1.685; g.add(tete);
+    [-1, 1].forEach(function (s) {
+      const j = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.82, 10), m); j.position.set(s * 0.09, 0.41, 0); g.add(j);
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.72, 10), m); b.position.set(s * 0.23, 1.15, 0); g.add(b);
+    });
+    g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+    scene.add(g);
+    const regle = new THREE.Group(); regle.position.set(-3.6, 0, 0.3);
+    for (let i = 0; i <= 6; i++) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(i % 2 ? 0.12 : 0.22, 0.012, 0.012), new THREE.MeshBasicMaterial({ color: i === 0 ? 0x999999 : 0xd0d0d0 }));
+      t.position.y = i * 0.5; regle.add(t);
+    }
+    const tige = new THREE.Mesh(new THREE.BoxGeometry(0.012, 3, 0.012), new THREE.MeshBasicMaterial({ color: 0x8a8a8a })); tige.position.y = 1.5; regle.add(tige);
+    scene.add(regle);
+  })();
+
+  // Teinte des vêtements par le masque (canal R de la texture de rugosité), comme le jeu pourra le faire
+  function teindre(mat, chem, pant) {
+    mat.userData.teinte = { uChem: { value: new THREE.Color(chem) }, uPant: { value: new THREE.Color(pant) } };
+    mat.onBeforeCompile = function (sh) {
+      Object.assign(sh.uniforms, mat.userData.teinte);
+      sh.fragmentShader = 'uniform vec3 uChem;\nuniform vec3 uPant;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\n#ifdef USE_ROUGHNESSMAP\n  float zMasque = texture2D(roughnessMap, vUv).r;\n' +
+        '  vec3 zT = mix(vec3(1.0), uPant * 2.2, smoothstep(0.3, 0.45, zMasque) * (1.0 - smoothstep(0.6, 0.7, zMasque)));\n' +
+        '  zT = mix(zT, uChem * 2.2, smoothstep(0.7, 0.9, zMasque));\n  diffuseColor.rgb *= zT;\n#endif');
+    };
+    mat.needsUpdate = true;
+  }
+
+  const Z = {};      // nom -> { racine, melangeur, clips, action, maillages }
+  const loader = new THREE.GLTFLoader();
+  const loinDemande = Q.get('loin') === '1';
+  MODELES.forEach(function (M) {
+    loader.load('../modeles/zombie-' + M.nom + '.glb', function (gltf) {
+      const racine = gltf.scene; racine.position.x = M.x;
+      const E = { racine: racine, clips: {}, maillages: [], triangles: { jeu: 0, loin: 0 }, os: 0 };
+      racine.traverse(function (o) {
+        if (o.isMesh) {
+          o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+          const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+          const loin = /_loin$/.test(o.name);
+          E.triangles[loin ? 'loin' : 'jeu'] += n;
+          o.userData.loin = loin; o.visible = loin === loinDemande;
+          E.maillages.push(o);
+          if (o.material && !o.material.userData.teinte) teindre(o.material, M.chem, M.pant);
+        }
+        if (o.isBone) E.os++;
+      });
+      scene.add(racine);
+      E.melangeur = new THREE.AnimationMixer(racine);
+      gltf.animations.forEach(function (c) { E.clips[c.name] = c; });
+      Z[M.nom] = E;
+      ETAT.modeles[M.nom] = { triangles: E.triangles, os: E.os, animations: gltf.animations.map(function (c) { return c.name + ' ' + c.duration.toFixed(2) + ' s'; }) };
+      ETAT.charges++;
+      jouer(M.nom, Object.keys(E.clips)[0], true);
+      boutons(M);
+      majInfo();
+      if (Q.has('fige')) figerTout();
+    }, undefined, function (e) {
+      ETAT.erreurs.push(M.nom + ' : ' + String(e && e.message || e));
+      majInfo();
+    });
+  });
+
+  function majInfo() {
+    const l = [];
+    MODELES.forEach(function (M) {
+      const e = ETAT.modeles[M.nom];
+      if (e) l.push(M.titre + ' : ' + e.triangles.jeu + ' triangles (loin ' + e.triangles.loin + '), ' + e.os + ' os ; ' + e.animations.join(', '));
+    });
+    if (ETAT.erreurs.length) l.push('Erreurs : ' + ETAT.erreurs.join(' ; '));
+    info.innerHTML = 'Zombies spéciaux (repère gris : 1,80 m)<br>' + l.join('<br>') + '<br><span id="appels"></span>';
+  }
+
+  function jouer(nom, clip, boucle) {
+    const E = Z[nom]; if (!E || !E.clips[clip]) return;
+    E.melangeur.stopAllAction();
+    const a = E.melangeur.clipAction(E.clips[clip]);
+    a.reset(); a.setLoop(boucle ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.play();
+    E.action = clip;
+  }
+  function figer(nom, clip, f) {
+    const E = Z[nom]; if (!E || !E.clips[clip]) return;
+    E.melangeur.stopAllAction();
+    const a = E.melangeur.clipAction(E.clips[clip]);
+    a.reset(); a.play(); a.paused = true; a.time = E.clips[clip].duration * f; E.melangeur.update(0);
+  }
+  function figerTout() {
+    Q.get('fige').split(',').forEach(function (p) {
+      const t = p.split(':');
+      if (t.length === 3) figer(t[0], t[1], parseFloat(t[2]));
+      else Object.keys(Z).forEach(function (n) { figer(n, t[0], parseFloat(t[1] || '0')); });
+    });
+  }
+  const BOUCLES = { marche: 1, court: 1 };
+  function boutons(M) {
+    const E = Z[M.nom];
+    const d = document.createElement('div'); d.className = 'groupe';
+    d.innerHTML = '<b>' + M.titre + '</b>';
+    Object.keys(E.clips).forEach(function (c) {
+      const b = document.createElement('button'); b.textContent = c;
+      b.onclick = function () { jouer(M.nom, c, !!BOUCLES[c]); };
+      d.appendChild(b);
+    });
+    document.getElementById('boutons').appendChild(d);
+    if (!document.getElementById('b-loin')) {
+      const g = document.createElement('div'); g.className = 'groupe';
+      const b = document.createElement('button'); b.id = 'b-loin'; b.textContent = 'Niveau loin';
+      b.onclick = function () {
+        b.classList.toggle('actif');
+        const loin = b.classList.contains('actif');
+        Object.keys(Z).forEach(function (n) { Z[n].maillages.forEach(function (o) { o.visible = o.userData.loin === loin; }); });
+      };
+      const t = document.createElement('button'); t.textContent = 'Tourner';
+      t.onclick = function () { tourne = !tourne; t.classList.toggle('actif', tourne); };
+      g.appendChild(b); g.appendChild(t);
+      document.getElementById('boutons').appendChild(g);
+    }
+  }
+
+  let angle = Q.has('angle') ? parseFloat(Q.get('angle')) * Math.PI / 180 : 0.35, tourne = false;
+  const dist = Q.has('dist') ? parseFloat(Q.get('dist')) : (Q.has('seul') ? 6 : 10.5);
+  const cible = new THREE.Vector3(Q.has('seul') ? MODELES[0].x : -0.8, 1.15, 0);
+  const horloge = new THREE.Clock();
+  addEventListener('resize', function () { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); rendu.setSize(innerWidth, innerHeight); });
+  (function boucle() {
+    requestAnimationFrame(boucle);
+    const dt = Math.min(horloge.getDelta(), 0.05);
+    if (!Q.has('fige')) Object.keys(Z).forEach(function (n) { Z[n].melangeur.update(dt); });
+    if (tourne) angle += dt * 0.3;
+    cam.position.set(cible.x + Math.sin(angle) * dist, 1.9, Math.cos(angle) * dist);
+    cam.lookAt(cible);
+    rendu.render(scene, cam);
+    ETAT.appels = rendu.info.render.calls; ETAT.triangles = rendu.info.render.triangles;
+    const a = document.getElementById('appels');
+    if (a) a.textContent = 'Image : ' + ETAT.appels + ' appels de dessin, ' + ETAT.triangles + ' triangles dessinés.';
+  })();
+})();
+</script>
+</body>
+</html>

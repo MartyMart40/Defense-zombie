@@ -29,6 +29,8 @@ const RMX_REGL = {
   lentille:{ aber:.0028, vig:.34, grain:.03 },
   vm:{ remplir:.3, soleil:1.6, env:.9 }                // habitacle : lumières d'appoint baissées, soleil de la rue, reflets HDR
 };
+// Démonstration au cell (dt_ultra_cell, js/57) : résolution très basse, sinon le téléphone ne suit pas
+if (isTouch){ RMX_REGL.pr = .6; RMX_REGL.prMax = 1; RMX_REGL.pixelsMax = 1.2e6; RMX_REGL.prMin = .35; }
 const RMX = { actif:false, pr:0, prof:false, autoK:1, dtL:1 / 60, tLent:0, tVite:0, faux:[], fauxSur:false, cielMat:null, sol:null, solMonde:null, passes:[], vmPass:null, brume:null, flou:null, lentille:null, vmFait:false, sauve:null,
   vmLum:[], vmSoleil:null, yaw:0, vit:0, rangs:-1, v:new THREE.Vector3(), v2:new THREE.Vector3() };
 const rmxActif = () => RMX_REGL.on && typeof styleRobotMax === 'function' && styleRobotMax() && typeof HD !== 'undefined' && HD.pret && !HD.casse;

@@ -321,7 +321,7 @@ function hmGlbMains(H){
 // Hors combat : le modèle se prépare dès que le style Ultra est choisi à l'ordi ; quitter Ultra le libère
 Jeu.on('image', () => {
   try {
-    const ultra = typeof STY === 'object' && STY.pref === 'ultra' && !isTouch;
+    const ultra = typeof STY === 'object' && STY.pref === 'ultra' && (!isTouch || typeof styleUltraPermis === 'function' && styleUltraPermis());
     if (!ultra){ if (HMG.prom || HMG.gltfs) hmGlbLiberer(); return; }
     if (HMG.etat === 'rien' && !(typeof MECH === 'object' && MECH.on && state === 'mech')) hmGlbCharger();
   } catch (e) { errNote(e); }

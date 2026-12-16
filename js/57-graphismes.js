@@ -27,7 +27,15 @@ const styleHD = () => styleHDPref() && (!Jeu.actif() || styleRobotMax()); // Ult
 const styleUltra = () => STY.pref === 'ultra' && (!Jeu.actif() || styleRobotMax());
 // Robot au maximum (dossiers 133 à 135, ordi seulement) : le choix « Ultra », une fois dans le robot. Le prédicat est le contrat
 // commun des fichiers 87 (image et rue), 88 (habitacle) et 89 (monstres et effets) : hors de lui, rien ne change.
-const styleRobotMax = () => STY.pref === 'ultra' && !isTouch && styleRobot();
+// Démonstration au cell (demande de Martin, 2026-12-16) : Ultra n'est pas offert sur un écran tactile, sauf si l'adresse
+// du jeu a été ouverte une fois avec ?ultra=1 (gardé dans dt_ultra_cell ; ?ultra=0 pour l'enlever). Pas fait pour être
+// fluide : js/87 y baisse fort la résolution.
+const styleUltraCell = (function(){
+  try { const m = /[?&]ultra=([01])/.exec(location.search); if (m) store.set('dt_ultra_cell', m[1] === '1'); } catch (e) { errNote(e); }
+  return !!store.get('dt_ultra_cell', false);
+})();
+const styleUltraPermis = () => !isTouch || styleUltraCell;
+const styleRobotMax = () => STY.pref === 'ultra' && styleUltraPermis() && styleRobot();
 const styleHDMajSur = () => { if (typeof styleHDMaj === 'function') styleHDMaj(); }; // js/58-graphismes-hd.js
 const styleToit = () => styleOn() && !Jeu.actif();
 // Le toit, ou le robot au maximum : où la Haute définition et Ultra tournent (js/58 à 61)
@@ -398,7 +406,7 @@ function styleSet(p){
 const styleTexte = () => 'Style : ' + STYLE_NOM[STY.pref] + (styleRobotMax() ? ' : maximum dans le robot' : styleRobot() && styleHDPref() ? ' (Amélioré dans le robot)' : styleRTS() && styleHDPref() ? ' (Amélioré dans le RTS)' : '');
 function styleBtn(){ ['btnStyle', 'mkStyle', 'rtStyle'].forEach(id => { const b = $(id); if (b) b.textContent = styleTexte(); }); }
 // Un clic : style suivant (Ultra : ordi seulement)
-function styleSuivant(){ let n = STYLES[(STYLES.indexOf(STY.pref) + 1) % STYLES.length]; if (n === 'ultra' && isTouch) n = 'actuel'; styleSet(n); }
+function styleSuivant(){ let n = STYLES[(STYLES.indexOf(STY.pref) + 1) % STYLES.length]; if (n === 'ultra' && !styleUltraPermis()) n = 'actuel'; styleSet(n); }
 (function(){
   // En haut de la pause, juste sous le titre : visible sans faire défiler (la liste est longue au cell couché)
   const pan = document.querySelector('#scrPause .panel'), titre = pan && pan.querySelector('h2');

@@ -10,7 +10,7 @@
 // Feuille de route : docs/graphismes.md. Réglages : ULT.regl.
 
 const ULT = { refl:null, masque:null, monde:null, rayons:null, vsm:false, regl:{ refl:.5, pluie:.4, rayons:.5, ombreFlou:5, taille:.5 } };
-const ultraActif = () => typeof styleUltra === 'function' && styleUltra() && !isTouch && styleHDIci() && typeof HD !== 'undefined' && HD.pret && !HD.casse;
+const ultraActif = () => typeof styleUltra === 'function' && styleUltra() && styleUltraPermis() && styleHDIci() && typeof HD !== 'undefined' && HD.pret && !HD.casse;
 
 /* ---------- Reflets de la rue mouillée ---------- */
 function ultraMasque(){

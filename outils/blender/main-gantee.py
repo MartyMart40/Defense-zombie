@@ -76,10 +76,10 @@ def slab(v, lo, hi):
 # ---------------------------------------------------------------- squelette au repos (mm)
 # Mesures d'une main d'homme adulte, gant compris (rayons = demi-largeur du doigt ganté).
 DOIGTS = [
-    dict(nom='index',       mcp=(-28, 92, 2), ecart=-6, L=(40, 24, 21), r=(10.2, 9.4, 8.5, 7.9)),
-    dict(nom='majeur',      mcp=(-8, 96, 3),  ecart=0,  L=(45, 28, 22), r=(10.5, 9.7, 8.7, 8.1)),
-    dict(nom='annulaire',   mcp=(11, 91, 2),  ecart=5,  L=(42, 27, 21), r=(10.0, 9.2, 8.3, 7.7)),
-    dict(nom='auriculaire', mcp=(28, 80, 0),  ecart=12, L=(33, 20, 19), r=(9.0, 8.2, 7.4, 6.9)),
+    dict(nom='index',       mcp=(-28, 92, 2), ecart=-6, L=(40, 24, 21), r=(10.9, 10.1, 9.2, 8.6)),
+    dict(nom='majeur',      mcp=(-8, 96, 3),  ecart=0,  L=(45, 28, 22), r=(11.2, 10.4, 9.4, 8.8)),
+    dict(nom='annulaire',   mcp=(11, 91, 2),  ecart=5,  L=(42, 27, 21), r=(10.7, 9.9, 9.0, 8.4)),
+    dict(nom='auriculaire', mcp=(28, 80, 0),  ecart=12, L=(33, 20, 19), r=(9.7, 8.9, 8.1, 7.6)),
 ]
 REPOS = (6, 10, 6)   # légère flexion naturelle au repos (degrés)
 for f in DOIGTS:
@@ -193,7 +193,7 @@ def champ(P, complet=False):
         dos = sstep(0.2, 0.6, dzb / f['r'][1]); dess = sstep(0.2, 0.6, -dzb / f['r'][1])
         pli = np.zeros(len(P), np.float32)
         for j, sj in enumerate(S[1:]):
-            pli += 0.22 * np.sin(2 * math.pi * (s - sj) / 2.6) * np.exp(-((s - sj) / 5.0) ** 2) * dos
+            pli += 0.14 * np.sin(2 * math.pi * (s - sj) / 3.0) * np.exp(-((s - sj) / 5.0) ** 2) * dos
             pli -= 0.35 * np.exp(-((s - sj - 1.0) / 0.9) ** 2) * dess
         relief += w[:, 1 + gi] * pli
     return dict(tout=tout, groupes=groupes, w=w, L=L, dur=garde, sangle=sangle,
@@ -414,12 +414,12 @@ scene.world = bpy.data.worlds.new('monde')
 cuire('EMIT', 'col', 4)
 cuire('EMIT', 'rg', 4)
 cuire('NORMAL', 'NORMAL', 4)
-scene.world.light_settings.distance = 0.015
+scene.world.light_settings.distance = 0.005
 cuire('AO', 'AO', 12)
 # ombre de cavité légère dans la couleur
 px = np.empty(TEX * TEX * 4, np.float32); IM['col'].pixels.foreach_get(px)
 ao = np.empty(TEX * TEX * 4, np.float32); IM['ao'].pixels.foreach_get(ao)
-f = 0.55 + 0.45 * ao[0::4]
+f = 0.72 + 0.28 * ao[0::4]
 for c in range(3): px[c::4] *= f
 IM['col'].pixels.foreach_set(px)
 G.n.remove(TN['ao']); bpy.data.images.remove(IM['ao'])
@@ -519,13 +519,13 @@ def fk(pose):
     return D
 
 # poignée : axe oblique sous le creux de la paume, posée contre la paume
-AXE = nrm((1.0, -0.26, 0.0))
+AXE = nrm((1.0, -0.75, 0.0))      # en biais : de l'éminence hypothénar vers la base de l'index
 def surface_dessous(xv, yv):
     zz = np.arange(0, -45, -0.2)
     P = np.stack([np.full_like(zz, xv), np.full_like(zz, yv), zz], 1)
     v = champ(P); return zz[np.argmax(v > 0)]
-yc = 72.0
-zc = min(surface_dessous(xx, yc + 0.26 * xx) for xx in (-25, -8, 10, 26)) - R_POIGNEE - 0.6
+yc = 62.0
+zc = min(surface_dessous(xx, yc - 0.75 * xx) for xx in (-20, -5, 10, 25)) - R_POIGNEE - 0.6
 CENTRE = np.array([0.0, yc, zc])
 note('poignée : centre %s' % np.round(CENTRE, 1))
 
@@ -588,23 +588,62 @@ for f in DOIGTS[:2]:
             idx_pts.append((M_ @ (np.array(h_) + u * (np.array(tl) - h_)) + t_, f['r'][k] + u * (f['r'][k + 1] - f['r'][k])))
 IP = np.array([p for p, _ in idx_pts]); IR = np.array([r for _, r in idx_pts])
 pip_index = Dp['index_2'][0] @ np.array(OSD['index_2'][1]) + Dp['index_2'][1]
-al, be, ga, de = grille(np.radians(np.arange(-10, 101, 5)), np.radians(np.arange(-60, 61, 5)),
-                        np.radians(np.arange(0, 71, 5)), np.radians(np.arange(0, 91, 5)))
-Q1 = np.einsum('nij,njk->nik', np.stack([rot((0, 0, 1), math.degrees(b)) for b in be]), rx_batch(-al))
-pts = chaine_batch(['pouce_1', 'pouce_2', 'pouce_3'], Q1, rx_batch(-ga), rx_batch(-de))
-rr = np.concatenate([np.linspace(*POUCE['r'][k], 5) for k in range(3)]) * 0.85
-# contact : le pouce repose sur l'enveloppe (poignée + doigts déjà serrés), sans y entrer
-ecart_c = dist_axe(pts[:, 5:]) - R_POIGNEE
-ecart_d = (np.linalg.norm(pts[:, 5:, None, :] - IP[None, None], axis=-1) - IR[None, None, :]).min(2)
-cc = np.minimum(ecart_c, ecart_d) - rr[5:] - 0.3
-err = (cc ** 2).sum(1) + 80 * (np.minimum(cc + 0.8, 0) ** 2).sum(1)
-pen = np.maximum(rr[None, 8:] - paume_seule(pts[:, 8:].reshape(-1, 3)).reshape(len(pts), -1), 0)
-err += 40 * (pen ** 2).sum(1)
-err += 0.02 * np.linalg.norm(pts[:, -1] - pip_index, axis=1) ** 2
-i = int(np.argmin(err))
-PRISE['pouce_1'] = rot((0, 0, 1), math.degrees(be[i])) @ rot((1, 0, 0), -math.degrees(al[i]))
-PRISE['pouce_2'] = rot((1, 0, 0), -math.degrees(ga[i])); PRISE['pouce_3'] = rot((1, 0, 0), -math.degrees(de[i]))
-note('prise pouce : %.0f %.0f %.0f %.0f deg, erreur %.1f, bout %s' % (*np.degrees([al[i], be[i], ga[i], de[i]]), err[i], np.round(pts[i, -1], 1)))
+def milieu(D, n):
+    M_, t_ = D[n]; return M_ @ ((np.array(OSD[n][1]) + np.array(OSD[n][2])) / 2) + t_
+# le bout du pouce vient se poser sur l'index et le majeur, du côté extérieur
+Tm = (milieu(Dp, 'index_3') + milieu(Dp, 'majeur_2')) / 2
+dr = Tm - CENTRE; dr -= (dr @ AXE) * AXE; dr = dr / np.linalg.norm(dr)
+CIBLE_POUCE = Tm + dr * (8.0 + 8.0)
+RR_P = np.concatenate([np.linspace(*POUCE['r'][k], 5) for k in range(3)]) * 0.85
+
+def ry_batch(ang):
+    c, s_ = np.cos(ang), np.sin(ang); n = len(ang)
+    M = np.zeros((n, 3, 3)); M[:, 1, 1] = 1; M[:, 0, 0] = c; M[:, 0, 2] = s_; M[:, 2, 0] = -s_; M[:, 2, 2] = c
+    return M
+def rz_batch(ang):
+    c, s_ = np.cos(ang), np.sin(ang); n = len(ang)
+    M = np.zeros((n, 3, 3)); M[:, 2, 2] = 1; M[:, 0, 0] = c; M[:, 0, 1] = -s_; M[:, 1, 0] = s_; M[:, 1, 1] = c
+    return M
+def q_pouce(X):
+    """X (n,5) en radians : flexion et écart à la base (CMC), rotation propre (opposition), MCP, IP."""
+    Q1 = np.einsum('nij,njk,nkl->nil', rz_batch(X[:, 1]), rx_batch(-X[:, 0]), ry_batch(X[:, 2]))
+    return Q1, rx_batch(-X[:, 3]), rx_batch(-X[:, 4])
+def err_pouce(X):
+    pts = chaine_batch(['pouce_1', 'pouce_2', 'pouce_3'], *q_pouce(X))
+    rr = RR_P
+    # contact : le pouce repose sur l'enveloppe (poignée + doigts déjà serrés), sans y entrer
+    ecart_c = dist_axe(pts[:, 5:]) - R_POIGNEE
+    ecart_d = (np.linalg.norm(pts[:, 5:, None, :] - IP[None, None], axis=-1) - IR[None, None, :]).min(2)
+    cc = np.minimum(ecart_c, ecart_d) - rr[5:] - 0.3
+    e = (cc ** 2).sum(1) + 80 * (np.minimum(cc + 0.8, 0) ** 2).sum(1)
+    # tout le pouce hors de la poignée, et pas dans la paume
+    e += 80 * (np.maximum(R_POIGNEE + rr[None, 2:] - dist_axe(pts[:, 2:]), 0) ** 2).sum(1)
+    pen = np.maximum(rr[None, 8:] - paume_seule(pts[:, 8:].reshape(-1, 3)).reshape(len(pts), -1), 0)
+    e += 40 * (pen ** 2).sum(1)
+    e += 0.3 * np.linalg.norm(pts[:, -2] - CIBLE_POUCE, axis=1) ** 2
+    e += 0.002 * (np.degrees(X) ** 2).sum(1)          # préfère les petits angles
+    return e, pts
+BORNES = np.radians(np.array([[-10, 100], [-60, 60], [-90, 90], [0, 70], [0, 90]]))
+gen = np.random.default_rng(7)
+meilleurs = None
+for _ in range(6):
+    X = BORNES[:, 0] + gen.random((25000, 5)) * (BORNES[:, 1] - BORNES[:, 0])
+    e, _p = err_pouce(X)
+    o = np.argsort(e)[:20]; cand = (X[o], e[o])
+    meilleurs = cand if meilleurs is None else (np.concatenate([meilleurs[0], cand[0]]), np.concatenate([meilleurs[1], cand[1]]))
+sig = np.radians(8.0)
+for it in range(12):
+    o = np.argsort(meilleurs[1])[:20]; B = meilleurs[0][o]; Be = meilleurs[1][o]
+    X = np.repeat(B, 250, 0) + gen.normal(0, sig, (len(B) * 250, 5))
+    X = np.clip(X, BORNES[:, 0], BORNES[:, 1])
+    e, _p = err_pouce(X)
+    meilleurs = (np.concatenate([B, X]), np.concatenate([Be, e]))
+    sig *= 0.75
+i = int(np.argmin(meilleurs[1])); Xb = meilleurs[0][i:i + 1]
+eb, pb_ = err_pouce(Xb)
+Q1, Q2, Q3 = q_pouce(Xb)
+PRISE['pouce_1'], PRISE['pouce_2'], PRISE['pouce_3'] = Q1[0], Q2[0], Q3[0]
+note('prise pouce : %s deg, erreur %.1f, bout %s, cible %s' % (np.round(np.degrees(Xb[0])), eb[0], np.round(pb_[0, -2], 1), np.round(CIBLE_POUCE, 1)))
 
 # ---------------------------------------------------------------- 9. animations
 def quat(Mx):
@@ -709,8 +748,8 @@ if APERCUS:
         bpy.ops.render.render(write_still=True)
         note('aperçu', nom)
     rendre('ouverte', (0.26, -0.06, 0.30), (-0.01, 0.075, 0.0), 50, 1, False)
-    rendre('serre', (-0.20, 0.33, -0.06), (-0.005, 0.085, -0.025), 50, 16, True)
+    rendre('serre', (0.17, 0.30, -0.13), (-0.005, 0.075, -0.035), 50, 16, True)
     rendre('doigts', (0.10, 0.20, -0.17), (-0.005, 0.09, -0.03), 60, 16, True)
     rendre('dos', (0.0, 0.07, 0.48), (0.0, 0.07, 0.0), 50, 1, False)
-    rendre('presse', (-0.22, 0.26, 0.05), (0.0, 0.09, -0.02), 50, 6, True, act2)
+    rendre('presse', (-0.24, 0.20, -0.14), (0.0, 0.075, -0.035), 50, 6, True, act2)
 note('fini')

@@ -110,8 +110,9 @@ function treeMerge(list){
   m.computeBoundingSphere(); return m;
 }
 let TREE_PAL = null;
+const TREES = []; // arbres de la rue, valeurs déjà tirées (vrais arbres du robot au maximum, js/87-robot-max-arbres.js)
 function treeStart(L){
-  treeParts = []; shadowParts = [];
+  treeParts = []; shadowParts = []; TREES.length = 0;
   const night = L.id === 'banlieue';
   TREE_PAL = {
     bark: night ? [0x2a231e, 0x332a22] : [0x4a3524, 0x5a3f2a, 0x3e2c1e],
@@ -136,6 +137,7 @@ function tree(x, z, sc){
     }
     treeAdd(new THREE.ConeGeometry(.35 * sc, .9 * sc, 6), x, h * .2 + tiers * h * .2 + .3 * sc, z, 0, ry, 0, 1, 1, 1, col, .06 * sc, true);
     shadowParts.push([x, z, 2 * sc]);
+    TREES.push({ x, z, sc, ry, sapin:true, h, col });
   } else {
     // Feuillu : tronc tordu, 3 branches, feuillage en grappes bosselées
     const h = rand(2.4, 3.2) * sc, col = pick(TREE_PAL.leaf), lean = rand(-.12, .12);
@@ -153,18 +155,19 @@ function tree(x, z, sc){
       treeAdd(new THREE.IcosahedronGeometry(r, 1), top.x + b[0] * sc, top.y + b[1] * sc, top.z + b[2] * sc, rand(0, 3), rand(0, 3), 0, 1, rand(.8, .95), 1, col, .32 * r, true);
     });
     shadowParts.push([top.x, z, 2.4 * sc]);
+    TREES.push({ x, z, sc, ry, sapin:false, h, col });
   }
 }
 function treeFinish(){
   if (!treeParts) return;
   if (treeParts.length){
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    world.add(new THREE.Mesh(treeMerge(treeParts), mat));
+    const m = new THREE.Mesh(treeMerge(treeParts), mat); m.userData.arbres = true; world.add(m);
   }
   if (shadowParts.length){
     const list = shadowParts.map(p => { const g = new THREE.CircleGeometry(p[2], 12).toNonIndexed(); g.rotateX(-Math.PI / 2); g.translate(p[0], .04, p[1]); g.computeVertexNormals(); return g; });
     const sm = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .28, depthWrite: false });
-    world.add(new THREE.Mesh(treeMerge(list), sm));
+    const m = new THREE.Mesh(treeMerge(list), sm); m.userData.arbres = true; world.add(m);
   }
   treeParts = shadowParts = null;
 }

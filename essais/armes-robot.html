@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai de modèle : armes du robot</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14110f; color: #d8dde3; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; left: 12px; top: 10px; max-width: 64ch; line-height: 1.4; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #boutons { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #222831; color: #e8ecf0; border: 1px solid #3a4350; border-radius: 6px; padding: 8px 12px; font: inherit; }
+  button:active { background: #303846; }
+</style>
+</head>
+<body>
+<div id="info">Arme du robot générée par Blender (outils/blender/armes-robot.py). Chargement...</div>
+<div id="boutons">
+  <button data-a="minigun">Minigun</button>
+  <button data-a="roquettes">Roquettes</button>
+  <button data-a="pilote">Vue du pilote</button>
+  <button data-a="tourne">Tourner autour</button>
+  <button data-a="tir">Tirer</button>
+</div>
+<script src="../lib/three.min.js"></script>
+<script src="../lib/three-gltf.js"></script>
+<script>
+'use strict';
+// Page d'essai autonome : charge modeles/arme-<nom>.glb dans Three.js r128 (matériaux physiques, lumière de soir, ACES).
+// Paramètres : ?arme=minigun|roquettes&vue=pilote|tourne&angle=40 (angle de la vue tournante, en degrés, figée).
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const info = document.getElementById('info');
+  const ETAT = window.ETAT = { charge: false, erreur: null, triangles: 0, appels: 0, noeuds: [] };
+  // Repère du jeu : le GLB s'ajoute au groupe de l'arme (mechArmsG), lui-même dans mechCk devant la caméra de l'arme.
+  // Au maximum (js/88), les bras sont déplacés de (±0,3, +0,62, +0,3) : la caméra du pilote est donc à l'opposé.
+  const PILOTE = { minigun: [-0.3, -0.62, -0.3], roquettes: [0.3, -0.62, -0.3] };
+
+  const rendu = new THREE.WebGLRenderer({ antialias: true });
+  rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  rendu.setSize(innerWidth, innerHeight);
+  rendu.outputEncoding = THREE.sRGBEncoding;
+  rendu.toneMapping = THREE.ACESFilmicToneMapping;
+  rendu.toneMappingExposure = 1.0;
+  rendu.physicallyCorrectLights = true;
+  rendu.shadowMap.enabled = true;
+  rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(rendu.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x14110f);
+  const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.01, 20);
+
+  // Reflets : ciel de soir dessiné dans une petite scène, passé au PMREM
+  (function () {
+    const es = new THREE.Scene();
+    const g = new THREE.SphereGeometry(5, 32, 16), c = [], p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i) / 5;
+      const col = y > 0 ? new THREE.Color(0x6b5a58).lerp(new THREE.Color(0x2a3550), Math.min(1, y * 1.6)) : new THREE.Color(0x1c1814).lerp(new THREE.Color(0x0b0a09), Math.min(1, -y * 2));
+      c.push(col.r, col.g, col.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    es.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    const soleil = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 3.6, 2) }));
+    soleil.position.set(3, 1.2, 2.5); soleil.lookAt(0, 0, 0); es.add(soleil);
+    const pan = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 0.9, 1.2) }));
+    pan.position.set(-3, 2, -1); pan.lookAt(0, 0, 0); es.add(pan);
+    const pm = new THREE.PMREMGenerator(rendu);
+    scene.environment = pm.fromScene(es, 0.02).texture;
+  })();
+
+  scene.add(new THREE.HemisphereLight(0x8a8fa0, 0x2a2420, 0.5));
+  const cle = new THREE.DirectionalLight(0xffc890, 3.0);
+  cle.position.set(1.6, 1.5, -0.6);
+  cle.castShadow = true; cle.shadow.mapSize.set(2048, 2048);
+  Object.assign(cle.shadow.camera, { left: -1, right: 1, top: 1, bottom: -1, near: 0.1, far: 6 });
+  cle.shadow.bias = -0.0004; cle.shadow.normalBias = 0.004;
+  scene.add(cle); scene.add(cle.target);
+  const remp = new THREE.DirectionalLight(0xa8c0ff, 0.8); remp.position.set(-1.5, 0.6, 1); scene.add(remp);
+
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.9 }));
+  sol.rotation.x = -Math.PI / 2; sol.position.y = -1.45; sol.receiveShadow = true; scene.add(sol);
+
+  let arme = null, canons = null, ogives = [], voyant = null, centre = new THREE.Vector3(), vue = Q.get('vue') || 'tourne', t0 = performance.now(), tirs = 0, rot = 0;
+  const nom = Q.get('arme') || 'minigun';
+  const chargeur = new THREE.GLTFLoader();
+  chargeur.load('../modeles/arme-' + nom + '.glb', g => {
+    arme = g.scene; scene.add(arme);
+    arme.traverse(o => {
+      ETAT.noeuds.push(o.name);
+      if (o.isMesh) {
+        o.castShadow = o.receiveShadow = true;
+        ETAT.triangles += o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
+        if (o.material && o.material.map) o.material.map.anisotropy = 8;
+      }
+      if (o.name === 'canons') canons = o;
+      if (/^ogive_\d/.test(o.name)) ogives.push(o);
+      if (o.name === 'voyant') voyant = o;
+    });
+    ogives.sort((a, b) => a.name.localeCompare(b.name));
+    new THREE.Box3().setFromObject(arme).getCenter(centre);
+    cle.target.position.copy(centre); cle.position.copy(centre).add(new THREE.Vector3(1.6, 1.5, -0.6));
+    ETAT.charge = true;
+  }, undefined, e => { ETAT.erreur = String(e && e.message || e); info.textContent = 'Erreur : ' + ETAT.erreur; });
+
+  document.getElementById('boutons').addEventListener('click', e => {
+    const a = e.target.dataset.a; if (!a) return;
+    if (a === 'minigun' || a === 'roquettes') location.search = '?arme=' + a + '&vue=' + vue;
+    else if (a === 'tir') { tirs++; if (ogives.length) ogives.forEach((o, i) => { o.visible = i >= (tirs % 7); }); }
+    else vue = a;
+  });
+
+  function poser(t) {
+    if (vue === 'pilote') {
+      const p = PILOTE[nom] || [0, -0.62, -0.3];
+      cam.fov = 55; cam.position.set(p[0], p[1], p[2]); cam.lookAt(p[0], p[1], p[2] - 1);
+    } else {
+      cam.fov = 35;
+      const a = (Q.has('angle') ? +Q.get('angle') : 40 + t * 12) * Math.PI / 180;
+      cam.position.set(centre.x + Math.sin(a) * 2.2, centre.y + 0.6, centre.z + Math.cos(a) * 2.2);
+      cam.lookAt(centre);
+    }
+    cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
+  }
+  addEventListener('resize', () => rendu.setSize(innerWidth, innerHeight));
+  let der = performance.now();
+  (function boucle(now) {
+    requestAnimationFrame(boucle);
+    const dt = Math.min(0.05, (now - der) / 1000 || 0); der = now;
+    const t = (now - t0) / 1000;
+    if (canons && !Q.has('fige')) { rot += dt * 28 * 0.5; canons.rotation.z = rot; }   // le jeu : rotation.z += dt * 28 * spin
+    if (voyant && voyant.material) voyant.material.emissiveIntensity = 0.6 + 0.4 * Math.sin(t * 4);
+    poser(t);
+    rendu.render(scene, cam);
+    ETAT.appels = rendu.info.render.calls;
+    if (ETAT.charge) info.textContent = 'Arme : ' + nom + ' · ' + ETAT.triangles + ' triangles · ' + ETAT.appels + ' appels de dessin · nœuds : ' +
+      ETAT.noeuds.filter(n => n && !/^(Scene|AuxScene)$/.test(n)).join(', ');
+  })(performance.now());
+})();
+</script>
+</body>
+</html>

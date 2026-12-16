@@ -31,13 +31,15 @@ Un seul fil du processeur, sans carte graphique, hasard à graine fixe. Page : `
 - Maillage du jeu : 4 197 triangles ; maillage loin : 794 triangles. 19 os, 4 os au plus par sommet.
 - GLB : 1,32 Mo (3 images JPEG 1024 : couleur 0,24 Mo, normales 0,24 Mo, rugosité et masque 0,40 Mo).
 - Animations : marche 1,67 s (le pied au sol recule de 1,34 m par cycle : 0,80 m/s à vitesse 1), court 0,67 s (3,0 m/s à vitesse 1), frappe 1,0 s, touche 0,5 s, mort 1,5 s.
-- Script : environ 5 min sans aperçus, 7 min 30 avec les 11 aperçus (un seul fil). La cuisson de l'ombre de cavité est le plus long (près de 2 min).
+- Script : environ 5 min sans aperçus, 7 min 30 à 10 min avec les 11 aperçus selon la charge (un seul fil). La cuisson de l'ombre de cavité est le plus long (près de 2 min).
 - Foule de 60 dans la page d'essai (Chromium en rendu logiciel SwiftShader, 4 processeurs partagés avec d'autres agents ; le rendu sur une vraie carte sera bien plus rapide, mais le temps du code JavaScript est comparable) :
 
 | Façon | Appels de dessin | Animation et matrices | Rendu (temps processeur) | Total du code par image |
 |-------|------------------|-----------------------|--------------------------|-------------------------|
-| (a) clones avec squelette (`SkeletonUtils.clone`, un `AnimationMixer` chacun) | 61 (un par zombie, plus le sol) | 2,1 ms | 2,6 ms (mise à jour des 60 squelettes comprise) | 4,7 ms |
-| (b) instances de 12 poses cuites de la marche (`InstancedMesh`, proche et loin) | 25 au plus (12 poses × 2 niveaux, plus le sol), quel que soit le nombre | 0,3 ms | 1,2 ms | 1,5 ms |
+| (a) clones avec squelette (`SkeletonUtils.clone`, un `AnimationMixer` chacun) | 61 (un par zombie, plus le sol) | 2,1 ms (3,5 ms) | 2,6 ms (16,7 ms) | 4,7 ms (20,2 ms) |
+| (b) instances de 12 poses cuites de la marche (`InstancedMesh`, proche et loin) | 25 au plus (12 poses × 2 niveaux, plus le sol), quel que soit le nombre | 0,3 ms (0,2 ms) | 1,2 ms (7,6 ms) | 1,5 ms (7,8 ms) |
+
+Deux séries : machine peu chargée, et entre parenthèses machine très chargée par d'autres agents. Les valeurs absolues bougent beaucoup, le rapport reste : (b) coûte 3 fois moins de temps processeur au total et 10 à 20 fois moins pour l'animation.
 
 Le coût de (a) grandit avec le nombre de zombies (150 : environ 150 appels, 300 avec les ombres, et environ 12 ms de code au même rythme) ; celui de (b) ne grandit presque pas. Mais (b) a ses limites : 12 poses par cycle donnent environ 7 poses par seconde, ça saccade de près ; tous ont la même marche (seule la phase change) ; frapper, sursauter, mourir ou perdre la tête demanderaient d'autres poses cuites.
 

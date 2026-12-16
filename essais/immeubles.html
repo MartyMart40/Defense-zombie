@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai de modèle : façades modulaires</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101317; color: #d8dde3; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; left: 12px; top: 10px; max-width: 70ch; line-height: 1.4; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #boutons { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #222831; color: #e8ecf0; border: 1px solid #3a4350; border-radius: 6px; padding: 8px 12px; font: inherit; }
+</style>
+</head>
+<body>
+<div id="info">Façades modulaires générées par Blender (outils/blender/immeubles.py). Chargement...</div>
+<div id="boutons">
+  <button data-a="jour">Jour</button>
+  <button data-a="nuit">Nuit</button>
+  <button data-a="robot">Hauteur du robot</button>
+  <button data-a="tourne">Tourner</button>
+</div>
+<script src="../lib/three.min.js"></script>
+<script src="../lib/three-gltf.js"></script>
+<script>
+'use strict';
+// Page d'essai autonome : assemble une rue de 140 m (deux rangées de 8 immeubles) avec les modules de modeles/immeubles.glb,
+// tout en instances (un InstancedMesh par module et par matériau). Paramètres : ?nuit, ?robot, ?angle=10 (degrés), ?maisons
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const info = document.getElementById('info');
+  const ETAT = window.ETAT = { charge: false, erreur: null, appels: 0, triangles: 0, instances: 0, maillages: 0, modules: {} };
+  const LM = 4, HR = 4.2, HE = 3.2, PROF = 12;     // largeur de module, rez-de-chaussée, étage, profondeur des immeubles
+
+  const rendu = new THREE.WebGLRenderer({ antialias: true });
+  rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  rendu.setSize(innerWidth, innerHeight);
+  rendu.outputEncoding = THREE.sRGBEncoding;
+  rendu.toneMapping = THREE.ACESFilmicToneMapping;
+  rendu.physicallyCorrectLights = true;
+  rendu.shadowMap.enabled = true;
+  rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(rendu.domElement);
+
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 600);
+  let nuit = Q.has('nuit'), robot = Q.has('robot'), tourne = false, angle = Q.has('angle') ? parseFloat(Q.get('angle')) : 0;
+
+  // Hasard à graine : même rue à chaque chargement
+  let graine = 12345;
+  const R = () => { graine = graine * 16807 % 2147483647; return (graine - 1) / 2147483646; };
+  const E = (a, b) => a + R() * (b - a);
+  const choix = (t) => t[Math.floor(R() * t.length)];
+
+  // ---------- Ciel et lumière d'environnement (dégradé, sans image)
+  function ciel(haut, horizon, bas) {
+    const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256;
+    const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, haut); gr.addColorStop(0.5, horizon); gr.addColorStop(1, bas);
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false }));
+  scene.add(dome);
+  const pmrem = new THREE.PMREMGenerator(rendu);
+  function environnement() {
+    const sc = new THREE.Scene(); const d = dome.clone(); d.material = dome.material.clone(); sc.add(d);
+    if (!nuit) { const s = new THREE.Mesh(new THREE.SphereGeometry(20, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(30, 26, 20) })); s.position.set(-200, 160, -120); sc.add(s); }
+    const rt = pmrem.fromScene(sc, 0.02);
+    scene.environment = rt.texture;
+  }
+
+  const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x3a3028, 1); scene.add(hemi);
+  const soleil = new THREE.DirectionalLight(0xffe2c0, 3); scene.add(soleil); scene.add(soleil.target);
+  soleil.castShadow = true; soleil.shadow.mapSize.set(4096, 4096);
+  if (Q.has('capture')) soleil.shadow.mapSize.set(2048, 2048);
+  Object.assign(soleil.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 400 });
+  soleil.shadow.bias = -0.0004; soleil.shadow.normalBias = 0.05;
+  const lampes = [];
+
+  // ---------- Rue : chaussée, trottoirs, lampadaires
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(60, 220), new THREE.MeshStandardMaterial({ color: 0x1e1f22, roughness: 0.85 }));
+  sol.rotation.x = -Math.PI / 2; sol.position.set(0, 0, -75); sol.receiveShadow = true; scene.add(sol);
+  const trot = new THREE.MeshStandardMaterial({ color: 0x55534f, roughness: 0.9 });
+  [-1, 1].forEach(sd => {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.2, 220), trot); t.position.set(sd * 16, 0.1, -75); t.receiveShadow = true; scene.add(t);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.22, 220), new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 0.8 })); b.position.set(sd * 12.95, 0.11, -75); scene.add(b);
+  });
+  const poteau = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.5, metalness: 0.7 });
+  const tete = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffc888, emissiveIntensity: 0 });
+  for (let z = -8, i = 0; z > -150; z -= 26, i++) [-1, 1].forEach(sd => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 7, 8), poteau); p.position.set(sd * 13.6, 3.5, z - (sd > 0 ? 13 : 0)); p.castShadow = true; scene.add(p);
+    const bras = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.12), poteau); bras.position.set(sd * 12.9, 6.95, p.position.z); scene.add(bras);
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.14, 0.35), tete); h.position.set(sd * 12.3, 6.85, p.position.z); scene.add(h);
+    const l = new THREE.PointLight(0xffc27a, 0, 30, 2); l.position.set(sd * 12.3, 6.6, p.position.z); scene.add(l); lampes.push(l);
+  });
+
+  // ---------- Assemblage des immeubles
+  const POSES = {};           // nom du module -> [{ m: Matrix4, teinte: Color }]
+  const corps = [];           // volumes des immeubles (toit)
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+  function poser(nom, B, x, y, z, ry, sy, teinte) {
+    _e.set(0, ry || 0, 0); _q.setFromEuler(_e); _p.set(x, y, z); _s.set(1, sy || 1, 1);
+    const m = new THREE.Matrix4().compose(_p, _q, _s).premultiply(B);
+    (POSES[nom] = POSES[nom] || []).push({ m, teinte });
+  }
+  const TEINTES = [[1, 1, 1], [0.72, 0.62, 0.58], [1.12, 1.0, 0.86], [0.82, 0.86, 0.95], [0.55, 0.5, 0.48], [1.05, 0.82, 0.7], [0.9, 0.9, 0.9]];
+  function immeuble(cote, s0, nm, ne, B0) {
+    // repère de l'immeuble : façade le long de +X local, tournée vers +Z local (la rue), profondeur vers -Z
+    const W = nm * LM;
+    const B = new THREE.Matrix4().compose(new THREE.Vector3(cote * 19, 0.2, cote > 0 ? -(s0 + W / 2) : -(s0 + W / 2)),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, cote > 0 ? -Math.PI / 2 : Math.PI / 2, 0)), new THREE.Vector3(1, 1, 1));
+    const t = choix(TEINTES), teinte = new THREE.Color(t[0], t[1], t[2]);
+    const haut = HR + ne * HE;
+    const rdcs = R() < 0.25 ? ['rdc_c'] : ['rdc_a', 'rdc_b', 'rdc_a', 'rdc_b'];
+    const porte = Math.floor(R() * nm);
+    for (let i = 0; i < nm; i++) {
+      const x = -W / 2 + LM / 2 + i * LM;
+      poser(i === porte ? 'rdc_c' : choix(rdcs), B, x, 0, 0, 0, 1, teinte);
+      for (let k = 0; k < ne; k++) poser(choix(['etage_a', 'etage_a', 'etage_b', 'etage_c', 'etage_a']), B, x, HR + k * HE, 0, 0, 1, teinte);
+      poser(ne >= 3 ? 'couronnement' : 'couronnement_simple', B, x, haut, 0, 0, 1, teinte);
+    }
+    // coins et pignons aux deux bouts
+    [-1, 1].forEach(sg => {
+      const xe = sg * W / 2, xm = sg * (W / 2 - LM / 2), c = sg > 0 ? '_d' : '_g';
+      poser('coin_rdc' + c, B, xm, 0, 0, 0, 1, teinte);
+      for (let k = 0; k < ne; k++) poser('coin_etage' + c, B, xm, HR + k * HE, 0, 0, 1, teinte);
+      for (let j = 0; j < PROF / LM; j++) {
+        const z = -LM / 2 - j * LM, ry = sg * Math.PI / 2;
+        poser('pignon_rdc', B, xe, 0, z, ry, 1, teinte);
+        for (let k = 0; k < ne; k++) poser('pignon', B, xe, HR + k * HE, z, ry, 1, teinte);
+        poser('pignon', B, xe, haut, z, ry, 1.46 / HE, teinte);
+      }
+    });
+    // sur le toit : cheminées, édicule
+    const nc = 1 + Math.floor(R() * 3);
+    for (let k = 0; k < nc; k++) poser('cheminee', B, E(-W / 2 + 1, W / 2 - 1), haut, -E(2, PROF - 1.5), E(0, 3), 1, teinte);
+    if (ne >= 2 && R() < 0.6) poser('edicule', B, E(-W / 2 + 2, W / 2 - 2), haut, -E(4, 7), choix([0, Math.PI / 2, Math.PI, -Math.PI / 2]), 1, teinte);
+    // volume plein derrière les façades (toit, ombre portée) : en retrait de 1,25 m pour laisser voir l'intérieur des fenêtres brisées
+    corps.push(new THREE.Matrix4().compose(new THREE.Vector3(0, haut / 2, -(1.25 + PROF) / 2), new THREE.Quaternion(), new THREE.Vector3(W - 0.1, haut, PROF - 1.25)).premultiply(B));
+    return W;
+  }
+  function maison(cote, s0, nom) {
+    const W = nom === 'maison_a' ? 8.6 : 7.6;
+    const B = new THREE.Matrix4().compose(new THREE.Vector3(cote * E(21, 24), 0, -(s0 + W / 2)),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, cote > 0 ? -Math.PI / 2 : Math.PI / 2, 0)), new THREE.Vector3(1, 1, 1));
+    const t = [[1, 1, 1], [1.4, 1.2, 0.8], [1.3, 1.3, 1.3], [0.9, 1.05, 0.85], [1.35, 1.05, 1.0]][Math.floor(R() * 5)];
+    poser(nom, B, 0, 0, 0, 0, 1, new THREE.Color(t[0], t[1], t[2]));
+    return W;
+  }
+  function rue() {
+    const maisons = Q.has('maisons');
+    [-1, 1].forEach(cote => {
+      let s = 4;
+      for (let i = 0; i < 8; i++) {
+        if (maisons) { s += maison(cote, s, R() < 0.5 ? 'maison_a' : 'maison_b') + E(4, 9); continue; }
+        const nm = R() < 0.45 ? 3 : 4, ne = choix([1, 2, 3, 3, 4, 5, 6]);
+        s += immeuble(cote, s, nm, ne) + (R() < 0.6 ? 0 : E(0.6, 1.8));
+      }
+      ETAT['longueur_' + (cote > 0 ? 'droite' : 'gauche')] = Math.round(s);
+    });
+  }
+
+  // ---------- Chargement et instances
+  const MATS = {};
+  function instancier(gltf) {
+    const racine = gltf.scene; racine.updateMatrixWorld(true);
+    const TPL = {};
+    racine.children.forEach(n => {
+      const l = [];
+      n.traverse(o => { if (o.isMesh) { const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); l.push({ g, mat: o.material }); MATS[o.material.name] = o.material; } });
+      TPL[n.name] = l;
+    });
+    Object.values(MATS).forEach(m => {
+      m.side = THREE.FrontSide;
+      ['map', 'normalMap', 'roughnessMap', 'emissiveMap'].forEach(k => { if (m[k]) m[k].anisotropy = rendu.capabilities.getMaxAnisotropy(); });
+      m.envMapIntensity = /vitre/.test(m.name) ? 1.6 : 0.8;
+    });
+    rue();
+    Object.keys(POSES).forEach(nom => {
+      const tpl = TPL[nom]; if (!tpl) { console.warn('module absent', nom); return; }
+      const P = POSES[nom];
+      ETAT.modules[nom] = P.length;
+      tpl.forEach(({ g, mat }) => {
+        const im = new THREE.InstancedMesh(g, mat, P.length);
+        P.forEach((p, i) => { im.setMatrixAt(i, p.m); if (mat.name === 'mur' || mat.name === 'bardage') im.setColorAt(i, p.teinte); });
+        im.castShadow = !/vitre|interieur/.test(mat.name); im.receiveShadow = true;
+        scene.add(im);
+        ETAT.maillages++; ETAT.instances += P.length;
+        ETAT.triangles += P.length * (g.index ? g.index.count : g.attributes.position.count) / 3;
+      });
+    });
+    if (corps.length) {
+      const toit = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x2e2c2a, roughness: 0.95 }), corps.length);
+      corps.forEach((m, i) => toit.setMatrixAt(i, m)); toit.receiveShadow = true; toit.castShadow = true; scene.add(toit); ETAT.maillages++;
+      ETAT.triangles += corps.length * 12;
+    }
+    ETAT.triangles = Math.round(ETAT.triangles);
+  }
+
+  function ambiance() {
+    if (nuit) {
+      dome.material.map = ciel('#02040a', '#101a2c', '#0c0d10');
+      scene.fog = new THREE.FogExp2(0x0b0f18, 0.008);
+      hemi.color.set(0x5a6a90); hemi.groundColor.set(0x0c0a08); hemi.intensity = 0.12;
+      soleil.color.set(0x8aa0d0); soleil.intensity = 0.25; soleil.position.set(60, 90, 40);
+      lampes.forEach(l => { l.intensity = 140; }); tete.emissiveIntensity = 6;
+      rendu.toneMappingExposure = 1.1;
+    } else {
+      dome.material.map = ciel('#3d6fb0', '#b9cfe6', '#8a8a86');
+      scene.fog = new THREE.FogExp2(0xa9b8c8, 0.004);
+      hemi.color.set(0xc0d6ff); hemi.groundColor.set(0x4a4038); hemi.intensity = 0.9;
+      soleil.color.set(0xffe2c0); soleil.intensity = 3.2; soleil.position.set(-60, 75, -30);
+      lampes.forEach(l => { l.intensity = 0; }); tete.emissiveIntensity = 0;
+      rendu.toneMappingExposure = 0.95;
+    }
+    soleil.target.position.set(0, 0, -75); soleil.position.add(new THREE.Vector3(0, 0, -75));
+    dome.material.needsUpdate = true;
+    Object.values(MATS).forEach(m => { m.envMapIntensity = (/vitre/.test(m.name) ? 1.6 : 0.8) * (nuit ? 0.35 : 1); });
+    const va = MATS['vitre_allumee'];
+    if (va) va.emissiveIntensity = nuit ? 3.0 : 0.0;
+    environnement();
+  }
+
+  new THREE.GLTFLoader().load('../modeles/immeubles.glb', function (gltf) {
+    try {
+      instancier(gltf);
+      ambiance();
+      ETAT.charge = true;
+    } catch (e) { ETAT.erreur = String(e && e.stack || e); info.textContent = 'Erreur : ' + ETAT.erreur; }
+  }, undefined, function (e) {
+    ETAT.erreur = String(e && e.message || e);
+    info.textContent = 'Erreur de chargement : ' + ETAT.erreur;
+  });
+
+  document.getElementById('boutons').addEventListener('click', function (ev) {
+    const a = ev.target && ev.target.dataset.a; if (!a) return;
+    if (a === 'jour') { nuit = false; ambiance(); }
+    else if (a === 'nuit') { nuit = true; ambiance(); }
+    else if (a === 'robot') robot = !robot;
+    else if (a === 'tourne') tourne = !tourne;
+  });
+  addEventListener('resize', function () { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); rendu.setSize(innerWidth, innerHeight); });
+
+  const horloge = new THREE.Clock();
+  let n = 0;
+  const lent = Q.has('capture');      // captures en rendu logiciel : une image de temps en temps
+  (function image() {
+    if (lent) setTimeout(image, 2500); else requestAnimationFrame(image);
+    const dt = Math.min(horloge.getDelta(), 0.05);
+    if (tourne) angle += dt * 8;
+    const yh = robot ? 5.2 : 1.7, z0 = Q.has('z') ? parseFloat(Q.get('z')) : -66;
+    cam.position.set(Q.has('x') ? parseFloat(Q.get('x')) : 0, yh, z0);
+    const a = angle * Math.PI / 180, tilt = Q.has('tilt') ? parseFloat(Q.get('tilt')) : 0.12;
+    cam.lookAt(cam.position.x + Math.sin(a) * -10, yh + tilt * 10, z0 - Math.cos(a) * 10);
+    rendu.render(scene, cam);
+    if (ETAT.charge && (++n < 4 || n % 10 === 0)) {
+      ETAT.appels = rendu.info.render.calls;
+      info.textContent = 'Rue de 140 m assemblée avec modeles/immeubles.glb : ' + ETAT.instances + ' instances de modules, ' +
+        ETAT.maillages + ' maillages instanciés, ' + ETAT.appels + ' appels de dessin par image (ombres comprises), ' +
+        (ETAT.triangles / 1e6).toFixed(2) + ' M triangles (' + (nuit ? 'nuit' : 'jour') + ').';
+    }
+  })();
+})();
+</script>
+</body>
+</html>

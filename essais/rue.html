@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai de modèles : rue</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0f12; color: #d8dde3; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; left: 12px; top: 10px; max-width: 64ch; line-height: 1.4; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #boutons { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #222831; color: #e8ecf0; border: 1px solid #3a4350; border-radius: 6px; padding: 8px 12px; font: inherit; }
+  button:active { background: #303846; }
+</style>
+</head>
+<body>
+<div id="info">Rue d'essai : autos générées par Blender (outils/blender/auto.py). Chargement...</div>
+<div id="boutons">
+  <button data-a="nuit">Soir ou nuit</button>
+  <button data-a="phares">Phares</button>
+  <button data-a="tourne">Tourner</button>
+</div>
+<script src="../lib/three.min.js"></script>
+<script src="../lib/three-gltf.js"></script>
+<script>
+'use strict';
+// Page d'essai autonome : 20 autos (dont 3 brûlées) sur un sol mouillé, lumière de soir, ACES.
+// Les autos sont dessinées en instances : un appel de dessin par matériau et par niveau de détail, peu importe leur nombre.
+// La peinture est teinte par auto (couleur d'instance), seulement là où la texture est grise : la rouille et la poussière
+// gardent leur couleur (voir teinter()).
+// Paramètres pour les captures : ?angle=30 (vue fixe, degrés), ?nuit, ?gros (caméra proche), ?mobilier=0
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const info = document.getElementById('info');
+  const ETAT = window.ETAT = { charge: false, erreur: null, appels: 0, triangles: 0, autos: 0, modeles: {} };
+
+  const rendu = new THREE.WebGLRenderer({ antialias: true });
+  rendu.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  rendu.setSize(innerWidth, innerHeight);
+  rendu.outputEncoding = THREE.sRGBEncoding;
+  rendu.toneMapping = THREE.ACESFilmicToneMapping;
+  rendu.toneMappingExposure = 1.0;
+  rendu.physicallyCorrectLights = true;
+  rendu.shadowMap.enabled = true;
+  rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(rendu.domElement);
+  Object.defineProperty(ETAT, '_rendu', { value: rendu });   // pour les mesures automatiques
+
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 400);
+  let nuit = Q.has('nuit'), phares = nuit, tourne = !Q.has('angle'), angle = Q.has('angle') ? parseFloat(Q.get('angle')) * Math.PI / 180 : 0.5;
+  const gros = Q.has('gros');
+
+  /* ---------- ciel de soir (dégradé) et environnement filtré pour les reflets ---------- */
+  function ciel(haut, horizon, bas, soleil) {
+    const g = new THREE.SphereGeometry(200, 32, 16);
+    const m = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      uniforms: { h: { value: new THREE.Color(haut) }, o: { value: new THREE.Color(horizon) }, b: { value: new THREE.Color(bas) }, s: { value: new THREE.Vector3().copy(soleil).normalize() } },
+      vertexShader: 'varying vec3 vd; void main(){ vd = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 h, o, b, s; varying vec3 vd; void main(){ float y = vd.y; vec3 c = y > 0.0 ? mix(o, h, pow(y, 0.55)) : mix(o, b, pow(-y, 0.4));' +
+        ' float d = max(dot(vd, s), 0.0); c += vec3(1.0, 0.55, 0.25) * (pow(d, 600.0) * 30.0 + pow(d, 12.0) * 0.5); gl_FragColor = vec4(c, 1.0); }'
+    });
+    return new THREE.Mesh(g, m);
+  }
+  const SOIR = { haut: 0x1d2a44, horizon: 0xd8864a, bas: 0x15110e, soleil: new THREE.Vector3(-0.8, 0.12, -0.6), expo: 1.0 };
+  const NUIT = { haut: 0x02040a, horizon: 0x141a26, bas: 0x050506, soleil: new THREE.Vector3(0.3, -0.5, -1), expo: 1.25 };
+  const pmrem = new THREE.PMREMGenerator(rendu);
+  let fond = null;
+  function ambiance() {
+    const A = nuit ? NUIT : SOIR;
+    if (fond) scene.remove(fond);
+    fond = ciel(A.haut, A.horizon, A.bas, A.soleil); scene.add(fond);
+    const sc = new THREE.Scene(); sc.add(ciel(A.haut, A.horizon, A.bas, A.soleil));
+    if (scene.environment) scene.environment.dispose();
+    scene.environment = pmrem.fromScene(sc, 0.02).texture;
+    soleil.position.copy(A.soleil).multiplyScalar(60); soleil.intensity = nuit ? 0 : 3.2;
+    hemi.intensity = nuit ? 0.15 : 0.5;
+    lampes.forEach(l => { l.intensity = nuit ? 60 : 8; });
+    scene.fog.color.set(nuit ? 0x06080c : 0x5a4a44); scene.fog.density = nuit ? 0.018 : 0.012;
+    rendu.toneMappingExposure = A.expo;
+  }
+  scene.fog = new THREE.FogExp2(0x5a4a44, 0.012);
+
+  /* ---------- lumières ---------- */
+  const hemi = new THREE.HemisphereLight(0x8aa0c8, 0x2a2018, 0.5); scene.add(hemi);
+  const soleil = new THREE.DirectionalLight(0xffb070, 3.2);
+  soleil.castShadow = true; soleil.shadow.mapSize.set(2048, 2048);
+  Object.assign(soleil.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 150 });
+  soleil.shadow.bias = -0.0005; soleil.shadow.normalBias = 0.03;
+  scene.add(soleil); scene.add(soleil.target);
+  const lampes = [];
+  [[-7.5, -14], [7.5, -2], [-7.5, 10], [7.5, 22]].forEach(([x, z]) => {
+    const l = new THREE.PointLight(0xffb060, 8, 26, 2); l.position.set(x * 0.85, 6, z); scene.add(l); lampes.push(l);
+    const poteau = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 6.2, 8), new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.6, metalness: 0.6 }));
+    poteau.position.set(x, 3.1, z); poteau.castShadow = true; scene.add(poteau);
+    const tete = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 0.35), new THREE.MeshStandardMaterial({ color: 0x24262a, emissive: 0xffc080, emissiveIntensity: 0, roughness: 0.6 }));
+    tete.position.set(x * 0.92, 6.1, z); scene.add(tete); tete.userData.lampe = true;
+  });
+
+  /* ---------- sol mouillé : asphalte, flaques lisses (rugosité peinte au canevas) ---------- */
+  function canevas(n, peindre) { const c = document.createElement('canvas'); c.width = c.height = n; peindre(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
+  let graine = 11; const alea = () => ((graine = (graine * 16807) % 2147483647) / 2147483647);
+  const solCouleur = canevas(1024, (g, n) => {
+    g.fillStyle = '#2b2a28'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 26000; i++) { const v = 28 + alea() * 40 | 0; g.fillStyle = 'rgb(' + v + ',' + v + ',' + (v - 2) + ')'; g.fillRect(alea() * n, alea() * n, 2, 2); }
+    g.strokeStyle = 'rgba(10,10,10,0.6)'; g.lineWidth = 2;
+    for (let i = 0; i < 14; i++) { g.beginPath(); let x = alea() * n, y = alea() * n; g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += (alea() - 0.5) * 90; y += (alea() - 0.5) * 90; g.lineTo(x, y); } g.stroke(); }
+  });
+  solCouleur.encoding = THREE.sRGBEncoding; solCouleur.repeat.set(6, 6);
+  const solRugo = canevas(512, (g, n) => {
+    g.fillStyle = 'rgb(0,150,0)'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 9; i++) {   // flaques : quelques grandes taches irrégulières, bord adouci
+      const x = alea() * n, y = alea() * n, r = 30 + alea() * 60;
+      for (let k = 0; k < 5; k++) {
+        const xx = x + (alea() - 0.5) * r, yy = y + (alea() - 0.5) * r * 0.6, rr = r * (0.4 + alea() * 0.5);
+        const d = g.createRadialGradient(xx, yy, 0, xx, yy, rr); d.addColorStop(0, 'rgb(0,20,0)'); d.addColorStop(0.6, 'rgb(0,35,0)'); d.addColorStop(1, 'rgba(0,150,0,0)');
+        g.fillStyle = d; g.beginPath(); g.ellipse(xx, yy, rr, rr * (0.4 + alea() * 0.4), alea() * 3, 0, 7); g.fill();
+      }
+    }
+  });
+  solRugo.repeat.set(1.5, 1.5);
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ map: solCouleur, roughnessMap: solRugo, roughness: 1, metalness: 0, envMapIntensity: 1.3 }));
+  sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; scene.add(sol);
+  const trottoirMat = new THREE.MeshStandardMaterial({ color: 0x55524d, roughness: 0.8 });
+  [-1, 1].forEach(s => { const t = new THREE.Mesh(new THREE.BoxGeometry(4, 0.18, 80), trottoirMat); t.position.set(s * 9.5, 0.09, 0); t.receiveShadow = true; scene.add(t); });
+  ambiance();
+
+  /* ---------- teinte de la peinture : seulement là où la texture est grise ---------- */
+  function teinter(mat) {
+    mat.onBeforeCompile = function (sh) {
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <map_fragment>', [
+          'float peint = 0.0;',
+          '#ifdef USE_MAP',
+          '  vec4 texelColor = texture2D( map, vUv );',
+          '  texelColor = mapTexelToLinear( texelColor );',
+          '  float sat = max(texelColor.r, max(texelColor.g, texelColor.b)) - min(texelColor.r, min(texelColor.g, texelColor.b));',
+          '  float lum = dot(texelColor.rgb, vec3(0.3, 0.59, 0.11));',
+          '  peint = (1.0 - smoothstep(0.05, 0.13, sat)) * smoothstep(0.08, 0.2, lum);',
+          '  diffuseColor *= texelColor;',
+          '#endif'].join('\n'))
+        .replace('#include <color_fragment>', [
+          '#if defined( USE_COLOR )',
+          '  diffuseColor.rgb *= mix(vec3(1.0), vColor / 0.46, peint);',
+          Q.has('masque') ? '  diffuseColor.rgb = vec3(peint);' : '',
+          '#endif'].join('\n'));
+    };
+    mat.needsUpdate = true;
+  }
+
+  /* ---------- les autos ---------- */
+  const COULEURS = [0x7a1712, 0x2c3e57, 0x51613f, 0xb9b9b4, 0x8a6a2a, 0x23272b, 0x6a6e72];
+  const PLACES = [];
+  (function () {   // 20 places : deux files garées, quelques autos en travers au milieu
+    let g2 = 5; const r = () => ((g2 = (g2 * 48271) % 2147483647) / 2147483647);
+    for (let i = 0; i < 8; i++) PLACES.push({ x: -5.6 + (r() - 0.5) * 0.5, z: -24 + i * 6.2, ry: (r() - 0.5) * 0.25 });
+    for (let i = 0; i < 7; i++) PLACES.push({ x: 5.6 + (r() - 0.5) * 0.5, z: -21 + i * 6.6, ry: Math.PI + (r() - 0.5) * 0.25 });
+    for (let i = 0; i < 5; i++) PLACES.push({ x: (r() - 0.5) * 4, z: -16 + i * 8.5, ry: r() * 6.28 });
+    PLACES.forEach((p, i) => { p.brulee = (i === 4 || i === 11 || i === 17); p.camion = !p.brulee && (i % 4 === 2); p.couleur = COULEURS[(i * 3) % COULEURS.length]; });
+  })();
+
+  // Tous les maillages d'un nœud du GLB (un par matériau)
+  function morceaux(racine, nom) {
+    const n = racine.getObjectByName(nom), out = [];
+    if (!n) return out;
+    n.traverse(o => { if (o.isMesh) out.push(o); });
+    return out;
+  }
+  const LOINTAIN = 22;   // au-delà : niveau éloigné
+  const lots = [];       // { proche:[InstancedMesh], loin:[InstancedMesh], places:[] }
+  function lot(gltf, places, etiq) {
+    const L = { proche: [], loin: [], places };
+    [['auto', L.proche], ['auto_loin', L.loin]].forEach(([nom, liste]) => {
+      morceaux(gltf.scene, nom).forEach(m => {
+        const mat = m.material;
+        if (/^carrosserie$/.test(mat.name)) teinter(mat);
+        if (/^phares/.test(mat.name)) { mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0x000000); mat.needsUpdate = true; }
+        if (/^vitres/.test(mat.name)) { mat.transparent = true; mat.depthWrite = false; }
+        mat.envMapIntensity = 1;
+        const im = new THREE.InstancedMesh(m.geometry, mat, places.length);
+        im.castShadow = !/^vitres/.test(mat.name); im.receiveShadow = true; im.frustumCulled = false;
+        if (/^carrosserie$/.test(mat.name)) places.forEach((p, i) => im.setColorAt(i, new THREE.Color(p.couleur)));
+        scene.add(im); liste.push(im);
+        ETAT.modeles[etiq + ':' + nom + '/' + mat.name] = (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+      });
+    });
+    lots.push(L);
+  }
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _y = new THREE.Vector3(0, 1, 0);
+  function placer() {
+    lots.forEach(L => {
+      let np = 0, nl = 0;
+      L.places.forEach(p => {
+        _p.set(p.x, 0, p.z); _q.setFromAxisAngle(_y, p.ry); _m.compose(_p, _q, _s);
+        const c = new THREE.Color(p.couleur);
+        if (_p.distanceTo(cam.position) < LOINTAIN) { L.proche.forEach(im => { im.setMatrixAt(np, _m); if (im.instanceColor) im.setColorAt(np, c); }); np++; }
+        else { L.loin.forEach(im => { im.setMatrixAt(nl, _m); if (im.instanceColor) im.setColorAt(nl, c); }); nl++; }
+      });
+      L.proche.forEach(im => { im.count = np; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.visible = np > 0; });
+      L.loin.forEach(im => { im.count = nl; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.visible = nl > 0; });
+    });
+  }
+  function allumer() {
+    lots.forEach((L, k) => [...L.proche, ...L.loin].forEach(im => {
+      if (/^phares/.test(im.material.name)) im.material.emissive.setHex(phares && k === 0 ? 0xffffff : 0x000000);
+    }));
+    scene.traverse(o => { if (o.userData.lampe) o.material.emissiveIntensity = nuit ? 4 : 0; });
+  }
+
+  const charge = f => new Promise((ok, ko) => new THREE.GLTFLoader().load(f, ok, undefined, ko));
+  Promise.all([charge('../modeles/auto.glb'), charge('../modeles/auto-brulee.glb').catch(() => null),
+               charge('../modeles/camionnette.glb').catch(() => null)]).then(([a, b, c]) => {
+    lot(a, PLACES.filter(p => (!p.brulee || !b) && (!p.camion || !c)), 'auto');
+    if (b) lot(b, PLACES.filter(p => p.brulee), 'brulee');
+    if (c) lot(c, PLACES.filter(p => p.camion), 'camionnette');
+    ETAT.autos = PLACES.length; ETAT.charge = true;
+    placer(); allumer();
+  }).catch(e => { ETAT.erreur = String(e && e.message || e); info.textContent = 'Erreur de chargement : ' + ETAT.erreur; });
+
+  document.getElementById('boutons').addEventListener('click', function (ev) {
+    const a = ev.target && ev.target.dataset.a; if (!a) return;
+    if (a === 'tourne') tourne = !tourne;
+    if (a === 'nuit') { nuit = !nuit; ambiance(); allumer(); }
+    if (a === 'phares') { phares = !phares; allumer(); }
+  });
+  addEventListener('resize', function () { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); rendu.setSize(innerWidth, innerHeight); });
+
+  const horloge = new THREE.Clock(); let moy = 16, n = 0;
+  (function image() {
+    requestAnimationFrame(image);
+    const dt = Math.min(horloge.getDelta(), 0.1);
+    moy = moy * 0.95 + dt * 1000 * 0.05;
+    if (tourne) angle += dt * 0.12;
+    if (gros) { cam.position.set(Math.sin(angle) * 7.5 - 5.6, 2.2, Math.cos(angle) * 7.5 - 5.4); cam.lookAt(-5.6, 0.7, -5.4); }
+    else { cam.position.set(Math.sin(angle) * 20, 7, Math.cos(angle) * 20 + 4); cam.lookAt(0, 0.5, -2); }
+    soleil.target.position.set(0, 0, 0);
+    if (ETAT.charge && (n++ % 10 === 0 || !tourne)) placer();
+    rendu.render(scene, cam);
+    ETAT.appels = rendu.info.render.calls; ETAT.triangles = rendu.info.render.triangles;
+    if (ETAT.charge) info.textContent = 'Rue d\'essai : ' + ETAT.autos + ' autos (3 brûlées, ' + PLACES.filter(p => p.camion).length + ' camionnettes), ' + ETAT.appels + ' appels de dessin, ' +
+      Math.round(ETAT.triangles / 1000) + ' k triangles, ' + Math.round(1000 / moy) + ' images/s. ' + (nuit ? 'Nuit.' : 'Soir.');
+  })();
+})();
+</script>
+</body>
+</html>

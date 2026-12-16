@@ -364,6 +364,18 @@ function rxfPoteauCasse(p, X){
   p.q.identity();
   rxfGerbe(p.x - p.sd * 1.3, 6.9, p.z, 34, .9, 3); rxfGerbe(p.x - p.sd * .8, 7, p.z, 16, .7, 0);
   rxfEclair(p.x - p.sd * 1.3, 6.6, p.z, RXF_REGL.lum * .7); rxfCoup(.6);
+  // Fil qui traverse la rue depuis ce poteau (js/59) : son bout suit le poteau (intact, il devient une corde détendue)
+  RXF.cables.forEach(e => {
+    if (e.src !== 59) return;
+    [e.v0, e.v2].forEach(v => {
+      if (Math.sign(v.x) !== p.sd || !rxfPres(v.z, p.z, .15) || Math.abs(Math.abs(v.x) - 14) > .3) return;
+      if (e.etat === 0 && rxfCordeDe(e, 18)) e.etat = 3;
+      RXF_C.forEach(c => {
+        if (!c.on || c.src !== e) return;
+        [c.a, c.b].forEach(E => { if (E.t === 1 && rxfPres(E.x, v.x) && rxfPres(E.z, v.z)){ E.t = 2; E.p = p; E.ox = v.x - p.x; E.oy = v.y; E.oz = 0; } });
+      });
+    });
+  });
   // Fils de ce poteau : l'attache suit le poteau ; portées suivantes : elles pendent plus bas et se balancent
   RXF.fils.forEach(w => {
     const bout = rxfBout(w, p); if (!bout) return;

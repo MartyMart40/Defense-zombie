@@ -57,6 +57,7 @@ function fire(){
       const hits = ray.intersectObjects(hitMeshes, false);
       let pierced = 0; const seen = new Set();
       for (const h of hits){
+        if (h.object.userData.traverse){ h.object.userData.onHit(h.point, dmg); continue; } // décor du robot (js/75) : abîmé, la balle continue
         if (h.object.userData.onHit){ h.object.userData.onHit(h.point, dmg); anyHit = true; if (++pierced >= pierce) break; continue; } // baril, caisse, civil (23-rue.js)
         const z = h.object.userData.z; if (!z || z.dead || seen.has(z)) continue;
         seen.add(z);

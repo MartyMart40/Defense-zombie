@@ -18,7 +18,8 @@ On pilote un mech à deux pattes, vue du cockpit : minigun au bras gauche, lance
 | `js/73-robot-monstres2.js` | Trois monstres à la taille du robot, chacun avec sa parade (dossier 119) : Bélier, Grappin, Mortier vivant ; annonce à la première rencontre (`P.mr2Vus`), alertes sans son, monstre de la rue suivante au carrefour, « Monstres rencontrés » au garage ; détails des modèles (dossier 125, `mr2Deco`) |
 | `js/78-robot-monstres-fx.js` | Effets des trois monstres à parade (dossier 125) : poussière, briques, traînées, fissures et bave sur la vitre, acide, anneau qui se resserre sur le cercle de l'obus. Seulement visuel |
 | `js/50-robot-sauvegarde.js` | Course gardée au début de chaque rue ; « ▶ Continuer le robot » sur l'écran titre reprend au début de la rue |
-| `tests/t-robot.js`, `tests/t-robot2.js`, `tests/t-robot-sauvegarde.js`, `tests/t-robot-fin.js`, `tests/t-robot-habitacle.js`, `tests/t-robot-style.js`, `tests/t-robot-sons.js`, `tests/t-robot-monstres2.js`, `tests/t-robot-monstres-fx.js` | Tests |
+| `js/75-robot-choc.js` | Dossier 145 : le robot écrase les zombies et percute les gros au prix de son blindage ; autos, caisses et barils cassent sous ses pieds et sous ses tirs (`RC_REGL`) |
+| `tests/t-robot.js`, `tests/t-robot2.js`, `tests/t-robot-sauvegarde.js`, `tests/t-robot-fin.js`, `tests/t-robot-habitacle.js`, `tests/t-robot-style.js`, `tests/t-robot-sons.js`, `tests/t-robot-monstres2.js`, `tests/t-robot-monstres-fx.js`, `tests/t-robot-choc.js` | Tests |
 
 ## Chiffres actuels
 - Rue de 140 m (`MECH_LEN`). Course de 9 rues. Boss aux rues 3 et 6, boss final à la rue 9.
@@ -299,8 +300,55 @@ Martin au cell : « les armes passent par-dessus le dash et il reste à peine de
 - **Mains** : manettes un peu plus bas et à côté du tableau de bord ; au cell vertical, tableau de bord centré et resserré, manettes juste à côté ; manches cachées hors de « complet » et au cell vertical (avant-bras courts).
 - Test : `tests/t-robot-habitacle-max.js` (zone centrale libre, bas et armes à leur place, pour 16:9, 20:9 et 9:20 et les trois niveaux). Mesure des captures : `__cadrage.mesure()` (part de l'écran couverte, rendu à part de l'habitacle).
 
+## Dossier 145 (2026-12-16) : le robot percute et écrase, au prix de son blindage ; le décor casse sous les tirs
+Martin : « Même les voitures et les caisses etc., même les zombies en fait, faudrait être capable de faire du dégât au coût de l'armure du robot. » Puis : « Faudrait aussi être capable de détruire ces mêmes éléments-là avec les armes, juste avec des dégâts différents d'une arme à l'autre. Genre la mitraillette prend plus de temps que les rockets. »
+
+Changement de jeu, dans tous les styles graphiques, au cell comme à l'ordi. Tout est dans `js/75-robot-choc.js`, réglages en haut dans `RC_REGL` (interrupteur `on`). Crochets : `Jeu.emit('robotPas', dt)` à la fin de `mechStep` (avant le compte du blindage) et `Jeu.emit('explosion', pos, id)` dans l'enveloppe d'`armExplode` déjà présente dans `js/39-robot.js` ; une ligne dans `fire()` (`js/08-tir.js`) : une cible marquée `userData.traverse` est abîmée et la balle continue. Les poteaux et le mobilier ne sont pas touchés (le fichier `js/89-robot-max-fils.js` d'un autre dossier arrache les fils, visuel seulement).
+
+**Règles et chiffres** (`RC_REGL`) :
+- **Zombies ordinaires** : quand le robot marche (plus de 1,2 m/s, dans n'importe quel sens), ceux qui sont dans la zone devant ses pieds (5,2 m devant, 0,5 m derrière, 2,4 m de chaque côté plus la moitié de leur largeur, au sol) sont écrasés : 200 « points de vie de base » de dégâts, à la force de la rue (`ecrasePV`, comparé à `ZTYPES[type].hp`). Un coup tue marcheur, coureur, rampant, araignée, cracheur, gonflé, bouclier ; le costaud (380) et le rôdeur (260) demandent deux pas. Mort par `damage` et `kill` (récompense, compteur, `Jeu.emit('tue')`). Coût : 0,35 × les dégâts d'un coup du zombie (`coutZombie`). Au plus 3 d'un coup, un de plus toutes les 0,25 s (`jetons`) ; un même zombie pas deux fois en 0,5 s. À l'arrêt : rien.
+- **Monstres à parade, boss, Titan, abomination, colosse** (`RC_LOURDS`) : jamais écrasés. Les percuter en marchant (3,6 m devant plus la moitié de leur taille) : 5 % de leur vie (`lourd.deg`, la plaque du Bélier en prend encore 80 %), coût 2 × leurs dégâts (`lourd.cout`), le robot recule de 1,2 m et ne peut plus avancer pendant 0,7 s ; une fois par monstre toutes les 1,2 s. Leurs états (`z.mr`) ne sont pas touchés ; le Grappin accroché ou en plein saut est ignoré.
+- **Autos du décor** (`userData.auto`, 3 par rue plus les épaves en feu ; celles de la barricade du toit, sur les trottoirs, sont hors d'atteinte ; les autos lancées par le boss, `bossCars`, ne changent pas) : marcher dessus (cercle de 2 m, 1 m devant le robot) l'écrase (carcasse aplatie à 35 %) ; prise par le flanc (centre à plus de 1,1 m de côté), elle est projetée de côté (9 m/s, freinée de 14 m/s²) et tout zombie ordinaire qu'elle touche prend 200 points de vie de base (5 % pour les gros). Coût : 4 % du blindage maximum, 8 % pour une épave en feu, 0,5 % une seule fois pour une carcasse déjà détruite.
+- **Caisses** (5 par rue, en tas de 1 à 3) : cassent sous le pied sans coût ; rien dedans (les ravitaillements de `js/23-rue.js` réparent la barricade du toit, pas le robot). **Barils** (3 par rue) : marcher dessus ou leur tirer dessus les fait sauter par `rueBarrelBlow` (`js/23-rue.js`, même fonction et mêmes dégâts aux zombies que sur le toit, à la force du robot) ; le souffle fait aussi sauter les barils voisins et casse caisses et autos proches ; le robot à moins de 3,5 m perd jusqu'à 3 % de son blindage maximum. Barils et caisses sont placés à chaque rue par un hasard à part (graine : rue et tour), jamais sur une auto ni un feu : ni `Math.random`, ni simulateur dérangés.
+- **Tirs sur le décor** : autos 2 200 points de vie, épaves en feu 1 100, caisses 150, tous × la force des armes de la rue (`MECH.pow`) : les temps ne changent pas d'une rue à l'autre, seulement avec le garage. Dégâts : ceux de l'arme du robot, comme sur les zombies (`wDmg` × `MECH.pow` × `k` de `MECH_W` × amélioration de dégâts du bras), fois la famille (`famille`) : balles 1, explosifs 3, feu 1,5, rayons 1, arc 0,5. Balles, laser, canon et arc : la balle abîme et continue (un zombie devant l'auto prend le tir en premier, une auto ne cache jamais un zombie derrière elle). Roquettes et grenades : elles s'arrêtent sur l'auto et le souffle compte (40 % de moins au bord). Lance-flammes : son débit dans son cône. Sous 50 % : l'auto fume, s'affaisse, toit enfoncé. À 0 : le réservoir saute (zombies à moins de 5,5 m : 300 points de vie de base, moins au bord ; le robot collé dessus : jusqu'à 5 % de son blindage maximum), carcasse aplatie à 45 % qui fume. Une auto détruite par les tirs ne coûte presque plus rien à traverser (0,5 %) : on choisit de dégager le chemin au canon ou de passer en force.
+- **Retour au joueur** : secousse (rien avec « Secousses » coupé), vibration, son (outils de `js/70-robot-sons.js` : écrasement mou, tôle froissée et coque, bois qui casse, gros choc ; un coup sourd si ce fichier manque), la barre de blindage s'allume en orange un instant et un petit « -N » du blindage perdu (cumulé sur 0,6 s) s'affiche sous elle ; sang, poussière, éclats et braises de `js/05-particules.js`. En maximum, `js/89` ajoute ses morts comme avant.
+- Sauvegarde : rien de neuf.
+
+**Temps pour détruire, par arme** (garage vide ; chaque amélioration de dégâts du bras raccourcit de 12 % par niveau ; toutes les balles au but) :
+
+| Arme | Dégât sur le décor | Auto (2 200) | Caisse (150) |
+|---|---|---|---|
+| Minigun | 24 par balle, 20 balles/s | 4,6 s | 0,3 s (7 balles) |
+| Lance-flammes lourd | 23,4 par souffle, 15/s (feu ×1,5) | 6,2 s | 0,4 s |
+| Laser lourd | 60 par trait, 12/s | 3,1 s | 0,25 s |
+| Roquettes | 2 400 (explosif ×3, souffle plein) | une roquette | une roquette |
+| Lance-grenades | 900 par grenade, 3,3/s | 3 grenades, 0,6 s | une grenade |
+| Arc électrique | 130 par tir (arc ×0,5), 5,6/s | 3 s | 2 tirs |
+| Canon électromagnétique | 1 300 par tir, un tir aux 1,9 s | 2 tirs, 1,9 s | un tir |
+
+(Chiffres en « force 1 » : tous les dégâts et tous les points de vie sont multipliés par `MECH.pow`, 3,2 à la rue 1 du tour 1.)
+
+**Équilibre.** Trois réglages essayés, mesurés avec le banc `node outils/mesure-robot-choc.js` (profil neuf, joueur moyen, chocs coupés puis branchés, même graine) et le simulateur :
+- Coût de 2,3 coups par zombie écrasé (la cible de départ : ce que le zombie infligerait en 2 à 3 s) : 5,14 rues sans les chocs, 2,83 avec (graines 1 et 2). Le robot pousse devant lui ceux qui l'attaquent de face (`mechTread`) : dès qu'il marche, ils sont sous ses pieds. Le robot-joueur, comme un vrai joueur, avance en tirant : il en écrasait 16 à 20 par course et y perdait 1 000 de blindage, plus que ce que ces zombies lui auraient fait (un zombie de face est abattu en moins d'une seconde, souvent avant son premier coup).
+- 1 coup : 4,29 rues (5,14 sans) ; 0,5 coup : 4,15 rues sur 4 graines (4,22 sans).
+- Gardé : 0,35 coup par zombie. Écraser reste un geste de brute qui coûte, mais ne punit pas celui qui avance en tirant.
+
+| Simulateur (`SIM_ROBOT=neuf SIM_COURSES=4 node outils/simulateur.js robot moyen`) | Avant | Après |
+|---|---|---|
+| Profil neuf (graines 1 à 4) | 4,63 · 3 · 4,99 · 5,71 (4,58) | 3 · 4 · 3,88 · 4,81 (3,92) |
+| Garage 7 500 ⚙ | ✔ · 7,92 · 8,99 · 8,99 (8,73) | 7,96 · ✔ · 8,99 · 8,99 (8,74) |
+| Garage 20 000 ⚙ | ✔ ✔ ✔ ✔ | ✔ ✔ ✔ ✔ |
+| Débutant (graines 1 et 2, coût 0,5) : neuf ; 7 500 ; 20 000 | 2,87 2,97 ; 7,89 7,84 ; 8,99 ✔ | 2,95 2,79 ; 7,91 7,87 ; ✔ ✔ |
+| Bon (graines 1 et 2, coût 0,5) : neuf ; 7 500 ; 20 000 | 3,9 5,89 ; ✔ 8 ; ✔ ✔ | 5,75 4,57 ; ✔ ✔ ; ✔ ✔ |
+
+Banc sur 8 graines (`node outils/mesure-robot-choc.js http://localhost:8765/ 1,2,3,4,5,6,7,8 normal`, coût gardé) : **4,27 rues sans les chocs, 4,43 avec** (+4 %). Par course : 22 à 55 zombies écrasés pour 180 à 720 de blindage, 6 à 10 barils sautés (70 à 130 de blindage), 0 ou 1 monstre percuté (289), aucune auto percutée (le robot-joueur reste au milieu de la rue), 8 à 77 tirs qui ont traversé une auto (sans rien enlever aux zombies derrière) et 0 à 3 autos détruites sans le vouloir, qui ne lui ont rien coûté. Le simulateur sur 4 graines donne plus bas (3,92 contre 4,58), le banc sur 8 graines un peu plus haut : d'une course à l'autre, le hasard fait bouger le résultat de 2 rues ; les garages, eux, ne bougent pas.
+
+**Foncer sans tirer** (style `brute` du robot-joueur, `outils/sim-bot-robot.js` : il avance tout le temps et ne tire jamais ; coût 0,5) : 0,77 rue sans les chocs, 0,95 avec (4 graines) : il écrase 35 à 49 zombies, mais meurt dans la première rue. Tirer reste la seule façon d'avancer.
+
+**À juger en jouant** : la taille de la zone d'écrasement (5,2 m devant : elle prend ceux qui frappent de face) ; le coût (0,35 coup par zombie, 4 % par auto) ; le recul contre les gros ; le temps du minigun sur une auto (4,6 s) ; les barils au milieu de la rue (le robot-joueur marche dedans, environ 3 % du blindage chaque fois) ; le petit « -N » sous la barre ; la carcasse aplatie (simple mise à l'échelle) et la fumée en particules simples dans tous les styles.
+
 ## Succès
 Briseur de rues (5, 15, 30 rues en une course) et Broyeur (500, 5 000, 25 000 zombies), cachés tant que le robot est verrouillé (`js/51-succes-modes.js`). Dossier 102 : Course réussie (1, 5, 20 courses) et Grimpeur de tours (tours 3, 6, 10), repris de `P.mechFin` au chargement.
 
 ## À équilibrer en jouant
-Longueur des rues, blindage, croissance des armes et des zombies.
+Longueur des rues, blindage, croissance des armes et des zombies. Dossier 145 : zone et coût de l'écrasement (0,35 coup par zombie), coût des autos (4 %, 8 % en feu), recul contre les gros, points de vie des autos (temps du minigun : 4,6 s), barils au milieu de la rue.

@@ -284,6 +284,15 @@ Seulement quand `styleRobotMax()` est vrai (style « Ultra », ordi, mode robot)
 - **Lumière** : mes lumières dans `vmScene` (clé chaude, remplissage froid, contour, voyants rouges et cyan, lueur verte des écrans) ; celles de js/04 sont éteintes pendant le maximum. Reflet d'ambiance à moi, remplacé par `vmScene.environment` s'il existe (js/87).
 - Rien n'est détruit : les pièces d'origine sont cachées puis remises, tout ce qui est créé est libéré en quittant le robot ou le style. Aucun tirage dans `Math.random` (création dans `hmCalme` ; pendant l'analyse du GLB, seuls les appels venus de `lib/three-gltf.js` reçoivent mon générateur). Test : `tests/t-robot-habitacle-max.js`.
 
+## Dossier 140 (2026-12-16) : vrais monstres et vrai Titan au maximum
+Seulement quand `styleRobotMax()` est vrai. Le Bélier, le Grappin, le Mortier vivant (`js/89-robot-max-monstres.js`, réglages `RXM_REGL`) et le Titan (boss de carrefour et Titan roi, `js/89-robot-max-titan.js`, réglages `RXT_REGL`) sont dessinés avec les modèles de `modeles/` (`docs/modeles-monstres.md`, `docs/modeles-titan.md`).
+- Chargement : `lib/three-gltf.js` et `lib/three-squelette.js` à la demande, les GLB lus une fois quand le maximum s'allume (une analyse à la fois, après celle des mains de `js/88`), un clone par monstre, réserve de 3 par type. Aucun tirage dans `Math.random` (chargeur sur un générateur à part, clones sous `rxmCalme`).
+- Boîtes cachées : `z.inst` devient une liste vide (`zInstSync` saute le monstre), les repères `z.g.userData.lueurs` de `js/78` sont mis de côté ; `visible`, `z.meshes`, `ZBOX` et la logique ne changent pas : les tirs touchent les mêmes boîtes. Tout est remis en éteignant le maximum, à la rue suivante et en quittant.
+- Animations selon l'état : Bélier `charge` lente, `gratte` sur toute la durée de l'élan, `charge`, `sonne`, `mort` ; Grappin `rampe`, `saute` calé sur le saut, `lache`, `mort` (caché sur la vitre comme ses boîtes) ; Mortier `repos`, `gonfle` sur les 0,6 s avant le tir, `crache`, `mort` ; Titan `rugit` à l'arrivée, `marche`, `frappe` avec l'impact calé sur la frappe au sol et sur ses coups, `touche` mêlé, `mort` jouée jusqu'au bout (le modèle reste à terre après le retrait du corps, puis s'enfonce). Lueurs : bosse du Bélier (élan puis sonné), gorge et cratère du Mortier, plaies et cœur du Titan, couronne seulement sur le Titan roi.
+- Couper un monstre : `RXM_REGL.types.mortier = false` (il reste en boîtes) ; le Titan : `RXT_REGL.on = false`.
+- Tests : `tests/t-robot-max-monstres.js` (faux modèles pour la mécanique, plus la lecture du vrai `grappin.glb`).
+- Pas vérifié : le rendu en jeu (les captures ont fait planter Chromium en rendu logiciel), échelle et lisibilité à l'écran, le coût en appels de dessin, le simulateur.
+
 ## Succès
 Briseur de rues (5, 15, 30 rues en une course) et Broyeur (500, 5 000, 25 000 zombies), cachés tant que le robot est verrouillé (`js/51-succes-modes.js`). Dossier 102 : Course réussie (1, 5, 20 courses) et Grimpeur de tours (tours 3, 6, 10), repris de `P.mechFin` au chargement.
 

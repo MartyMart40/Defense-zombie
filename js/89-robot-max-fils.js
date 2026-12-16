@@ -21,7 +21,7 @@ const RXF_REGL = {
   on: true,            // interrupteur général (tests, captures avant et après)
   largeur: 4.2,        // demi-largeur du robot à la hauteur des épaules et du toit (m), autour de MECH.x
   haut: 8.4,           // haut du robot (toit de l'habitacle, mât) : un câble plus bas est pris
-  vitre: 6.5,          // hauteur où le câble pris se couche sur l'avant de l'habitacle (haut de la vitre)
+  vitre: 5.6,          // hauteur où le câble pris se couche sur l'avant de l'habitacle (haut de la vitre, vu de la caméra à 5,4 m)
   avant: 1.6,          // l'avant du robot, devant la caméra (m)
   pieds: 1.9,          // demi-largeur des pieds : un cône plus près est botté
   tension: .42,        // durée de la tension avant la rupture (s)
@@ -214,16 +214,16 @@ function rxfEtin(x, y, z, vx, vy, vz, vie, s, sorte, vitre){
 function rxfGerbe(x, y, z, n, f, sorte){
   for (let k = 0; k < n; k++){
     const a = rxfR() * 6.283, u = rxfH(-.4, 1), r = Math.sqrt(1 - u * u), v = rxfH(2, 9) * f;
-    rxfEtin(x, y, z, Math.cos(a) * r * v, u * v + 1.5, Math.sin(a) * r * v, rxfH(.35, 1.1), rxfH(.05, .11), rxfR() < .35 ? 1 : sorte, false);
+    rxfEtin(x, y, z, Math.cos(a) * r * v, u * v + 1.5, Math.sin(a) * r * v, rxfH(.35, 1.1), rxfH(.022, .05), rxfR() < .35 ? 1 : sorte, false);
   }
-  rxfEtin(x, y, z, 0, 0, 0, .14, 2.6 * f, 2, false);
+  rxfEtin(x, y, z, 0, 0, 0, .22, 2.2 * f, 2, false); rxfEtin(x, y, z, 0, 0, 0, .08, .9 * f, 1, false);
 }
 function rxfEclair(x, y, z, I){
   RXF.lumI = Math.max(RXF.lumI, I); const L = RXF.M && RXF.M.lum; if (L) L.position.set(x, y, z + world.position.z);
 }
 function rxfVitre(X, n){
   const zc = MECH_CAM.z - world.position.z - 1.05;
-  for (let k = 0; k < n; k++) rxfEtin(X + rxfH(-1.3, 1.3), rxfH(5.7, 6.9), zc, rxfH(-.5, .5), rxfH(-2.6, -.6), 0, rxfH(.4, 1), rxfH(.025, .05), rxfR() < .5 ? 0 : 1, true);
+  for (let k = 0; k < n; k++) rxfEtin(X + rxfH(-1.1, 1.1), rxfH(4.9, 5.8), zc, rxfH(-.5, .5), rxfH(-2.6, -.6), 0, rxfH(.4, 1), rxfH(.012, .025), rxfR() < .5 ? 0 : 1, true);
 }
 function rxfCoup(k){
   if (typeof HB !== 'object' || !HB || typeof HB_BAL !== 'object') return;
@@ -285,7 +285,7 @@ function rxfCordePas(c, dt, X, W, zF){
     // Câble pris par le robot : poussé devant l'habitacle et couché sur le haut de la vitre
     if (tire) for (let i = 1; i < n - 1; i++) if (Math.abs(X0[i] - X) < W + .3 && Y0[i] < ht){
       if (Z0[i] > zF) Z0[i] = zF;
-      if (Y0[i] > yv) Y0[i] += (yv - Y0[i]) * Math.min(1, dt * 7);
+      Y0[i] += (yv - Y0[i]) * Math.min(1, dt * 9); // couché sur l'avant de l'habitacle, à la hauteur du haut de la vitre
     }
   }
   rxfEpingles(c);
@@ -338,7 +338,7 @@ function rxfCables(dt, X, W, zF, zR){
       const c = rxfCordeDe(e, e.src === 87 ? 22 : 18); if (!c) continue;
       e.etat = 1; c.tens = 0; RXF.n.cable++;
       const y = Math.min(ymin, RXF_REGL.vitre);
-      for (let j = 0; j < 10; j++) rxfEtin(X + rxfH(-W, W) * .5, y, zF, rxfH(-2, 2), rxfH(0, 3), rxfH(-1, 2), rxfH(.2, .5), rxfH(.04, .08), 0, false);
+      for (let j = 0; j < 10; j++) rxfEtin(X + rxfH(-W, W) * .5, y, zF, rxfH(-2, 2), rxfH(0, 3), rxfH(-1, 2), rxfH(.2, .5), rxfH(.02, .04), 0, false);
       rxfVitre(X, 6); rxfCoup(.4);
     } else if (e.etat === 1 && e.corde){
       const c = e.corde; c.tens += dt;
@@ -527,12 +527,12 @@ function rxfEcrire(lin){
     let r, gg, b, al = so === 2 ? (1 - a) * (1 - a) : 1 - a * a;
     if (so === 2){ r = .75; gg = .88; b = 1; al *= 1.6; }
     else if (so === 3){ r = 1; gg = .72 - a * .3; b = .35 - a * .25; }
-    else { const h = Math.min(1, a * 1.6), w = so === 1 ? .85 : .55; r = w + (1 - w) * h; gg = (so === 1 ? .9 : .8) - h * .45; b = 1 - h * .85; }
+    else { const h = Math.max(0, a - .45) * 1.8, w = so === 1 ? .8 : .42; r = w + (1 - w) * h; gg = (so === 1 ? .9 : .72) - h * .3; b = 1 - h * .85; } // bleu-blanc, puis orange en refroidissant
     r = cv(r) * g; gg = cv(gg) * g; b = cv(b) * g;
-    P.position.setXYZ(ne, E.x[i], E.y[i], E.z[i]); P.aCol.setXYZW(ne, r, gg, b, al); P.aSize.setX(ne, E.s[i] * (so === 2 ? 1 : 1.4 - a * .6));
-    const kq = so === 2 ? 0 : .035;
+    P.position.setXYZ(ne, E.x[i], E.y[i], E.z[i]); P.aCol.setXYZW(ne, r, gg, b, al); P.aSize.setX(ne, E.s[i] * (so === 2 ? 1 - a * .5 : 1.2 - a * .7));
+    const kq = so === 2 ? 0 : .06;
     Lg.position.setXYZ(ne * 2, E.x[i], E.y[i], E.z[i]); Lg.position.setXYZ(ne * 2 + 1, E.x[i] - E.vx[i] * kq, E.y[i] - E.vy[i] * kq, E.z[i] - E.vz[i] * kq);
-    Lg.aCol.setXYZW(ne * 2, r * .6, gg * .6, b * .6, so === 2 ? 0 : al); Lg.aCol.setXYZW(ne * 2 + 1, 0, 0, 0, 0);
+    Lg.aCol.setXYZW(ne * 2, r, gg, b, so === 2 ? 0 : al); Lg.aCol.setXYZW(ne * 2 + 1, 0, 0, 0, 0);
     ne++;
   }
   M.nE = ne; M.pts.visible = M.lig.visible = ne > 0;
@@ -546,7 +546,7 @@ function rxfEcrire(lin){
   if (M.lum) M.lum.intensity = RXF.lumI;
 }
 const _xP2 = new THREE.Vector3();
-function rxfMaj(im, n){ im.count = n; im.visible = n > 0; if (n) im.instanceMatrix.needsUpdate = true; }
+function rxfMaj(im, n){ im.count = n; im.visible = n > 0; if (n){ const A = im.instanceMatrix; A.updateRange.offset = 0; A.updateRange.count = n * 16; A.needsUpdate = true; } }
 function rxfEtinPas(dt, dz){
   const E = RXF_E;
   for (let i = 0; i < E.N; i++){

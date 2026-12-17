@@ -393,7 +393,9 @@ const HMC = {
   repos:.2,                                     // hbRoot.rotation.x au repos (pitch = -0.2, js/39)
   centre:{ x:.6, y0:-.4, y1:.7 },               // zone qui reste libre (coordonnées d'écran)
   niveaux:{
-    complet:{ rebord:.13, haut:.10, cote:.08, bas:.30, bord:.97, armes:{ x:.62, y:-.4 },  boitiers:true,  plafond:'plein', manches:true },
+    // « complet » au maximum : la cabine fermée (dossier 151, js/88-robot-cabine-max.js) ; l'ancien cadre (plafond, rebord,
+    // montants, boîtiers) est caché, la cabine a ses propres pièces posées selon le format
+    complet:{ rebord:0,   haut:0,   cote:0,   bas:.26, bord:.97, armes:{ x:.69, y:-.24 }, boitiers:false, plafond:'aucun', manches:true, cabine:true, basK:.8 },
     milieu: { rebord:.09, haut:.05, cote:.05, bas:.22, bord:.97, armes:{ x:.64, y:-.5 },  boitiers:false, plafond:'mince', manches:false },
     degage: { rebord:0,   haut:0,   cote:0,   bas:.20, bord:.97, armes:{ x:.66, y:-.55 }, boitiers:false, plafond:'aucun', manches:false }
   },
@@ -442,7 +444,7 @@ function hmCaser(objs, r, opt){
   let k = opt && opt.k || 1;
   if (opt && opt.echelle){
     const bw = B.x1 - B.x0, bh = Math.min(B.y1, 1.2) - Math.max(B.y0, -1);
-    k = Math.min(1, (r.x1 - r.x0) / Math.max(1e-3, bw), opt.hauteur ? (r.y1 - Math.max(r.y0, -1)) / Math.max(1e-3, bh) : 1);
+    k = Math.min(opt.k || 1, (r.x1 - r.x0) / Math.max(1e-3, bw), opt.hauteur ? (r.y1 - Math.max(r.y0, -1)) / Math.max(1e-3, bh) : 1);
   }
   const th = Math.tan(vmCam.fov * Math.PI / 360), as = vmCam.aspect;
   for (let essai = 0; essai < 6; essai++){
@@ -477,6 +479,7 @@ function hmCadrageVoir(L, vertical){
   (HM.montants || []).forEach(m => { m.visible = L.cote > 0; });
   (HM.boitiers || []).forEach(b => { b.visible = L.boitiers && !vertical && vmCam.aspect >= 1.3; });
   (HM.coinG || []).forEach(g => { g.visible = false; });
+  if (typeof cabPlacer === 'function') cabPlacer(L, hbForme());
   const manches = L.manches && !vertical;
   (HM.mains || []).forEach(o => { o.racine.traverse(c => { if (c.userData.hmManche) c.visible = manches; }); });
 }
@@ -514,7 +517,7 @@ function hmCadrer(){
   (HM.montants || []).forEach((m, i) => { if (m.visible) hmCaser([m], i ? { x0:1 - 2 * L.cote, x1:9, y0:-9, y1:9 } : { x0:-9, x1:-1 + 2 * L.cote, y0:-9, y1:9 }); });
   (HM.boitiers || []).forEach((b, i) => { if (b.visible) hmCaser([b], i ? { x0:1 - 2 * L.cote, x1:1, y0:-.9, y1:.6 } : { x0:-1, x1:-1 + 2 * L.cote, y0:-.9, y1:.6 }, { echelle:true }); });
   // bas : tableau de bord, manettes et mains
-  hmCaser([hbBas], { x0:-L.bord, x1:L.bord, y0:-9, y1:-1 + 2 * L.bas }, { echelle:true, ecrans:true, ay:'haut' });
+  hmCaser([hbBas], { x0:-L.bord, x1:L.bord, y0:-9, y1:-1 + 2 * L.bas }, { echelle:true, ecrans:true, ay:'haut', k:L.basK });
   // armes des bras : dans les coins du bas, à côté du tableau de bord
   ['L', 'R'].forEach(sd => {
     const g = mechArmsG[mW(sd)], c = HM.carter ? HM.carter[sd === 'L' ? 0 : 1] : null;
@@ -537,12 +540,14 @@ function hmCadrage(){
 }
 function hmCadrageOubli(){ HMCS.cle = ''; HMCS.base.clear(); [hbMG, hbMD].forEach(m => { m.socle.userData.hmBase = null; }); }
 // Part de l'écran couverte par l'habitacle (rendu à part de vmScene, transparence lue) : pour les captures et le test
-function hmMesure(w){
+function hmMesure(w, sansArmes){
   w = w || 192; const h = Math.max(8, Math.round(w / vmCam.aspect));
+  const ck = mechCk.visible; if (sansArmes) mechCk.visible = false;   // la cabine seule (les armes sont dehors)
   const rt = new THREE.WebGLRenderTarget(w, h), px = new Uint8Array(w * h * 4);
   const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
   renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(vmScene, vmCam);
   renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); rt.dispose();
+  mechCk.visible = ck;
   const plein = (x, y) => px[((h - 1 - y) * w + x) * 4 + 3] > 128;   // y depuis le haut
   const ligne = (y, a, b) => { let n = 0; for (let x = Math.floor(a * w); x < Math.floor(b * w); x++) n += plein(x, y); return n / Math.max(1, Math.floor(b * w) - Math.floor(a * w)); };
   const col = (x, a, b) => { let n = 0; for (let y = Math.floor(a * h); y < Math.floor(b * h); y++) n += plein(x, y); return n / Math.max(1, Math.floor(b * h) - Math.floor(a * h)); };
@@ -552,8 +557,11 @@ function hmMesure(w){
   let d = 0; for (let x = w - 1; x >= 0 && col(x, .3, .7) > .5; x--) d++;
   let zc = 0, zn = 0; for (let y = Math.floor(.15 * h); y < Math.floor(.7 * h); y++) for (let x = Math.floor(.2 * w); x < Math.floor(.8 * w); x++){ zn++; zc += plein(x, y); }
   let tot = 0; for (let i = 3; i < px.length; i += 4) tot += px[i] > 128;
+  // tiers central (case du milieu d'une grille 3 × 3) et bande centrale (tiers du milieu, toute la hauteur)
+  let t3 = 0, t3n = 0, b3 = 0, b3n = 0;
+  for (let y = 0; y < h; y++) for (let x = Math.floor(w / 3); x < Math.floor(2 * w / 3); x++){ const p = plein(x, y); b3n++; b3 += p; if (y >= Math.floor(h / 3) && y < Math.floor(2 * h / 3)){ t3n++; t3 += p; } }
   const pc = v => Math.round(v * 1000) / 10;
-  return { bas:pc(bas / h), haut:pc(haut / h), gauche:pc(g / w), droite:pc(d / w), centre:pc(zc / zn), total:pc(tot / (w * h)) };
+  return { bas:pc(bas / h), haut:pc(haut / h), gauche:pc(g / w), droite:pc(d / w), centre:pc(zc / zn), total:pc(tot / (w * h)), tiers:pc(t3 / t3n), bande:pc(b3 / b3n) };
 }
 // Boîtes de chaque pièce visible (test : rien dans la zone centrale)
 function hmDansCentre(){
@@ -563,11 +571,36 @@ function hmDansCentre(){
   const C = HMC.centre, dans = [], B = {};
   vmCam.children.forEach(o => o.traverseVisible(c => {
     if (!c.isMesh || c.isSprite) return;
+    if (c.userData.hmTri){ const t = hmTriCentre(c, C); if (t) dans.push('fusion ' + t); return; }   // pièces fusionnées (dossier 151) : triangle par triangle
     hmProj([c], B); if (!B.n) return;
     if (B.x1 > -C.x && B.x0 < C.x && B.y1 > C.y0 && B.y0 < C.y1) dans.push((c.name || c.geometry.type) + ' ' + [B.x0, B.x1, B.y0, B.y1].map(v => v.toFixed(2)).join(','));
   }));
   hbRoot.rotation.x = rx; hbRoot.position.y = ry; mechCk.position.y = cy;
   return dans;
+}
+// Triangle (x, y de ses trois coins) et rectangle [x0, y0, x1, y1] qui se touchent ? (axes séparateurs, en 2D)
+function hmTriRect(T, R){
+  const proj = (nx, ny) => { let a = Infinity, b = -Infinity; for (let k = 0; k < 6; k += 2){ const p = T[k] * nx + T[k + 1] * ny; a = Math.min(a, p); b = Math.max(b, p); }
+    let c = Infinity, d = -Infinity; for (const x of [R[0], R[2]]) for (const y of [R[1], R[3]]){ const p = x * nx + y * ny; c = Math.min(c, p); d = Math.max(d, p); }
+    return b > c + 1e-4 && d > a + 1e-4; };
+  if (!proj(1, 0) || !proj(0, 1)) return false;
+  for (let k = 0; k < 6; k += 2){ const ex = T[(k + 2) % 6] - T[k], ey = T[(k + 3) % 6] - T[k + 1]; if ((ex || ey) && !proj(-ey, ex)) return false; }
+  return true;
+}
+// Un triangle d'une pièce fusionnée dans la zone centrale ? (boîte d'écran de chaque triangle)
+function hmTriCentre(c, C){
+  for (let p = c; p; p = p.parent) if (p.userData.hmLibre) return '';
+  const th = Math.tan(vmCam.fov * Math.PI / 360), as = vmCam.aspect, inv = HMCS.m.copy(vmCam.matrixWorld).invert().multiply(c.matrixWorld);
+  const a = c.geometry.attributes.position, n = c.geometry.drawRange.count === Infinity ? a.count : Math.min(a.count, c.geometry.drawRange.count), v = HMCS.v;
+  const T = [0, 0, 0, 0, 0, 0], R = [-C.x, C.y0, C.x, C.y1];
+  for (let i = 0; i + 2 < n; i += 3){
+    for (let j = 0; j < 3; j++){
+      v.fromBufferAttribute(a, i + j).applyMatrix4(inv); const z = Math.min(v.z, -.05);
+      T[j * 2] = v.x / -z / (th * as); T[j * 2 + 1] = v.y / -z / th;
+    }
+    if (hmTriRect(T, R)) return [0, 2, 4].map(k => T[k].toFixed(2) + ' ' + T[k + 1].toFixed(2)).join(',');
+  }
+  return '';
 }
 window.__cadrage = { HMCS, HMC, hmCadrer, hmCadrage, hmProj, mesure:hmMesure, dansCentre:hmDansCentre };
 

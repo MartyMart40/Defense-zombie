@@ -29,7 +29,7 @@ const RXM_REGL = {
   flash:0x772211,       // coup reçu : la peau rougit (la même teinte que les boîtes, js/07)
   // Lisibilité : la peau luit un peu de sa couleur du jeu (ZTYPES.skin), surtout la nuit, pour que la silhouette se
   // détache comme les boîtes d'avant : [couleur, de jour, de nuit]. Le Grappin, fin et sombre, en a le plus besoin.
-  peau:{ grappin:[0xb4a23c, .08, .4], belier:[0x5a4636, 0, .25], mortier:[0x7a4a7a, 0, .25], titan:[0x5c7048, 0, .2] },
+  peau:{ grappin:[0xb4a23c, .1, .55], belier:[0x5a4636, 0, .25], mortier:[0x7a4a7a, 0, .25], titan:[0x5c7048, 0, .2] },
   // Par niveau : ombre portée du modèle, taille max des textures (0 : telles quelles), clones gardés par type pour le prochain
   // monstre. Léger (cell) : pas d'ombre portée, textures du Titan ramenées de 2048 à 1024 (90 Mo de mémoire vidéo → 22 Mo).
   niv:{
@@ -38,7 +38,7 @@ const RXM_REGL = {
     leger:     { ombre:false, tex:1024, reserve:1 }
   },
   lueur:{
-    yeux:2.6, yeuxAlerte:4.5,                           // yeux (Bélier en élan ou en charge : plus fort)
+    yeux:2.6, yeuxAlerte:4.5, yeuxGrappin:4,            // yeux (Bélier en élan ou en charge : plus fort ; Grappin, petit : plus fort)
     bosse:.35, bosseElan:2.2, bosseCharge:1.4, bosseSonne:4.5,
     gorge:.3, gorgeMax:3.2,
     cratere:.7, cratereMax:3.6, cratereTir:6
@@ -250,7 +250,7 @@ function rxmGrappin(o, z){
   else if (z.mr === 'chute') rxmJouer(o, 'lache', 'fixe', z.mrT / .7);
   else if (z.mr === 'sonne') rxmJouer(o, 'lache', 'fixe', 1);
   else rxmJouer(o, 'rampe', 'boucle', RXM_REGL.vit.rampe * Math.max(.5, (z.speed || 7) / 7));
-  rxmLueur(o, 'grappin_yeux', z.dead ? L.yeux * Math.max(0, 1 - z.deadT) : L.yeux);
+  rxmLueur(o, 'grappin_yeux', z.dead ? L.yeuxGrappin * Math.max(0, 1 - z.deadT) : L.yeuxGrappin);
 }
 function rxmMortier(o, z, t, dt){
   const L = RXM_REGL.lueur, pulse = .5 + .5 * Math.sin(t * 2.2);

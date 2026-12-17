@@ -38,10 +38,12 @@
     + ' __modeles.MDL.cache.set(n, { nom:n, buf:null, gltf:g, preps:new Map(), prom:Promise.resolve(g), casse:false }); }); }'
     + ' function dans(){ var n = 0; scene.children.forEach(function(c){ if (c.userData.rxm) n++; }); return n; }';
   const F = fn => new Function(depart + ';' + faux + '; return (' + fn + ').apply(null, arguments);');
-  // Compteur des tirages dans Math.random venus de nos fichiers ou du module (le jeu, lui, tire dans visuals)
+  // Compteur des tirages dans Math.random venus de nos fichiers, du chargeur ou de SkeletonUtils (le jeu, lui, tire dans
+  // visuals). Pas « 83-modeles » : pendant une analyse, les tirages du jeu passent par le relais du prêt (mdlPretFn, dans
+  // js/83) avant d'arriver ici ; ceux du chargeur, eux, vont au générateur à part et n'arrivent jamais ici.
   const compter = () => J(function(){
     var R = Math.random; window.__rxmR = R; window.__rxmTirs = 0;
-    window.__rxmCpt = function(){ var s = new Error().stack || ''; if (/89-robot-max|83-modeles|three-squelette|three-gltf/.test(s)) window.__rxmTirs++; return R(); };
+    window.__rxmCpt = function(){ var s = new Error().stack || ''; if (/89-robot-max|three-squelette|three-gltf/.test(s)) window.__rxmTirs++; return R(); };
     Math.random = window.__rxmCpt;
   });
   const arreter = () => J(function(){ if (Math.random === window.__rxmCpt) Math.random = window.__rxmR; return window.__rxmTirs; });
@@ -73,9 +75,9 @@
         var a = spawnZombie('belier'); a.g.position.set(0, 0, MECH_CAM.z - 30);
         for (var i = 0; i < 3; i++) visuals(1 / 30);
         o.ameliore = X.RXM.actifs.length; o.ameliInst = a.inst.length; o.ameliDem = X.RXM.demandes - d0;
-        __mech.mechQuit(); visuals(1 / 30);
+        clearZombies();
         // Ultra : les quatre demandent leur modèle (jeu en pause : les monstres restent où on les pose)
-        __style.styleSet('ultra'); depart(); __mech.MECH.paused = true; injecter();
+        __style.styleSet('ultra'); __mech.MECH.paused = true; injecter();
         var MZ = MECH_CAM.z, b = spawnZombie('belier'), g = spawnZombie('grappin'), m = spawnZombie('mortier'), t = spawnZombie('titan');
         b.g.position.set(0, 0, MZ - 30); b.mrX = 0; g.g.position.set(2, 0, MZ - 20); m.g.position.set(-2, 0, MZ - 50); m.mr = 'plante'; m.mrX = -2; m.mrCd = 3;
         t.g.position.set(0, 0, MZ - 25); t.st = 'walk'; t.stompT = 4;
@@ -149,8 +151,8 @@
         if (typeof __rmxp === 'object') __rmxp.rmxpChoisir('complet');
         X.rxmImage(1 / 30); o.nivApres = X.RXM.niv; o.refait = !X.RXM.parZ.has(Z.g) && og.h.libre; // autre niveau : clones refaits
         // Rue suivante : rien ne reste dans la scène, les boîtes sont remises
-        __mech.MECH.street++; S.wave = __mech.MECH.street; __mech.mechStreet(false); __mech.MECH.paused = true; visuals(1 / 30);
-        o.rue = X.RXM.actifs.length + dans();
+        __mech.MECH.street++; clearZombies(); X.rxmImage(1 / 30);   // (mechStreet vide la rue ; on ne refait pas tout le décor ici)
+        o.rue = X.RXM.actifs.length + dans() + X.RXM.parZ.size;
         var b2 = spawnZombie('belier'); b2.g.position.set(0, 0, MECH_CAM.z - 30); window.__rxmZ.b2 = b2; window.__rxmZ.l2 = b2.g.userData.lueurs;
         return o;
       })));

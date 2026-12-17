@@ -1,5 +1,5 @@
 # Zombie fait par script (essai)
-Deuxième pièce après la main gantée (`docs/modeles.md`, même méthode), pour le robot au maximum : un vrai corps à la place des bonshommes en boîtes. Toujours à part du jeu : rien dans `index.html` ni dans `js/`.
+Deuxième pièce après la main gantée (`docs/modeles.md`, même méthode), pour le robot au maximum : un vrai corps à la place des bonshommes en boîtes. Branché dans le jeu au dossier 150 (robot au maximum seulement) : `js/89-robot-max-foule.js`, voir plus bas et `docs/robot.md`.
 
 ## Fichiers
 | Fichier | Quoi |
@@ -56,8 +56,13 @@ Le coût de (a) grandit avec le nombre de zombies (150 : environ 150 appels, 300
 - **Les animations sont calculées, pas captées** : lisibles et assez inquiétantes, mais raides par endroits (les pieds glissent un peu si la vitesse du jeu ne colle pas au pas).
 - **Aperçus** : la lumière de Blender (AgX) éclaircit la peau ; dans la page (ACES) elle est plus foncée. Juger sur la page.
 
-## Brancher dans le jeu (robot au maximum seulement)
-Ce qui suit n'a pas été fait : c'est la voie que je crois réaliste, après lecture de `js/07-zombies.js`, `js/27-perf.js`, `js/39-robot.js` et `js/90-branchements.js`. Un autre dossier bâtit le module de dessin des foules (`js/83-modeles.js`).
+## Branché (dossier 150)
+Fait dans `js/89-robot-max-foule.js` (réglages `ZF_REGL`), avec la foule du module (`mdlFoule`, poses cuites dans une texture d'os) plutôt que le mélange clones et poses proposé plus bas : chaque zombie a toutes les animations, interpolées, avec fondus. Marcheur, coureur (`zombie-coureur.glb`) et costaud (`zombie-costaud.glb`) ; le gonflé garde ses boîtes (points faibles du jeu). Ce qui a été retenu de la voie ci-dessous : échelle (hauteur posée 2,07 m × l'échelle du zombie, soit 1,15 pour ce modèle de 1,80 m ; la tête bat entre 1,47 et 1,56 m au pas avant l'échelle, elle reste dans la boîte de tête du jeu), lecture de la marche à vitesse ÷ (0,80 × échelle), frappe, touche, mort accélérée, teinte depuis la tenue du jeu. Ce qui a changé : l'ancien dessin n'est pas caché par `z.g.visible` (lu aussi par les yeux qui luisent de js/89-robot-max-fx2) mais en aplatissant ses copies dans les lots d'instances après `zInstSync`, comme js/86. Pas fait : la tête emportée (la foule ne sait pas cacher un os). Au cell (niveau léger) : maillage `zombie_loin`, 40 au plus, sans ombre.
+
+Costaud et gonflé : le costaud commité (premier tour, sans les deux corrections écrites dans le script) a été regardé sur `essais/zombies-types.html` et dans le jeu : les manches courtes qui couvrent le haut des bras se lisent comme une chemise sans défaut gênant, il est branché ; le gonflé a encore le ventre en boule parfaite et ses pustules ne sont pas les points faibles du jeu : pas branché.
+
+## Brancher dans le jeu (la voie proposée avant le dossier 150)
+Ce qui suit était la voie que je croyais réaliste, après lecture de `js/07-zombies.js`, `js/27-perf.js`, `js/39-robot.js` et `js/90-branchements.js`. Un autre dossier bâtit le module de dessin des foules (`js/83-modeles.js`).
 
 **Principe : seul le dessin change.** Les zombies restent ceux du jeu (`z.g`, `z.meshes`, la boîte de tir `z.proxy`, `ZBOX`) : on cache leurs boîtes et on dessine le modèle à la même place.
 1. **Cacher les boîtes sans toucher au jeu** : `zInstSync` (07) saute un zombie dont `z.g.visible` est faux, et rien d'autre dans le jeu ne lit `z.g.visible` des zombies (vérifié par recherche) ; les tirs passent par `zProxyRaycast`, qui ne regarde pas la visibilité. Donc, pour les zombies ordinaires (`walker`, et plus tard `runner`, `brute`), mettre `z.g.visible = false` dans un écouteur `Jeu.on('image')` (il passe après `zInstSync`, donc une image de boîtes à l'apparition, ou rappeler `zInstSync()` une fois), et tout remettre en sortant du robot au maximum.

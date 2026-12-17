@@ -420,6 +420,37 @@ Léger garde ce qui se voit : matériaux physiques, lumière HDR, courbe ACES, �
 
 **Pas fait, à savoir** : l'habitacle du maximum coûte 256 appels dans tous les niveaux (361 objets, 46 matériaux, js/88) : c'est le prochain levier au cell, à fusionner par matériau avec soin (pièces animées). Huit nuanceurs se compilent encore à la 2e image (objets vus plus tard) ; la compilation de toute la scène d'avance reste coupée (elle plantait le rendu logiciel). La façade d'Amélioré (js/57, 140 ms par rue) n'est pas touchée (tous les styles). Jamais vu sur un vrai cell ni sur une vraie carte graphique. Tests : `tests/t-robot-max-puissance.js`. Simulateur du robot (`SIM_ROBOT=neuf SIM_COURSES=2 node outils/simulateur.js robot moyen`) identique avant et après : profil neuf 3 et 4 rues ; garage 7 500 ⚙ : 7,96 et ✔ ; 20 000 ⚙ : ✔ ✔.
 
+## Dossier 150 (2026-12-17) : vrais zombies 3D dans la foule du maximum
+Martin : « branche les vrais modèles dans le robot ». Seulement au maximum (`styleRobotMax()`) ; hors du maximum rien ne change et rien n'est chargé. Fichier : `js/89-robot-max-foule.js` (réglages `ZF_REGL`, interrupteur `on`, livré allumé). Tests : `tests/t-robot-max-foule.js`.
+
+**Ce qui se voit** : les zombies ordinaires (marcheur, coureur, costaud) sont dessinés par les modèles GLB (`modeles/zombie.glb`, `zombie-coureur.glb`, `zombie-costaud.glb`, fiches `docs/modeles-zombie.md` et `docs/modeles-zombies-types.md`) en foule animée (`mdlFoule`, poses cuites dans une texture d'os, un appel de dessin par type). Chaque zombie : marche (ou course pour un marcheur à plus de 2,2 m/s) calée sur sa vitesse réelle (pieds qui ne glissent pas : lecture = vitesse ÷ pas du modèle × échelle), frappe en boucle quand il attaque (le coureur bondit), sursaut au coup reçu avec l'éclair rouge des boîtes, chute à la mort accélérée pour finir avant que le jeu retire le corps (même règle de foule que `updateZombies`). Écrasé par le robot (js/75) : il est tout de suite couché. Il se tourne vers le robot (lissé), garde la tenue du jeu (couleurs de la chemise et du pantalon de `TENUES`, nuance de `zTeinte`, petite variation tirée du numéro du zombie). Taille : la tête du modèle posé tombe dans la boîte de tête du jeu (hauteur du modèle à 2,07 m × l'échelle du zombie), y compris penché en marchant.
+
+**Le jeu ne change pas** : position, vitesse, vie, boîte de tir (`z.proxy`, `z.meshes`), `aimY`, barres, `kill` et récompenses. L'ancien dessin est caché comme dans js/86 : après la copie des poses (`zInstSync`), l'écouteur refait le même parcours, retrouve les places de chaque zombie dessiné par le modèle dans les lots d'instances et aplatit ses copies à rien. `z.g.visible` n'est jamais touché (les yeux qui luisent la nuit de js/89-robot-max-fx2 restent), rien n'est retiré de `hitMeshes`. Si le compte ne tombe pas juste une image, rien n'est aplati cette image-là (`ZF.decale`). En quittant, rien à remettre : `zInstSync` réécrit tout.
+
+**Pas remplacés** : le gonflé (ses pustules sont des points faibles du jeu, `userData.weak`, et celles du modèle ne sont pas aux mêmes places ; son modèle a encore le ventre en boule), les autres types, monstres et boss. Tête emportée (`z.headGone`) : la foule ne sait pas cacher un os, le corps qui tombe garde sa tête (limite connue).
+
+**Repli** : tant que les modèles ne sont pas là (chargement en tâche de fond), les boîtes restent ; si un fichier manque ou que l'analyse échoue, ce type garde ses boîtes (erreur notée une fois par le module). Si quelqu'un appelle `mdlLiberer()`, les foules sont refaites 3 s plus tard.
+
+**Plafond et niveaux** (`ZF_REGL.niv`, suit `rmxPuiss`) : au-delà du plafond, les plus lointains gardent leurs boîtes ; un zombie sans modèle prend la place du plus lointain vivant s'il est plus près d'au moins 4 m (une fois par image).
+
+| | Complet | Équilibré | Léger (cell) |
+|---|---|---|---|
+| Zombies dessinés par le modèle, au plus | 150 | 90 | 40 |
+| Distance au plus | 95 m | 75 m | 45 m |
+| Maillage | proche : 4 197 (marcheur), 4 600 (coureur, costaud) triangles | proche | simple : 794 à 800 triangles |
+| Ombres portées | oui | oui | non |
+| Appels de dessin | 3 (+ 3 dans la carte d'ombre) | 3 (+ 3) | 3 |
+| Triangles au plus | environ 660 k (+ autant dans l'ombre) | environ 400 k (+ autant) | environ 32 k |
+| Téléchargé (une fois, puis cache du navigateur) | 4,08 Mo (1,32 + 1,38 + 1,38) | pareil | pareil |
+| Textures | 9 images 1024 (environ 50 Mo en mémoire de la carte avec les mipmaps) et 3 textures de poses (80 × 119 à 80 × 182, 150 à 233 Ko) | pareil | pareil |
+| Code par image (rendu logiciel, machine chargée) | 0,23 ms pour 150, 0,06 ms pour 40 ; animation par le module 0,01 à 0,05 ms | | |
+
+Léger : décidé sur captures au cell couché. Le marcheur seul (premier essai) mêlait de vrais corps minces et sombres à de gros blocs pâles (coureurs et costauds) : pire que tout en boîtes. Les trois types en maillage simple se lisent bien à la taille d'un écran de cell et coûtent peu (3 appels, 32 k triangles, sans ombre) ; le prix est le téléchargement de 4 Mo et environ 50 Mo de textures. Pour revenir aux boîtes au cell : `ZF_REGL.niv.leger.max = 0`.
+
+**Captures** (rendues hors du dépôt) : ordi complet, rue 1 de jour, rue 3 de nuit, rue 2 au loin, de près, avant et après ; cell couché léger, de jour et de nuit, avant et après. Plus réaliste que les boîtes, échelle juste contre les autos, ils font face au robot, pieds au sol (reflets dans la rue mouillée). Les zombies modèles sont plus minces que les boîtes (la boîte de tir, elle, ne change pas). La nuit, la lueur des yeux de js/89-robot-max-fx2, faite pour les boîtes, couvre la tête des modèles.
+
+**Pas vérifié** : jamais vu sur une vraie carte graphique ni sur un vrai cell ; la mémoire après plusieurs rues n'a pas pu être mesurée (le rendu logiciel plante au changement de rue sur cette machine partagée) : les foules ne sont pas refaites par rue, seulement libérées en quittant (test). Module corrigé au plus juste (`js/83-modeles.js`, `mdlAnalyserGlb`) : la minuterie de 20 s de l'analyse d'un GLB ne compte plus que le temps où la page est libre (pas d'une seconde, un pas en retard compte pour 1,5 s) ; avant, dans la suite de tests (images du maximum de plusieurs dizaines de secondes en rendu logiciel), les modèles chargés à l'entrée du robot par les autres tests étaient déclarés cassés et l'erreur allait au journal. Si l'analyse échoue quand même, ce type garde ses boîtes. Les GLB ne sont pas dans la liste de `sw.js` (hors ligne : boîtes). Simulateur du robot (`SIM_ROBOT=neuf SIM_COURSES=2 node outils/simulateur.js robot moyen`) identique : profil neuf 3 et 4 rues ; garage 7 500 ⚙ : 7,96 et ✔ ; 20 000 ⚙ : ✔ ✔.
+
 ## Succès
 Briseur de rues (5, 15, 30 rues en une course) et Broyeur (500, 5 000, 25 000 zombies), cachés tant que le robot est verrouillé (`js/51-succes-modes.js`). Dossier 102 : Course réussie (1, 5, 20 courses) et Grimpeur de tours (tours 3, 6, 10), repris de `P.mechFin` au chargement.
 

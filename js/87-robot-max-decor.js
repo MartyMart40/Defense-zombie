@@ -1,241 +1,192 @@
 'use strict';
-/* ================= Robot au maximum : les vrais objets de la rue (dossier 141) ================= */
-// Seulement quand styleRobotMax() est vrai (style Ultra, ordi, mode robot) et la Haute définition prête (js/58).
-// Les modèles bâtis par script Blender (docs/modeles-rue.md, docs/modeles-mobilier.md) remplacent À L'ÉCRAN :
-//   - les autos en boîtes de buildWorld (groupes userData.auto) : berline ou camionnette teintées d'après la couleur de la
-//     boîte, carcasse brûlée pour les autos brûlées ; niveau éloigné au-delà de RMXD_REGL.loinAutos ; phares allumés la nuit ;
-//   - les lampadaires (maillages fusionnés par js/03-scene-fusion.js), les barils des feux de la rue ;
-//   - les cônes, bornes-fontaines, blocs de béton et feux de circulation de js/87-robot-max-rue.js (leurs lots d'instances
-//     sont cachés, ou leurs instances mises à zéro, depuis ce fichier : js/87-robot-max-rue.js n'est pas modifié) ;
-//   - et ajoute bennes, poubelles renversées, bancs, palettes, caisses, panneaux tordus, sacs de sable, barricades, barils
-//     et tas de gravats, semés par un hasard à part (rmxdR).
-// Les arbres sont dans js/87-robot-max-arbres.js (même mécanique, famille « arbres » inscrite dans RMXD.fams).
-// Le jeu ne change pas : les objets d'origine restent dans world (rx2Autos de js/89, les tests et js/59 les retrouvent),
-// seulement cachés (visible = false), et remis en quittant. Rien n'est ajouté à hitMeshes.
-// Chargement : lib/three-gltf.js à la demande, un fichier analysé une seule fois par session, dès que le maximum s'allume ;
-// pendant l'analyse, Math.random est prêté à un hasard à part pour les seuls appels venus de lib/three-gltf.js ; création des
-// instances dans styleCalme (js/57). Tant qu'un fichier n'est pas prêt, ou s'il échoue (errNote), les objets d'origine restent.
-// Les instances sont dans un groupe à part (RMXD.racine, dans scene, qui suit world.position : la rue défile vers le robot),
-// donc ni les styles (js/57, js/58) ni disposeWorld n'y touchent ; matériaux marqués userData.keep.
+/* ================= Robot au maximum : les vrais modèles de la rue, autos et mobilier (dossiers 141 et 149) ================= */
+// Seulement quand styleRobotMax() est vrai (style Ultra, ordi ou ?ultra=1, mode robot) et la Haute définition prête (js/58).
+// Les modèles bâtis par script Blender (docs/modeles-rue.md, docs/modeles-mobilier.md) habillent À L'ÉCRAN ce que le jeu pose :
+//   - autos (RMXD_REGL.autos) : chaque groupe userData.auto de buildWorld est caché et dessiné en berline ou camionnette
+//     teintée d'après sa couleur, ou en carcasse brûlée (épaves en feu, autos détruites par js/75-robot-choc.js). Le groupe
+//     du jeu reste la vérité : sa place, sa rotation et son aplatissement (écrasée, projetée, affaissée) sont recopiés quand
+//     ils changent. Niveau éloigné au-delà de RMXD_REGL.autos.loin ; phares la nuit.
+//   - mobilier (RMXD_REGL.mobilier) : bornes-fontaines et blocs de béton de js/87-robot-max-rue.js (leurs lots sont cachés,
+//     les places lues), barils des feux de la rue, et des objets ajoutés sur les trottoirs seulement (bennes, poubelles
+//     renversées, bancs, palettes, panneaux tordus, sacs de sable, barricades, tas de gravats). Les lampadaires, les feux de
+//     circulation et les cônes ne sont PAS remplacés : js/89-robot-max-fils.js les arrache et les botte. Rien d'ajouté ne
+//     ressemble à un objet cassable du jeu (barils et caisses de js/75 restent seuls).
+//   - le cœur commun (lots) sert aussi js/87-robot-max-immeubles.js et js/87-robot-max-arbres.js.
+// Lots : chaque maillage d'un nœud du modèle est une poignée mdlInstances (js/83-modeles.js), donc un appel de dessin par
+// matériau. Chargement par modele() : prêt commun du hasard (mdlAnalyserGlb), un fichier analysé une fois, libéré par le
+// module en quittant le maximum. Les objets d'origine restent dans world (cibles, chocs, js/59, js/89 les retrouvent),
+// seulement cachés (visible = false) et remis en quittant, en changeant de rue ou de niveau. Rien n'est ajouté à hitMeshes.
+// Niveaux de puissance (js/87-robot-max-puissance.js) : en « léger » (cell), autos et mobilier restent à l'ancien dessin
+// (aucun fichier chargé). Hasard : rmxdR (graine par rue) et hachage des positions ; création dans mdlCalme / styleCalme.
 
 const RMXD_REGL = {
-  on:true, autos:true, mobilier:true, arbres:true,        // interrupteurs par famille
-  loinAutos:28, derriere:14, lod:6,                        // niveau éloigné des autos (m), retirées derrière la caméra (m), une mise à jour aux 6 images
-  teinte:2.2, phares:1.4,                                  // peinture (multiplie la couleur d'origine, en linéaire), phares la nuit
-  lanterne:6, feuRouge:7, feuAutres:.25,                   // lampadaires la nuit, feux de circulation
-  env:1.25,                                                // reflets d'ambiance (× HD_REGL.env)
-  extras:{ benne:3, poubelle:6, banc:4, palette:6, caisse:5, panneau:4, sacs:3, barricade:2, baril:6, eventre:3, gravats:7 }
+  on:true,
+  autos:{ on:true, leger:false, loin:30, derriere:14 },     // niveau éloigné au-delà de loin (m) ; plus dessinées derrière la caméra
+  mobilier:{ on:true, leger:false },
+  arbres:{ on:true, leger:false },                          // utilisé par js/87-robot-max-arbres.js
+  teinte:2.2, phares:1.4,                                    // peinture des autos (en linéaire), phares la nuit
+  env:1.25,                                                  // reflets (× HD_REGL.env)
+  lod:6,                                                     // une mise à jour des niveaux éloignés toutes les 6 images
+  extras:{ benne:3, poubelle_renversee:5, banc:4, palette:5, panneau_tordu:4, sacs_sable:3, barricade:2, gravats:6 }
 };
-const RMXD = { racine:null, monde:null, fams:[], glb:{}, lib:null, file:Promise.resolve(), n:0, cam:new THREE.Vector3(), nuit:null };
+const RMXD = { racine:null, monde:null, fams:[], n:0, cam:new THREE.Vector3(), nuit:null, mats:[], ok:true };
 
 /* ---------- Hasard à part ---------- */
-let rmxdGr = 4141, rmxdGl = 7;
+let rmxdGr = 4141;
 const rmxdR = () => { rmxdGr = (rmxdGr * 16807) % 2147483647; return (rmxdGr - 1) / 2147483646; };
 const rmxdE = (a, b) => a + rmxdR() * (b - a);
-const rmxdHasard = () => { rmxdGl = (rmxdGl * 48271) % 2147483647; return (rmxdGl - 1) / 2147483646; }; // celui du chargeur
 const rmxdHache = (x, z) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
 
-/* ---------- Chargement des modèles ---------- */
-function rmxdVersion(){ const sc = document.querySelector('script[src*="87-robot-max-decor"]'), m = sc && /\?v=[0-9]+/.exec(sc.getAttribute('src')); return m ? m[0] : ''; }
-function rmxdLib(){
-  if (RMXD.lib) return RMXD.lib;
-  RMXD.lib = new Promise((ok, non) => {
-    if (THREE.GLTFLoader) return ok();
-    if (!document.querySelector('script[src*="three-gltf"]')){ // js/88 l'a peut-être déjà demandé : on attend le même
-      const sc = document.createElement('script'); sc.src = 'lib/three-gltf.js' + rmxdVersion();
-      sc.onerror = () => non(new Error('lib/three-gltf.js introuvable'));
-      document.head.appendChild(sc);
-    }
-    let n = 0; const att = () => { if (THREE.GLTFLoader) ok(); else if (++n > 300) non(new Error('lib/three-gltf.js : délai dépassé')); else setTimeout(att, 50); };
-    att();
-  });
-  return RMXD.lib;
-}
-// Analyse d'un fichier : Math.random prêté aux seuls appels venus du chargeur (identifiants des objets de Three.js).
-// Si un autre prêt est en cours (js/88), on attend qu'il soit fini. Le prêt se retire seul même si un autre l'a recouvert.
-function rmxdAnalyser(buf){
-  return new Promise((ok, non) => {
-    let essais = 0;
-    const go = () => {
-      if (String(Math.random).indexOf('three-gltf') >= 0 && ++essais < 100) return setTimeout(go, 100);
-      const R = Math.random; let fini = false;
-      const pret = function(){
-        if (fini){ if (Math.random === pret) Math.random = R; return R(); }
-        const st = new Error().stack || ''; return st.indexOf('three-gltf') >= 0 ? rmxdHasard() : R();
-      };
-      const fin = () => { fini = true; if (Math.random === pret) Math.random = R; };
-      Math.random = pret;
-      setTimeout(fin, 20000);
-      try { new THREE.GLTFLoader().parse(buf, '', g => { fin(); ok(g); }, e => { fin(); non(e); }); } catch (e) { fin(); non(e); }
-    };
-    go();
-  });
-}
-// Un fichier : chargé et analysé une seule fois par session (RMXD.glb[nom].etat : charge, pret, casse)
-function rmxdCharger(nom){
-  if (RMXD.glb[nom]) return RMXD.glb[nom].prom;
-  const G = RMXD.glb[nom] = { etat:'charge', gltf:null, prom:null };
-  G.prom = rmxdLib().then(() => fetch('modeles/' + nom + '.glb' + rmxdVersion()))
-    .then(r => { if (!r.ok) throw new Error('modeles/' + nom + '.glb : ' + r.status); return r.arrayBuffer(); })
-    .then(b => (RMXD.file = RMXD.file.then(() => rmxdAnalyser(b), () => rmxdAnalyser(b)))) // une analyse à la fois
-    .then(g => { rmxdPreparer(g); G.gltf = g; G.etat = 'pret'; })
-    .catch(e => { G.etat = 'casse'; errNote(e); });
-  return G.prom;
-}
-const rmxdPret = nom => RMXD.glb[nom] && RMXD.glb[nom].etat === 'pret' ? RMXD.glb[nom].gltf : null;
-const rmxdFini = nom => RMXD.glb[nom] && RMXD.glb[nom].etat !== 'charge';
-// Matériaux du modèle : gardés (keep) ; leurs couleurs sont en linéaire (glTF) et js/58 les passe en linéaire avant chaque
-// rendu : on les met donc en sRGB une fois. Reflets d'ambiance comme le reste du maximum.
-function rmxdPreparer(gltf){
-  gltf.scene.traverse(o => {
-    if (!o.isMesh) return;
-    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
-      if (m.userData.rmxd) return;
-      m.userData.rmxd = true; m.userData.keep = true;
-      if (m.color) m.color.convertLinearToSRGB();
-      if (m.emissive) m.emissive.convertLinearToSRGB();
-      m.envMapIntensity = (typeof HD_REGL !== 'undefined' ? HD_REGL.env : .55) * RMXD_REGL.env;
-    });
-  });
-}
-// Libère la mémoire de la carte graphique (les objets restent : une autre entrée au maximum les renvoie)
-function rmxdLiberer(gltf){
-  const vus = new Set();
-  gltf.scene.traverse(o => {
-    if (!o.isMesh) return;
-    o.geometry.dispose();
-    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
-      if (vus.has(m)) return; vus.add(m);
-      ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap'].forEach(k => { if (m[k] && !vus.has(m[k])){ vus.add(m[k]); m[k].dispose(); } });
-      m.dispose();
-    });
-  });
-}
-
-/* ---------- Outils de pose ---------- */
-const rmxdO = new THREE.Object3D(), rmxdM4 = new THREE.Matrix4(), rmxdV = new THREE.Vector3(), rmxdQ = new THREE.Quaternion(), rmxdS = new THREE.Vector3();
-function rmxdMat(x, y, z, ry, s, rx, rz){
-  rmxdO.position.set(x, y, z); rmxdO.rotation.set(rx || 0, ry || 0, rz || 0); rmxdO.scale.setScalar(s || 1); rmxdO.updateMatrix();
-  return rmxdO.matrix.clone();
-}
-// Les maillages d'un nœud du modèle (un par matériau)
-function rmxdMorceaux(gltf, nom){
-  const n = gltf && gltf.scene.getObjectByName(nom), out = [];
+/* ---------- Lots : un nœud d'un modèle, un mdlInstances par maillage (donc par matériau) ---------- */
+// opt : ombres(mat) (vrai par défaut sauf transparent), teinte(mat) (couleur d'instance), prep(part) (matériau à soi, etc.),
+//   double : nom du matériau dont on veut deux parts, allumée et éteinte (vitres des immeubles), eteinte(mat) rend la copie
+function rmxdNoeud(nom, noeud){
+  const g = typeof mdlDeja === 'function' ? mdlDeja(nom) : null, n = g && g.scene.getObjectByName(noeud), out = [];
   if (n) n.traverse(o => { if (o.isMesh) out.push(o); });
   return out;
 }
-function rmxdInstances(F, geo, mat, n, ombre){
-  const im = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
-  im.castShadow = ombre !== false; im.receiveShadow = true; im.frustumCulled = false; // count : posé par le lot (setColorAt a besoin du nombre plein)
-  RMXD.racine.add(im); F.ims.push(im); return im;
-}
-// Lot simple : un objet du modèle posé par des matrices (un InstancedMesh par matériau)
-function rmxdLot(F, gltf, nom, mats, geos){
-  if (!mats.length) return;
-  const ms = rmxdMorceaux(gltf, nom);
-  ms.forEach((m, k) => {
-    const im = rmxdInstances(F, geos ? geos[k] : m.geometry, m.material, mats.length, !m.material.transparent);
-    mats.forEach((M, i) => im.setMatrixAt(i, M)); im.count = mats.length; im.instanceMatrix.needsUpdate = true;
+function rmxdLotCreer(F, cle, nom, noeud, cap, opt){
+  const L = { cle, nom, noeud, cap, parts:[], pret:false, casse:false, n:0 };
+  F.lots.set(cle, L);
+  const ms = rmxdNoeud(nom, noeud);
+  if (!ms.length){ L.casse = true; return L; }
+  const demandes = [];
+  ms.forEach(m => {
+    const mat = m.material, ombre = opt.ombres ? opt.ombres(mat) : !mat.transparent;
+    const deux = opt.double && mat.name === opt.double;
+    [deux ? true : null, deux ? false : undefined].forEach(allume => {
+      if (allume === undefined) return;
+      demandes.push(mdlInstances(nom, RMXD.racine, cap, { maillages:[m.name], ombres:ombre }).then(h => {
+        if (!h) return null;
+        const part = { h, mesh:h.meshes[0], mat, nomMat:mat.name, teinte:!!(opt.teinte && opt.teinte(mat)), allume };
+        part.mesh.name = 'rmxd:' + noeud + ':' + mat.name;
+        if (allume === false && opt.eteinte) part.mesh.material = opt.eteinte(mat);
+        if (opt.prep) opt.prep(part);
+        return part;
+      }));
+    });
   });
-}
-// Lot à deux niveaux (proche, éloigné), refait selon la distance à la caméra : items { x, z, ry, s, col }
-function rmxdLotLod(F, gltf, nom, nomLoin, items, opt){
-  if (!items.length) return null;
-  const L = { proche:[], loin:[], items, loinD:opt.loin, teinte:opt.teinte };
-  [[nom, L.proche], [nomLoin, L.loin]].forEach(([n, liste]) => rmxdMorceaux(gltf, n).forEach(m => {
-    const im = rmxdInstances(F, m.geometry, m.material, items.length, !m.material.transparent);
-    if (opt.teinte && opt.teinte(m.material)) items.forEach((it, i) => im.setColorAt(i, it.col)); // crée la couleur par instance
-    if (opt.prep) opt.prep(im, m.material);
-    liste.push(im);
-  }));
-  F.lods.push(L); rmxdLodMaj(L);
+  L.prom = Promise.all(demandes).then(parts => {
+    if (F.lots.get(cle) !== L){ parts.forEach(p => { if (p) p.h.liberer(); }); return; }  // retiré entre-temps
+    if (parts.some(p => !p)){ parts.forEach(p => { if (p) p.h.liberer(); }); L.casse = true; return; }
+    L.parts = parts; L.pret = true;
+  }).catch(e => { errNote(e); L.casse = true; });
   return L;
 }
-function rmxdLodMaj(L){
-  if (!world) return;
-  camera.getWorldPosition(RMXD.cam);
-  const wz = world.position.z, wx = world.position.x;
-  let np = 0, nl = 0;
-  L.items.forEach(it => {
-    const dz = it.z + wz - RMXD.cam.z, dx = it.x + wx - RMXD.cam.x;
-    if (dz > RMXD_REGL.derriere) return; // derrière le robot : plus dessiné
-    if (!it.M) it.M = rmxdMat(it.x, it.y || 0, it.z, it.ry, it.s);
-    const proche = dx * dx + dz * dz < L.loinD * L.loinD || !L.loin.length;
-    const liste = proche ? L.proche : L.loin, i = proche ? np++ : nl++;
-    liste.forEach(im => { im.setMatrixAt(i, it.M); if (im.instanceColor) im.setColorAt(i, it.col); });
+function rmxdLotLiberer(L){
+  L.parts.forEach(p => {
+    try { p.h.liberer(); } catch (e) { errNote(e); }
+    const m = p.mesh.material, i = RMXD.mats.indexOf(m); if (i >= 0){ RMXD.mats.splice(i, 1); m.dispose(); }   // copie à soi
   });
-  [[L.proche, np], [L.loin, nl]].forEach(([liste, n]) => liste.forEach(im => {
-    im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-  }));
+  L.parts = []; L.pret = false;
 }
-// Cacher un objet d'origine (remis en quittant), mettre une instance d'un lot d'origine à zéro (remise en quittant)
+// Demande des lots d'au moins n places : vrai quand tous sont prêts (ou cassés : on fait sans eux)
+function rmxdLots(F, besoins){
+  let pret = true;
+  besoins.forEach(b => {
+    let L = F.lots.get(b.cle);
+    if (L && L.pret && L.parts.some(p => p.h.libre)){ rmxdLotLiberer(L); F.lots.delete(b.cle); L = null; }   // libéré par le module
+    if (L && (L.pret || !L.casse) && L.cap < b.n){ rmxdLotLiberer(L); F.lots.delete(b.cle); L = null; }       // trop petit : refait plus grand
+    if (!L) L = rmxdLotCreer(F, b.cle, b.nom, b.noeud, Math.max(4, Math.ceil(b.n * 1.25)), b.opt || {});
+    if (!L.pret && !L.casse) pret = false;
+  });
+  return pret;
+}
+function rmxdLotVider(L){ if (L && L.pret){ L.parts.forEach(p => p.h.vider()); L.n = 0; } }
+// Une instance de plus dans le lot : matrice, couleur d'instance (pour les parts teintées ; couleur2 pour celles marquées
+// p.couleur2, le bardage des maisons), allumée ou non
+function rmxdLotPoser(L, m4, couleur, allume, couleur2){
+  if (!L || !L.pret || L.n >= L.cap) return false;
+  L.parts.forEach(p => {
+    if (p.allume !== null && p.allume !== !!allume) return;
+    const id = p.h.ajouter(); if (id < 0) return;
+    p.h.matrice(id, m4);
+    const c = p.couleur2 && couleur2 ? couleur2 : couleur;
+    if (p.teinte && c) p.h.teinter(id, c);
+  });
+  L.n++;
+  return true;
+}
+
+/* ---------- Matériaux à soi (copies des matériaux du modèle, libérées par nous) ---------- */
+function rmxdCopie(mat, nom){
+  const c = mat.clone(); c.name = nom || mat.name; c.userData = { keep:true, rmxd:true };
+  RMXD.mats.push(c); return c;
+}
+function rmxdCopiesLiberer(){ RMXD.mats.forEach(m => m.dispose()); RMXD.mats = []; }
+
+/* ---------- Outils de pose ---------- */
+const rmxdO = new THREE.Object3D(), rmxdM4 = new THREE.Matrix4(), rmxdV = new THREE.Vector3(), rmxdQ = new THREE.Quaternion(), rmxdS = new THREE.Vector3();
+function rmxdMat(x, y, z, ry, s, rx, rz, sortie){
+  rmxdO.position.set(x, y, z); rmxdO.rotation.set(rx || 0, ry || 0, rz || 0); rmxdO.scale.setScalar(s || 1); rmxdO.updateMatrix();
+  return (sortie || new THREE.Matrix4()).copy(rmxdO.matrix);
+}
+// Cacher un objet d'origine (remis en quittant)
 function rmxdCacher(F, o){ if (o && o.visible){ o.visible = false; F.caches.push(o); } }
-const rmxdZeroM = new THREE.Matrix4().makeScale(0, 0, 0);
-function rmxdZero(F, im, i){ const m = new THREE.Matrix4(); im.getMatrixAt(i, m); F.zeros.push([im, i, m]); im.setMatrixAt(i, rmxdZeroM); im.instanceMatrix.needsUpdate = true; }
 
 /* ---------- Familles ---------- */
-// Une famille : { nom, glbs, veut(), poser(F) (rend false pour réessayer plus tard), cle() (refaire si elle change), image(F, dt) }
-function rmxdFamille(f){ RMXD.fams.push(Object.assign({ fait:false, casse:false, ims:[], lods:[], caches:[], zeros:[], geos:[], mats:[], monde:null, k:null, cle:() => null }, f)); }
+// { nom, glbs, veut(), poser(F) (rend false : réessayer à l'image suivante), cle(), image(F, dt), retirer(F) }
+function rmxdFamille(f){ RMXD.fams.push(Object.assign({ fait:false, casse:false, lots:new Map(), caches:[], monde:null, k:null, cle:() => null }, f)); }
+// Rue suivante : instances vidées, objets d'origine remontrés ; les lots restent (réserves de taille fixe)
+function rmxdFamVider(F){
+  F.lots.forEach(rmxdLotVider);
+  F.caches.forEach(o => { o.visible = true; }); F.caches = [];
+  if (F.vider) F.vider(F);
+  F.fait = false; F.monde = null; F.k = null;
+}
 function rmxdFamRetirer(F){
-  F.ims.forEach(im => { if (im.parent) im.parent.remove(im); im.dispose(); });
-  F.caches.forEach(o => { o.visible = true; });
-  F.zeros.forEach(([im, i, m]) => { im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; });
-  F.geos.forEach(g => g.dispose()); F.mats.forEach(m => m.dispose());
-  F.ims = []; F.lods = []; F.caches = []; F.zeros = []; F.geos = []; F.mats = []; F.fait = false; F.monde = null; F.k = null;
+  rmxdFamVider(F);
+  F.lots.forEach(rmxdLotLiberer); F.lots.clear();
   if (F.retirer) F.retirer(F);
 }
 function rmxdRetirer(){
-  RMXD.fams.forEach(F => { if (F.fait || F.ims.length || F.caches.length) rmxdFamRetirer(F); F.casse = false; });
-  if (RMXD.racine){ if (RMXD.racine.parent) RMXD.racine.parent.remove(RMXD.racine); RMXD.racine = null;
-    Object.keys(RMXD.glb).forEach(k => { const G = RMXD.glb[k]; if (G.gltf) rmxdLiberer(G.gltf); }); }
+  RMXD.fams.forEach(F => { rmxdFamRetirer(F); F.casse = false; });
+  if (RMXD.racine){ if (RMXD.racine.parent) RMXD.racine.parent.remove(RMXD.racine); RMXD.racine = null; }
+  rmxdCopiesLiberer();
   RMXD.monde = null; RMXD.nuit = null;
 }
-const rmxdVeut = () => RMXD_REGL.on && typeof styleRobotMax === 'function' && styleRobotMax() && typeof HD !== 'undefined' && HD.pret && !HD.casse && STY.orig.length > 0 && !!world;
+const rmxdNiveau = () => typeof rmxPuissNiveau === 'function' && typeof rmxPuissOn === 'function' && rmxPuissOn() ? rmxPuissNiveau() : 'complet';
+// Une partie est voulue à ce niveau ? (en léger, seulement si son réglage leger est vrai)
+const rmxdPartie = R => !!R && R.on && (rmxdNiveau() !== 'leger' || R.leger);
+const rmxdVeut = () => RMXD_REGL.on && typeof styleRobotMax === 'function' && styleRobotMax() && typeof HD !== 'undefined' && HD.pret && !HD.casse
+  && STY.orig.length > 0 && !!world && typeof mdlInstances === 'function';
 // La nuit : lampadaires allumés (js/58) ou brume très sombre
 function rmxdNuit(){
   if (typeof styleHDNuitVeut === 'function' && styleHDNuitVeut()) return true;
   const c = scene.fog && scene.fog.color; return !!c && c.r + c.g + c.b < .25;
 }
 function rmxdImage(dt){
-  const max = RMXD_REGL.on && typeof styleRobotMax === 'function' && styleRobotMax();
-  if (max) RMXD.fams.forEach(F => { if (F.veut()) F.glbs.forEach(rmxdCharger); }); // dès que le maximum s'allume
   if (!rmxdVeut()){ if (RMXD.racine || RMXD.monde) rmxdRetirer(); return; }
   if (!RMXD.racine){ styleCalme(() => { RMXD.racine = new THREE.Group(); RMXD.racine.name = 'rmxd'; }); scene.add(RMXD.racine); }
   const R = RMXD.racine; R.position.copy(world.position); R.quaternion.copy(world.quaternion); R.scale.copy(world.scale);
-  if (RMXD.monde !== world){ RMXD.fams.forEach(F => { if (F.fait || F.ims.length) rmxdFamRetirer(F); F.casse = false; }); RMXD.monde = world; RMXD.nuit = null; }
+  if (RMXD.monde !== world){ RMXD.fams.forEach(F => { rmxdFamVider(F); F.casse = false; }); RMXD.monde = world; RMXD.nuit = null; }
   const lod = ++RMXD.n % RMXD_REGL.lod === 0;
   RMXD.fams.forEach(F => {
-    if (!F.veut()){ if (F.fait) rmxdFamRetirer(F); return; }
-    if (F.fait && F.cle() !== F.k) rmxdFamRetirer(F);
-    if (!F.fait && !F.casse && F.glbs.every(rmxdFini)){
-      try { styleCalme(() => { if (F.poser(F) !== false){ F.fait = true; F.monde = world; F.k = F.cle(); } else rmxdFamRetirer(F); }); }
-      catch (e) { errNote(e); rmxdFamRetirer(F); F.casse = true; }
+    if (!F.veut()){ if (F.fait || F.lots.size) rmxdFamRetirer(F); return; }
+    if (F.fait && F.cle() !== F.k) rmxdFamVider(F);
+    if (!F.fait && !F.casse){
+      let tous = true;
+      F.glbs.forEach(n => { if (!mdlDeja(n)){ tous = false; modele(n); } });   // chargé à la demande (repli : l'ancien dessin)
+      if (tous){
+        try { styleCalme(() => { if (F.poser(F) !== false){ F.fait = true; F.monde = world; F.k = F.cle(); } else rmxdFamVider(F); }); }
+        catch (e) { errNote(e); rmxdFamRetirer(F); F.casse = true; }
+      }
     }
     if (!F.fait) return;
-    if (lod) F.lods.forEach(rmxdLodMaj);
-    if (F.image) F.image(F, dt);
+    if (F.image) F.image(F, dt, lod);
   });
   const nuit = rmxdNuit();
-  if (nuit !== RMXD.nuit){ RMXD.nuit = nuit; rmxdLumieres(nuit); }
+  if (nuit !== RMXD.nuit){ RMXD.nuit = nuit; RMXD.fams.forEach(F => { if (F.fait && F.lumiere) F.lumiere(F, nuit); }); }
 }
-// Phares des autos, lanternes des lampadaires (émissifs : l'éclat les prend)
-function rmxdLumieres(nuit){
-  ['auto', 'camionnette'].forEach(n => { const g = rmxdPret(n); rmxdMorceaux(g, 'auto').concat(rmxdMorceaux(g, 'auto_loin')).forEach(m => {
-    const mt = m.material; if (!/^phares/.test(mt.name)) return;
-    if (mt.emissiveMap !== mt.map){ mt.emissiveMap = mt.map; mt.needsUpdate = true; }
-    mt.emissive.setRGB(1, 1, 1); mt.emissiveIntensity = nuit ? RMXD_REGL.phares : 0;
-  }); });
-  const g = rmxdPret('mobilier'), L = STY.L || {};
-  rmxdMorceaux(g, 'lampadaire').forEach(m => { const mt = m.material; if (mt.name !== 'lanterne_verre') return;
-    if (!mt.emissiveMap) mt.emissiveMap = mt.map; mt.emissive.setRGB(1, 1, 1); mt.emissiveIntensity = nuit || L.lampGlow ? RMXD_REGL.lanterne : 0; mt.needsUpdate = true; });
-  rmxdMorceaux(g, 'feu_circulation').forEach(m => { const mt = m.material; if (!/^feu_/.test(mt.name)) return;
-    if (!mt.emissiveMap) mt.emissiveMap = mt.map; mt.emissive.setRGB(1, 1, 1); mt.emissiveIntensity = mt.name === 'feu_rouge' ? RMXD_REGL.feuRouge : RMXD_REGL.feuAutres; mt.needsUpdate = true; });
+// Tout ce qu'une famille voulue attend encore (pour les captures et les tests)
+function rmxdPret(){
+  if (!rmxdVeut()) return true;
+  return RMXD.fams.every(F => !F.veut() || F.fait || F.casse || F.glbs.some(n => { const e = typeof MDL === 'object' && MDL.cache.get(n); return e && e.casse; }));
 }
 
 /* ---------- Autos ---------- */
 // Peinture seulement là où la texture est grise (docs/modeles-rue.md, teinter) : la rouille et la saleté gardent leur couleur
 function rmxdTeinter(mat){
-  if (mat.userData.rmxdTeinte) return; mat.userData.rmxdTeinte = true;
   mat.onBeforeCompile = function(sh){
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <map_fragment>', [
@@ -265,25 +216,71 @@ function rmxdPeinture(hex){
   c.setHSL(rmxdHsl.h, Math.min(1, rmxdHsl.s * 1.2 + .05), Math.max(.2, Math.min(.5, .14 + rmxdHsl.l * 1.1)));
   return c.convertSRGBToLinear().multiplyScalar(RMXD_REGL.teinte);
 }
+const RMXD_AUTOS = [['auto', 'auto'], ['camionnette', 'camionnette'], ['brulee', 'auto-brulee']];
+function rmxdAutoPrep(part){
+  const m = part.mat;
+  if (/^carrosserie$/.test(m.name)){ part.mesh.material = rmxdCopie(m); rmxdTeinter(part.mesh.material); }
+  else if (m.transparent){ part.mesh.material = rmxdCopie(m); part.mesh.material.depthWrite = false; }
+  else if (/^phares/.test(m.name)){ const c = rmxdCopie(m); c.emissiveMap = c.map; c.emissive.setRGB(1, 1, 1); c.emissiveIntensity = 0; part.mesh.material = c; part.phares = true; }
+}
 function rmxdAutos(F){
-  const A = rmxdPret('auto'); if (!A) return false;
-  const B = rmxdPret('auto-brulee'), C = rmxdPret('camionnette'), sortes = { auto:[], camionnette:[], brulee:[] };
-  const gs = []; world.traverse(o => { if (o.userData && o.userData.auto && o.visible) gs.push(o); });
+  const gs = world.children.filter(g => g.userData && g.userData.auto && g.isGroup && g.visible), n = Math.max(4, gs.length);
+  const besoins = [];
+  RMXD_AUTOS.forEach(([s, glb]) => ['auto', 'auto_loin'].forEach(nd => besoins.push({ cle:s + ':' + nd, nom:glb, noeud:nd, n,
+    opt:{ teinte:m => m.name === 'carrosserie', prep:rmxdAutoPrep, ombres:m => !m.transparent && !/^phares/.test(m.name) } })));
+  if (!rmxdLots(F, besoins)) return false;
+  if (!F.lots.get('auto:auto').pret) return false;   // la berline sert de repli : sans elle, les boîtes restent
+  F.autos = [];
   gs.forEach(g => {
-    const brule = !!g.userData.auto.burnt, x = g.position.x, z = g.position.z;
-    const sorte = brule ? (B ? 'brulee' : null) : (C && rmxdHache(x, z) < .35 ? 'camionnette' : 'auto');
-    if (!sorte) return; // brûlée sans son modèle : la boîte reste
-    sortes[sorte].push({ x, z, ry:g.rotation.y, col:rmxdPeinture(rmxdCouleurOrig(g.children[0])) });
+    const camion = !g.userData.auto.burnt && rmxdHache(g.position.x, g.position.z) < .35;
+    F.autos.push({ g, sy:g.scale.y || 1, sorte:camion ? 'camionnette' : 'auto', col:rmxdPeinture(rmxdCouleurOrig(g.children[0])), loin:false, derriere:false, etat:'' });
     rmxdCacher(F, g);
   });
-  const opt = { loin:RMXD_REGL.loinAutos, teinte:m => m.name === 'carrosserie' };
-  const prep = (im, m) => { if (m.name === 'carrosserie') rmxdTeinter(m); if (m.transparent) m.depthWrite = false; };
-  rmxdLotLod(F, A, 'auto', 'auto_loin', sortes.auto, Object.assign({ prep }, opt));
-  if (C) rmxdLotLod(F, C, 'auto', 'auto_loin', sortes.camionnette, Object.assign({ prep }, opt));
-  if (B) rmxdLotLod(F, B, 'auto', 'auto_loin', sortes.brulee, { loin:RMXD_REGL.loinAutos });
+  F.sig = NaN;
+  rmxdAutosMaj(F, true);
   RMXD.nuit = null; // phares à rallumer
 }
-rmxdFamille({ nom:'autos', glbs:['auto', 'auto-brulee', 'camionnette'], veut:() => RMXD_REGL.autos, poser:rmxdAutos });
+// État d'une auto (js/75-robot-choc.js) : détruite par les tirs, elle devient une carcasse brûlée
+function rmxdAutoEtat(g){
+  if (typeof RCH !== 'object' || !RCH.autos) return '';
+  for (let i = 0; i < RCH.autos.length; i++) if (RCH.autos[i].g === g) return RCH.autos[i].etat;
+  return '';
+}
+const rmxdAQ = new THREE.Quaternion(), rmxdAS = new THREE.Vector3(), rmxdAM = new THREE.Matrix4();
+// Recopie places et états (seulement quand quelque chose a changé, ou les niveaux éloignés toutes les RMXD_REGL.lod images)
+function rmxdAutosMaj(F, lod){
+  if (!F.autos) return;
+  const R = RMXD_REGL.autos; camera.getWorldPosition(RMXD.cam);
+  const wx = world.position.x, wz = world.position.z;
+  let sig = 0;
+  F.autos.forEach((a, i) => {
+    const g = a.g, e = rmxdAutoEtat(g);
+    if (lod){ const dz = g.position.z + wz - RMXD.cam.z, dx = g.position.x + wx - RMXD.cam.x; a.loin = dx * dx + dz * dz > R.loin * R.loin; a.derriere = dz > R.derriere; }
+    a.etat = e;
+    sig += (i + 1) * (g.position.x * 3.1 + g.position.z * 1.7 + g.rotation.x * 5 + g.rotation.y * 7 + g.rotation.z * 11 + g.scale.y * 13
+      + (a.loin ? 17 : 0) + (a.derriere ? 19 : 0) + (e === 'detruite' ? 23 : 0));
+  });
+  if (sig === F.sig) return;
+  F.sig = sig;
+  RMXD_AUTOS.forEach(([s]) => { rmxdLotVider(F.lots.get(s + ':auto')); rmxdLotVider(F.lots.get(s + ':auto_loin')); });
+  F.autos.forEach(a => {
+    if (a.derriere) return;
+    const g = a.g, brule = g.userData.auto.burnt || a.etat === 'detruite';
+    let s = brule ? 'brulee' : a.sorte;
+    let L = F.lots.get(s + (a.loin ? ':auto_loin' : ':auto'));
+    if (!L || !L.pret){ s = 'auto'; L = F.lots.get(s + (a.loin ? ':auto_loin' : ':auto')); }   // fichier absent : la berline
+    // Aplatissement du jeu (0,35 écrasée à 1 intacte) adouci : un modèle aplati à 35 % ne se lit plus comme une auto
+    const r = g.scale.y / Math.max(.01, a.sy), ky = clamp(.2 + .8 * r, .45, 1) * (brule && a.etat === 'detruite' ? .9 : 1);
+    rmxdAQ.setFromEuler(g.rotation); rmxdAS.set(g.scale.x, ky, g.scale.z);
+    rmxdAM.compose(g.position, rmxdAQ, rmxdAS);
+    rmxdLotPoser(L, rmxdAM, brule ? null : a.col, false);
+  });
+}
+function rmxdAutosLumiere(F, nuit){
+  F.lots.forEach(L => L.parts.forEach(p => { if (p.phares) p.mesh.material.emissiveIntensity = nuit ? RMXD_REGL.phares : 0; }));
+}
+rmxdFamille({ nom:'autos', glbs:['auto', 'auto-brulee', 'camionnette'], veut:() => rmxdPartie(RMXD_REGL.autos), poser:rmxdAutos,
+  image:(F, dt, lod) => rmxdAutosMaj(F, lod), lumiere:rmxdAutosLumiere, vider:F => { F.autos = null; } });
 
 /* ---------- Mobilier ---------- */
 const rmxdPres = (a, b, e) => Math.abs(a - b) < (e || .02);
@@ -292,105 +289,81 @@ function rmxdFusionne(x, y, z){
   let r = null; world.children.forEach(o => { if (!r && o.isMesh && o.userData.fusion && rmxdPres(o.position.x, x) && rmxdPres(o.position.y, y) && rmxdPres(o.position.z, z)) r = o; });
   return r;
 }
-// Les lots de js/87-robot-max-rue.js, reconnus par leur forme
+// Les lots de js/87-robot-max-rue.js, reconnus par leur forme : bornes-fontaines et blocs de béton
 function rmxdRueLots(){
-  const out = { cone:null, borne:null, bloc:null, rouge:null, boites:[] };
+  const out = { borne:null, bloc:null };
   if (typeof RMXR !== 'object' || !RMXR.objets) return out;
   RMXR.objets.forEach(o => {
     if (!o.isInstancedMesh || !o.geometry) return;
     const g = o.geometry, p = g.parameters || {};
-    if (g.type === 'ConeGeometry' && rmxdPres(p.radius, .2) && rmxdPres(p.height, .72)) out.cone = o;
-    else if (g.type === 'CylinderGeometry' && rmxdPres(p.radiusTop, .16) && rmxdPres(p.radiusBottom, .2) && rmxdPres(p.height, 1.1)) out.borne = o;
+    if (g.type === 'CylinderGeometry' && rmxdPres(p.radiusTop, .16) && rmxdPres(p.radiusBottom, .2) && rmxdPres(p.height, 1.1)) out.borne = o;
     else if (g.type === 'ExtrudeGeometry') out.bloc = o;
-    else if (g.type === 'CircleGeometry' && rmxdPres(p.radius, .14)) out.rouge = o;
-    else if (g.type === 'BoxGeometry') out.boites.push(o);
   });
   return out;
 }
-function rmxdLire(im, i){ im.getMatrixAt(i, rmxdM4); rmxdM4.decompose(rmxdV, rmxdQ, rmxdS); return rmxdM4; }
-function rmxdMiroir(F, geos){ // copie en miroir (x = -1), faces remises dans le bon sens
-  return geos.map(g0 => {
-    const g = g0.clone(); g.scale(-1, 1, 1);
-    if (g.index){ const a = g.index.array; for (let i = 0; i < a.length; i += 3){ const t = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = t; } }
-    F.geos.push(g); return g;
-  });
-}
+const RMXD_MOB = ['borne_fontaine', 'bloc_beton', 'bloc_beton_casse', 'baril', 'benne', 'poubelle_renversee', 'banc', 'palette', 'panneau_tordu',
+  'sacs_sable', 'barricade', 'gravats_briques', 'gravats_beton', 'gravats_ferraille'];
 function rmxdMobilier(F){
-  const G = rmxdPret('mobilier'); if (!G) return false;
   const L = STY.L || {}, R = typeof RMXR === 'object' ? RMXR : null;
   // La rue chargée de js/87 se bâtit 0,25 s après la rue : on l'attend (si elle doit venir)
   if (R && typeof rmxrVeut === 'function' && rmxrVeut() && R.monde !== world) return false;
-  const pris = []; // places prises (autos, lampadaires, feux, barils) : les objets ajoutés les évitent
-  world.traverse(o => { if (o.userData && o.userData.auto) pris.push([o.position.x, o.position.z, 3.4]); });
+  const E = RMXD_REGL.extras;
+  const pose = {}; RMXD_MOB.forEach(n => { pose[n] = []; });
+  const pris = []; // places prises (autos, lampadaires, feux, arbres, barils) : les objets ajoutés les évitent
+  world.children.forEach(o => { if (o.userData && o.userData.auto) pris.push([o.position.x, o.position.z, 3.4]); });
+  (world.userData.tetes || []).forEach(t => pris.push([Math.sign(t[0]) * 14, t[2], 1]));
+  if (typeof TREES !== 'undefined') TREES.forEach(t => pris.push([t.x, t.z, 1.6]));
+  if (typeof RCH === 'object') (RCH.barils || []).concat(RCH.caisses || []).forEach(b => { const x = b.x !== undefined ? b.x : b.lx, z = b.z !== undefined ? b.z : b.lz; if (x !== undefined) pris.push([x, z, 1.2]); });
   const libre = (x, z, r) => pris.every(p => (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z) > (p[2] + r) * (p[2] + r));
-  // Lampadaires (fusionnés : mâts et bras, têtes)
-  const T = world.userData.tetes || [];
-  if (T.length){
-    const mat = rmxdFusionne(-14, 3.5, T[0][2]), tete = rmxdFusionne(T[0][0], T[0][1], T[0][2]);
-    if (mat && tete){
-      rmxdCacher(F, mat); rmxdCacher(F, tete);
-      rmxdLot(F, G, 'lampadaire', T.map(t => { const sd = Math.sign(t[0]) || 1; pris.push([t[0] + sd * 1.3, t[2], .6]); return rmxdMat(t[0] + sd * 1.3, 0, t[2], sd > 0 ? Math.PI : 0); }));
-    }
-  }
   // Barils des feux de la rue (boîtes fusionnées)
   const barils = (L.fires || []).filter(f => !f[4]);
   if (barils.length){
     const b = rmxdFusionne(barils[0][0], .5, barils[0][2]);
     if (b && b.geometry && b.geometry.attributes.position.count === 36 * barils.length){
       rmxdCacher(F, b);
-      rmxdLot(F, G, 'baril', barils.map(f => { pris.push([f[0], f[2], .6]); return rmxdMat(f[0], 0, f[2], rmxdHache(f[0], f[2]) * 6.28); }));
+      barils.forEach(f => { pris.push([f[0], f[2], .8]); pose.baril.push(rmxdMat(f[0], 0, f[2], rmxdHache(f[0], f[2]) * 6.28)); });
     }
   }
-  // Les formes simples de js/87-robot-max-rue.js
-  const U = rmxdRueLots(), cones = [], bornes = [], blocs = [], casses = [], feux = [], feuxM = [];
-  const T0 = new THREE.Matrix4();
-  if (U.cone){ rmxdCacher(F, U.cone); for (let i = 0; i < U.cone.count; i++){ const M = rmxdLire(U.cone, i).clone(), couche = Math.abs(M.elements[5]) < .5;
-    M.multiply(T0.makeTranslation(0, -.36, 0)); if (couche) M.elements[13] += .07; cones.push(M); } }
-  if (U.borne){ rmxdCacher(F, U.borne); for (let i = 0; i < U.borne.count; i++) bornes.push(rmxdLire(U.borne, i).clone().multiply(T0.makeTranslation(0, -.55, 0))); }
-  if (U.bloc){ rmxdCacher(F, U.bloc); for (let i = 0; i < U.bloc.count; i++){ const M = rmxdLire(U.bloc, i).clone(); (rmxdHache(rmxdV.x, rmxdV.z) < .25 ? casses : blocs).push(M); } }
-  // Feux de circulation : poteau (0,22 x 7,2 à y 3,6), bras (8,4 à y 7,1), boîtiers (0,45 x 1,4 à y 6,3) mis à zéro ; lumières rouges cachées
-  U.boites.forEach(im => { for (let i = 0; i < im.count; i++){
-    rmxdLire(im, i); const x = rmxdV.x, y = rmxdV.y, z = rmxdV.z, s = rmxdS;
-    if (rmxdPres(s.x, .22) && rmxdPres(s.y, 7.2) && rmxdPres(y, 3.6)){ rmxdZero(F, im, i); (x > 0 ? feuxM : feux).push(rmxdMat(x, 0, z, 0)); pris.push([x, z, 1]); }
-    else if ((rmxdPres(s.x, 8.4) && rmxdPres(y, 7.1)) || (rmxdPres(s.x, .45) && rmxdPres(s.y, 1.4) && rmxdPres(y, 6.3))) rmxdZero(F, im, i);
-  } });
-  if (U.rouge && (feux.length || feuxM.length)) rmxdCacher(F, U.rouge);
-  rmxdLot(F, G, 'cone', cones); rmxdLot(F, G, 'borne_fontaine', bornes); rmxdLot(F, G, 'bloc_beton', blocs); rmxdLot(F, G, 'bloc_beton_casse', casses);
-  rmxdLot(F, G, 'feu_circulation', feux);
-  if (feuxM.length){ const ms = rmxdMorceaux(G, 'feu_circulation'); if (!F.miroir) F.miroir = rmxdMiroir(F, ms.map(m => m.geometry)); rmxdLot(F, G, 'feu_circulation', feuxM, F.miroir); }
-  // Objets ajoutés, semés par un hasard à part (même rue = mêmes objets)
+  // Bornes et blocs de js/87-robot-max-rue.js (leur nombre suit déjà le niveau de puissance)
+  const U = rmxdRueLots();
+  if (U.borne){ rmxdCacher(F, U.borne); for (let i = 0; i < U.borne.count; i++){ U.borne.getMatrixAt(i, rmxdM4); rmxdM4.decompose(rmxdV, rmxdQ, rmxdS);
+    pris.push([rmxdV.x, rmxdV.z, .6]); pose.borne_fontaine.push(rmxdMat(rmxdV.x, Math.abs(rmxdV.x) > 13 ? .2 : 0, rmxdV.z, rmxdHache(rmxdV.x, rmxdV.z) * 6.28)); } }
+  if (U.bloc){ rmxdCacher(F, U.bloc); for (let i = 0; i < U.bloc.count; i++){ U.bloc.getMatrixAt(i, rmxdM4); rmxdM4.decompose(rmxdV, rmxdQ, rmxdS);
+    pose[rmxdHache(rmxdV.x, rmxdV.z) < .25 ? 'bloc_beton_casse' : 'bloc_beton'].push(rmxdM4.clone()); } }   // même sens : la longueur sur x
+  // Objets ajoutés sur les trottoirs (|x| de 13,4 à 18,5 ; dessus du trottoir à 0,2 m), semés par un hasard à part (même rue = mêmes objets)
   rmxdGr = 31 + (L.id || '').length * 4243 + (typeof MECH === 'object' ? (MECH.street || 0) * 17 : 0);
-  const E = RMXD_REGL.extras, place = {};
-  const semer = (nom, n, fx, rayon, rot) => {
-    const out = place[nom] || (place[nom] = []);
-    for (let k = 0; k < n; k++) for (let essai = 0; essai < 8; essai++){
-      const sd = rmxdR() < .5 ? -1 : 1, p = fx(sd), z = rmxdE(-166, -16);
-      if (!libre(p, z, rayon)) continue;
-      pris.push([p, z, rayon]); out.push(rmxdMat(p, 0, z, rot(sd), rmxdE(.92, 1.08))); break;
+  const maisons = L.style === 'houses', port = L.style === 'port';
+  const xMax = port ? 15.2 : maisons ? 18.4 : 18.2;
+  const semer = (nom, n, rayon, prs, rot) => {
+    for (let k = 0; k < n; k++) for (let essai = 0; essai < 10; essai++){
+      const sd = rmxdR() < .5 ? -1 : 1, x = sd * rmxdE(prs ? 13.6 : 14.6, prs ? 14.4 : xMax), z = rmxdE(-168, -16);
+      if (!libre(x, z, rayon)) continue;
+      pris.push([x, z, rayon]); pose[nom].push(rmxdMat(x, .2, z, rot(sd), rmxdE(.92, 1.08))); break;
     }
   };
-  const trottoir = sd => sd * rmxdE(13.4, 14.6), bord = sd => sd * rmxdE(9.5, 12.4), rue = () => rmxdE(-9, 9);
-  semer('benne', E.benne, sd => sd * 14.4, 1.3, sd => sd * Math.PI / 2 + rmxdE(-.08, .08));
-  semer('poubelle_renversee', E.poubelle, bord, .9, () => rmxdR() * 6.28);
-  semer('banc', E.banc, sd => sd * 14.6, 1, sd => -sd * Math.PI / 2);
-  semer('palette', E.palette, bord, .8, () => rmxdR() * 6.28);
-  semer('caisse', E.caisse, trottoir, .8, () => rmxdR() * 6.28);
-  semer('panneau_tordu', E.panneau, sd => sd * 13.3, .5, () => rmxdR() * 6.28);
-  semer('sacs_sable', E.sacs, rue, 1.5, () => rmxdE(-.4, .4));
-  semer('barricade', E.barricade, rue, 2, () => rmxdE(-.3, .3));
-  semer('baril', E.baril, bord, .6, () => rmxdR() * 6.28);
-  semer('baril_eventre', E.eventre, bord, .6, () => rmxdR() * 6.28);
-  ['gravats_briques', 'gravats_beton', 'gravats_ferraille'].forEach((n, i) => semer(n, Math.ceil(E.gravats / 3) - (i === 2 ? 1 : 0), bord, 1.4, () => rmxdR() * 6.28));
-  Object.keys(place).forEach(n => rmxdLot(F, G, n, place[n]));
-  RMXD.nuit = null;
+  semer('benne', E.benne, 1.5, false, sd => sd * Math.PI / 2 + rmxdE(-.08, .08));
+  semer('poubelle_renversee', E.poubelle_renversee, .9, false, () => rmxdR() * 6.28);
+  semer('banc', E.banc, 1.1, true, sd => -sd * Math.PI / 2);
+  semer('palette', E.palette, .8, false, () => rmxdR() * 6.28);
+  semer('panneau_tordu', E.panneau_tordu, .5, true, () => rmxdR() * 6.28);
+  semer('sacs_sable', E.sacs_sable, 1.4, false, sd => sd * Math.PI / 2 + rmxdE(-.3, .3));
+  semer('barricade', E.barricade, 1.8, false, sd => sd * Math.PI / 2 + rmxdE(-.2, .2));
+  ['gravats_briques', 'gravats_beton', 'gravats_ferraille'].forEach((n, i) => semer(n, Math.ceil(E.gravats / 3) - (i === 2 ? 1 : 0), 1.4, false, () => rmxdR() * 6.28));
+  if (!rmxdLots(F, RMXD_MOB.filter(n => pose[n].length).map(n => ({ cle:n, nom:'mobilier', noeud:n, n:pose[n].length })))) return false;
+  F.compte = 0;
+  RMXD_MOB.forEach(n => { const Lt = F.lots.get(n); pose[n].forEach(m => { if (rmxdLotPoser(Lt, m)) F.compte++; }); });
 }
-rmxdFamille({ nom:'mobilier', glbs:['mobilier'], veut:() => RMXD_REGL.mobilier, poser:rmxdMobilier,
-  cle:() => (typeof RMXR === 'object' && RMXR.objets && RMXR.objets[0]) || null, retirer:F => { F.miroir = null; } });
+rmxdFamille({ nom:'mobilier', glbs:['mobilier'], veut:() => rmxdPartie(RMXD_REGL.mobilier), poser:rmxdMobilier,
+  cle:() => (typeof RMXR === 'object' && RMXR.objets && RMXR.objets[0]) || null });
 
-Jeu.on('image', dt => { try { rmxdImage(dt || 0); } catch (e) { errNote(e); rmxdRetirer(); } });
+Jeu.on('image', dt => { try { rmxdImage(dt || 0); } catch (e) { errNote(e); try { rmxdRetirer(); } catch (e2) { errNote(e2); } } });
 
-// Accès pour les tests automatiques
-window.__rmxd = { RMXD, RMXD_REGL, rmxdImage, rmxdRetirer, rmxdCharger, rmxdPret, rmxdVeut,
-  get charges(){ return Promise.all(RMXD.fams.filter(F => F.veut()).reduce((a, F) => a.concat(F.glbs.map(rmxdCharger)), [])); },
-  appels(){ return RMXD.racine ? RMXD.racine.children.filter(o => o.visible && o.count > 0).length : 0; },
-  triangles(){ let n = 0; if (RMXD.racine) RMXD.racine.children.forEach(o => { if (o.visible && o.count > 0){ const g = o.geometry; n += (g.index ? g.index.count : g.attributes.position.count) / 3 * o.count; } }); return n; } };
+// Accès pour les tests automatiques et les captures
+function rmxdCompte(){
+  let appels = 0, tri = 0, inst = 0;
+  const vu = o => { if (o.isInstancedMesh && o.visible && o.count > 0){ appels++; inst += o.count; const g = o.geometry; tri += (g.index ? g.index.count : g.attributes.position.count) / 3 * o.count; } };
+  if (RMXD.racine) RMXD.racine.traverse(o => { if (o.visible === false) return; vu(o); });
+  return { appels, triangles:Math.round(tri), instances:inst };
+}
+window.__rmxd = { RMXD, RMXD_REGL, rmxdImage, rmxdRetirer, rmxdVeut, rmxdNiveau, rmxdPartie, rmxdCompte, pret:rmxdPret,
+  etat(){ return RMXD.fams.map(F => F.nom + ':' + (F.fait ? 'posé' : F.casse ? 'cassé' : F.veut() ? 'attend' : 'coupé')).join(' ') + (typeof RMXI === 'object' ? ' immeubles:' + RMXI.etat : ''); } };

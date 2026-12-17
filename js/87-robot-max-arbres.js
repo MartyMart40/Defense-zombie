@@ -6,7 +6,8 @@
 // quittant. Sapin vers sapin_a ou sapin_b, feuillu vers feuillu_a, feuillu_b ou (rarement) arbre_mort, choisis par la
 // position ; échelle = hauteur du jeu / hauteur du modèle ; feuillage teinté par instance d'après TREE_PAL.leaf.
 // Plus un buisson et des touffes d'herbe au pied de certains arbres. Versions éloignées au-delà de RMXA_REGL.loin, refaites
-// avec le défilement de la rue (mécanique commune de js/87-robot-max-decor.js : famille « arbres » de RMXD.fams).
+// avec le défilement de la rue (cœur commun de js/87-robot-max-decor.js : famille « arbres », lots mdlInstances, matériaux
+// copiés pour ne pas toucher ceux du module). Interrupteur : RMXD_REGL.arbres (coupé en léger : 3,8 Mo pour quelques arbres).
 // Brise et lumière à travers les feuilles : ajout au nuanceur (comme essais/arbres.html), aussi dans le matériau d'ombre.
 // SSAO (js/58) : sa passe des normales remplace tous les matériaux et ignorerait la découpe des feuilles (halos carrés) ;
 // pendant le maximum, le feuillage y est retiré puis redessiné seul avec sa découpe (RMXA.ssao, remis en quittant).
@@ -88,12 +89,17 @@ function rmxaTeinte(hex){
 }
 
 /* ---------- Pose ---------- */
+const RMXA_SORTES = ['sapin_a', 'sapin_b', 'feuillu_a', 'feuillu_b', 'arbre_mort', 'buisson', 'herbes'];
+function rmxaPrep(part){
+  const c = rmxdCopie(part.mat); part.mesh.material = c;
+  const u = rmxaPreparer(c);
+  part.mesh.customDepthMaterial = u.prof;
+  if (u.feuillage){ part.mesh.userData.rmxaNorm = u.norm; RMXA.feuilles.push(part.mesh); }
+}
 function rmxaPoser(F){
-  const G = rmxdPret('arbres'); if (!G) return false;
   const T = typeof TREES !== 'undefined' ? TREES : [];
-  world.children.forEach(o => { if (o.userData && o.userData.arbres) rmxdCacher(F, o); });
-  if (!T.length) return;
-  const S = { sapin_a:[], sapin_b:[], feuillu_a:[], feuillu_b:[], arbre_mort:[], buisson:[], herbes:[] }, blanc = new THREE.Color(1, 1, 1);
+  if (!T.length){ world.children.forEach(o => { if (o.userData && o.userData.arbres) rmxdCacher(F, o); }); F.items = []; return; }
+  const S = {}, blanc = new THREE.Color(1, 1, 1); RMXA_SORTES.forEach(n => { S[n] = []; });
   T.forEach(t => {
     const h = rmxdHache(t.x, t.z), h2 = rmxdHache(t.z * 1.7, t.x * .9);
     let sorte, ht;
@@ -105,18 +111,42 @@ function rmxaPoser(F){
     if (h2 < RMXA_REGL.buisson) S.buisson.push({ x:t.x + sd * (.8 + h2), z:t.z + (h2 - .2) * 5, ry:h2 * 40, s:.8 + h2, col:blanc });
     for (let k = 0; k < RMXA_REGL.herbes; k++){ const a = (h + k * .37) * 6.28; S.herbes.push({ x:t.x + Math.cos(a) * 1.3 + sd * .4, z:t.z + Math.sin(a) * 1.6, ry:a * 3, s:.8 + ((h2 + k * .3) % .6), col:blanc }); }
   });
-  const prep = (im, m) => {
-    const u = rmxaPreparer(m);
-    im.customDepthMaterial = u.prof;
-    if (u.feuillage){ im.userData.rmxaNorm = u.norm; RMXA.feuilles.push(im); }
-  };
-  const teinte = m => m.name === 'feuilles' || m.name === 'loin_feuilles';
-  Object.keys(S).forEach(n => rmxdLotLod(F, G, n, n + '_loin', S[n], { loin:RMXA_REGL.loin, teinte, prep }));
+  const teinte = m => m.name === 'feuilles' || m.name === 'loin_feuilles', besoins = [];
+  RMXA_SORTES.forEach(n => { if (!S[n].length) return;
+    besoins.push({ cle:n, nom:'arbres', noeud:n, n:S[n].length, opt:{ teinte, prep:rmxaPrep } });
+    if (n !== 'herbes') besoins.push({ cle:n + '_loin', nom:'arbres', noeud:n + '_loin', n:S[n].length, opt:{ teinte, prep:rmxaPrep } }); });
+  if (!rmxdLots(F, besoins)) return false;
+  world.children.forEach(o => { if (o.userData && o.userData.arbres) rmxdCacher(F, o); });
+  F.items = [];
+  RMXA_SORTES.forEach(n => S[n].forEach(it => { it.sorte = n; it.M = rmxdMat(it.x, 0, it.z, it.ry, it.s); it.loin = null; F.items.push(it); }));
+  rmxaLod(F, true);
   RMXA.nuit = null;
+}
+// Proches et éloignés selon la distance à la caméra ; reposés seulement si un arbre change de lot
+function rmxaLod(F, force){
+  if (!F.items || !F.items.length) return;
+  camera.getWorldPosition(RMXD.cam);
+  const wz = world.position.z, wx = world.position.x, D = RMXA_REGL.loin * RMXA_REGL.loin;
+  let change = !!force;
+  for (let i = 0; i < F.items.length; i++){
+    const it = F.items[i], dz = it.z + wz - RMXD.cam.z, dx = it.x + wx - RMXD.cam.x;
+    const loin = dz > 14 ? 2 : dx * dx + dz * dz > D ? 1 : 0;   // 2 : derrière le robot, plus dessiné
+    if (loin !== it.loin){ it.loin = loin; change = true; }
+  }
+  if (!change) return;
+  F.lots.forEach(rmxdLotVider);
+  F.items.forEach(it => {
+    if (it.loin === 2) return;
+    let L = it.loin ? F.lots.get(it.sorte + '_loin') : null;
+    if (it.loin && (!L || !L.pret)) return;                     // herbes : rien au loin
+    if (!L) L = F.lots.get(it.sorte);
+    rmxdLotPoser(L, it.M, it.col);
+  });
 }
 function rmxaRetirerFam(){
   RMXA.feuilles = []; rmxaSsao(false);
-  RMXA.profs.forEach(m => { const u = m.userData; if (u.prof) u.prof.dispose(); if (u.norm) u.norm.dispose(); }); // recompilés à la prochaine entrée
+  RMXA.profs.forEach(m => { const u = m.userData; if (u.prof) u.prof.dispose(); if (u.norm) u.norm.dispose(); u.prof = u.norm = null; });
+  RMXA.profs = []; RMXA.vars = [];
 }
 
 /* ---------- SSAO : le feuillage redessiné seul, avec sa découpe, dans la passe des normales ---------- */
@@ -147,7 +177,8 @@ function rmxaNormales(r, rt, L){
 }
 
 /* ---------- Chaque image : brise, soleil dans les feuilles, éloignés plus sombres la nuit ---------- */
-function rmxaImage(F, dt){
+function rmxaImage(F, dt, lod){
+  if (lod) rmxaLod(F, false);
   const U = RMXA.U;
   U.uTemps.value = (U.uTemps.value + (dt || 0)) % 1000; U.uVent.value = RMXA_REGL.vent;
   if (RMXA.feuilles.length && !RMXA.ssao) rmxaSsao(true);
@@ -160,12 +191,12 @@ function rmxaImage(F, dt){
   const nuit = !!RMXD.nuit;
   if (nuit !== RMXA.nuit){
     RMXA.nuit = nuit;
-    const G = rmxdPret('arbres');
-    if (G) G.scene.traverse(o => { if (o.isMesh && o.material.userData.base) o.material.color.copy(o.material.userData.base).multiplyScalar(nuit ? RMXA_REGL.nuitLoin : 1); });
+    F.lots.forEach(L => L.parts.forEach(p => { const m = p.mesh.material; if (m.userData.base) m.color.copy(m.userData.base).multiplyScalar(nuit ? RMXA_REGL.nuitLoin : 1); }));
   }
 }
 
-rmxdFamille({ nom:'arbres', glbs:['arbres'], veut:() => RMXD_REGL.arbres, poser:rmxaPoser, image:rmxaImage, retirer:rmxaRetirerFam,
+rmxdFamille({ nom:'arbres', glbs:['arbres'], veut:() => rmxdPartie(RMXD_REGL.arbres), poser:rmxaPoser, image:rmxaImage,
+  vider:F => { F.items = null; RMXA.feuilles = RMXA.feuilles.filter(m => m.parent); }, retirer:rmxaRetirerFam,
   cle:() => (typeof TREES !== 'undefined' ? TREES.length : 0) });
 
 // Accès pour les tests automatiques

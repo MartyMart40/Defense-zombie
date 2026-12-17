@@ -10,15 +10,20 @@
 //     fusionné par couleur, js/03-scene-fusion.js) sont cachés pendant ce temps.
 //   - Port : entrepôts (rideaux de fer, murs aveugles, acrotère simple), entrepôt du fond compris.
 //   - La Centrale : laissée telle quelle (bureaux derrière la clôture, dalles de béton qui débordent sur les toits).
-// Tout est en InstancedMesh, un par module et par matériau. Hasard à part (rmxiR) : aucun tirage dans Math.random (il est
-// prêté à mon générateur pendant l'analyse du fichier et la création des objets). Les boîtes restent dans la scène pour
-// tout ce qui les lit (aucune n'est une cible de tir : fire() ne vise que hitMeshes) ; elles sont remontrées en sortant.
+// Lots du cœur commun de js/87-robot-max-decor.js (un mdlInstances par maillage de module, donc un appel de dessin par
+// matériau et par module) ; chargement par modele('immeubles') (prêt commun du hasard, libéré par le module en quittant).
+// Hasard à part (rmxiR) : aucun tirage dans Math.random. Les boîtes restent dans la scène pour tout ce qui les lit (aucune
+// n'est une cible de tir : fire() ne vise que hitMeshes) ; elles sont remontrées en changeant de rue et en sortant.
 // Accord avec js/87-robot-max-rue.js : ses vitrines sont coupées (RMXR_REGL.vitrine baissé à 0 tant que mes façades sont
 // là, remis en sortant) et ses climatiseurs sont remontés dans une vraie fenêtre ; avec js/68-toit-decor.js : ses vitres
 // lumineuses posées sur les boîtes cachées sont aplaties (remises en sortant).
+// Niveaux de puissance (js/87-robot-max-puissance.js) : en « léger » (cell), les immeubles restent (c'est ce qui se voit le
+// plus), allégés : pas de chaînages d'angle, de cheminées ni de cage d'escalier, seul le corps plein fait de l'ombre,
+// images du modèle ramenées à 1024 (RMXI_REGL.leger).
 
 const RMXI_REGL = {
-  on:false, // coupé en attendant les tests et les captures (dossier 139 pas fini)
+  on:true,
+  leger:{ on:true, tex:1024 }, // en léger : allumé, allégé, images ramenées à cette taille
   allume:{ etage:.2, rdc:.3, maison:.35, nuit:2.6, crepuscule:1.5, jour:0 }, // part des modules aux vitres allumées, éclat selon le moment
   teinte:[.5, .95],  // force de la couleur de la ville sur la brique (tirée par immeuble entre ces bornes)
   variation:.08,     // écart de clarté d'un immeuble à l'autre
@@ -27,8 +32,8 @@ const RMXI_REGL = {
   colle:.3,          // écart (m) sous lequel deux immeubles se touchent : pas de pignon entre eux
   fondMin:60         // largeur (m) d'une boîte au fond de la rue pour l'habiller
 };
-const RMXI = { etat:'rien', prom:null, buf:null, tpl:null, mats:null, base:{}, gpu:false, monde:null, objets:[], geos:[], caches:[], toits:[], bats:[],
-  fen:null, fenPos:null, vitrine:null, clim:null, climOrig:null, t:0, stats:{}, ville:null };
+const RMXI = { etat:'rien', g:null, mats:null, base:{}, corps:[], corpsIm:null, corpsGeo:null, corpsMat:null, caches:[], toits:[], bats:[],
+  fen:null, fenPos:null, vitrine:null, clim:null, climOrig:null, stats:{}, ville:null, reduit:false, F:null };
 const RMXI_MODULES = ['rdc_a', 'rdc_b', 'rdc_c', 'etage_a', 'etage_b', 'etage_c', 'couronnement', 'couronnement_simple', 'cheminee', 'edicule',
   'pignon', 'pignon_rdc', 'coin_etage_d', 'coin_etage_g', 'coin_rdc_d', 'coin_rdc_g', 'maison_a', 'maison_b'];
 const RMXI_OMBRE = { mur:1, beton:1, crepi:1, toiture:1, bardage:1 }; // matériaux qui projettent une ombre (le corps plein aussi)
@@ -40,62 +45,37 @@ const rmxiR = () => { rmxiGr = (rmxiGr * 16807) % 2147483647; return (rmxiGr - 1
 const rmxiE = (a, b) => a + rmxiR() * (b - a);
 const rmxiChoix = t => t[Math.floor(rmxiR() * t.length)];
 function rmxiGraine(s, i, z){ let h = 11; s = String(s || 'rue'); for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) % 2147483000; rmxiGr = (h + i * 977 + Math.round(Math.abs(z) * 10) * 131) % 2147483000 + 1; }
-// Math.random prêté à mon générateur (identifiants des objets de Three.js)
-function rmxiCalme(fn){ const R = Math.random; Math.random = rmxiR; try { return fn(); } finally { Math.random = R; } }
 
-/* ---------- Chargement (une seule analyse par session) ---------- */
-function rmxiVersion(){ const sc = document.querySelector('script[src*="87-robot-max-immeubles"]'), m = sc && /\?v=[0-9]+/.exec(sc.getAttribute('src')); return m ? m[0] : ''; }
-function rmxiCharger(){
-  if (RMXI.prom) return RMXI.prom;
-  RMXI.etat = 'charge';
-  RMXI.prom = new Promise((ok, non) => {
-    if (THREE.GLTFLoader) return ok();
-    const sc = document.createElement('script'); sc.src = 'lib/three-gltf.js' + rmxiVersion();
-    sc.onload = () => ok(); sc.onerror = () => non(new Error('lib/three-gltf.js introuvable'));
-    document.head.appendChild(sc);
-  }).then(() => fetch('modeles/immeubles.glb' + rmxiVersion()))
-    .then(r => { if (!r.ok) throw new Error('modeles/immeubles.glb : ' + r.status); return r.arrayBuffer(); })
-    .then(b => rmxiAnalyser(b))
-    .then(g => { rmxiCalme(() => rmxiModeles(g)); RMXI.etat = 'pret'; })
-    .catch(e => { RMXI.etat = 'casse'; errNote(e); });
-  return RMXI.prom;
-}
-// Analyse : Math.random prêté seulement aux appels venus du chargeur (le jeu continue de tourner pendant ce temps)
-function rmxiAnalyser(buf){
-  return new Promise((ok, non) => {
-    const R = Math.random, fin = () => { if (Math.random === pret) Math.random = R; };
-    const pret = function(){ const st = new Error().stack || ''; return st.indexOf('three-gltf') >= 0 ? rmxiR() : R(); };
-    Math.random = pret;
-    try { new THREE.GLTFLoader().parse(buf, '', g => { fin(); ok(g); }, e => { fin(); non(e); }); } catch (e) { fin(); non(e); }
-    setTimeout(fin, 15000);
-  });
-}
-// Modèles : par module, la liste de ses morceaux { g (géométrie posée), mat } ; matériaux réglés une fois
-function rmxiModeles(gltf){
-  const racine = gltf.scene, tpl = {}, mats = {};
-  racine.updateMatrixWorld(true);
-  racine.children.forEach(n => {
-    const l = [];
-    n.traverse(o => { if (o.isMesh && !Array.isArray(o.material)){ const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); g.computeBoundingSphere(); l.push({ g, mat:o.material }); mats[o.material.name] = o.material; } });
-    if (l.length) tpl[n.name] = l;
-  });
+/* ---------- Le modèle : matériaux réglés une fois par analyse ---------- */
+const RMXI_CARTES = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap'];
+function rmxiPreparer(g){
+  if (RMXI.g === g) return;
+  RMXI.g = g; RMXI.reduit = false; const mats = {}; RMXI.base = {};
+  g.scene.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) mats[o.material.name] = o.material; });
   const ani = typeof renderer !== 'undefined' && renderer.capabilities ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
   Object.keys(mats).forEach(k => {
     const m = mats[k];
-    RMXI.base[k] = m.color.clone();
-    // La chaîne Haute définition (js/58, styleHDAvant) passe chaque couleur de sRGB en linéaire avant de dessiner : celles
-    // du fichier sont déjà linéaires, on les donne donc en sRGB pour retomber juste
-    m.color.convertLinearToSRGB(); if (m.emissive) m.emissive.convertLinearToSRGB();
-    m.side = THREE.FrontSide; m.userData.keep = true; // les styles (js/57, js/58) n'y touchent pas
+    RMXI.base[k] = m.color.clone().convertSRGBToLinear(); // le module a remis les couleurs du fichier en sRGB (js/83, mdlPreparer)
+    m.side = THREE.FrontSide; m.userData.keep = true;    // les styles (js/57, js/58) n'y touchent pas
     m.envMapIntensity = /vitre/.test(k) ? RMXI_REGL.envVitre : RMXI_REGL.env;
-    ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap'].forEach(t => { if (m[t]) m[t].anisotropy = ani; });
+    RMXI_CARTES.forEach(t => { if (m[t]){ m[t].anisotropy = ani; m[t].needsUpdate = true; } });
   });
-  // Vitre éteinte : même vitre (l'intérieur dessiné se devine le jour), sans lumière
-  if (mats.vitre_allumee){ const e = mats.vitre_allumee.clone(); e.name = 'vitre_eteinte'; e.emissive.setRGB(0, 0, 0); e.emissiveIntensity = 0; e.userData.keep = true; mats.vitre_eteinte = e; }
-  mats.corps = new THREE.MeshStandardMaterial({ color:0x2e2c2a, roughness:.95, envMapIntensity:RMXI_REGL.env }); mats.corps.userData.keep = true; mats.corps.name = 'corps';
-  RMXI.geoCorps = new THREE.BoxGeometry(1, 1, 1);
-  RMXI.tpl = tpl; RMXI.mats = mats; RMXI.gpu = true;
+  RMXI.mats = mats;
 }
+// Léger : les 3 images 2048 de l'atlas ramenées à RMXI_REGL.leger.tex (64 Mo de carte graphique deviennent 16)
+function rmxiReduire(){
+  if (RMXI.reduit || !RMXI.mats) return;
+  RMXI.reduit = true;
+  const vus = new Set(), T = RMXI_REGL.leger.tex;
+  Object.values(RMXI.mats).forEach(m => RMXI_CARTES.forEach(k => {
+    const t = m[k]; if (!t || vus.has(t) || !t.image || !(t.image.width > T)) return; vus.add(t);
+    const c = document.createElement('canvas'), r = T / t.image.width; c.width = T; c.height = Math.max(1, Math.round(t.image.height * r));
+    c.getContext('2d').drawImage(t.image, 0, 0, c.width, c.height);
+    if (typeof t.image.close === 'function') t.image.close();
+    t.image = c; t.needsUpdate = true;
+  }));
+}
+const rmxiLeger = () => typeof rmxdNiveau === 'function' && rmxdNiveau() === 'leger';
 
 /* ---------- Lire la rue ---------- */
 // Les boîtes des immeubles le long de la rue (même relevé que rmxrBatiments, js/87-robot-max-rue.js) et celle du fond
@@ -189,7 +169,7 @@ function rmxiImmeuble(P, b, B, L, entrepot){
   // Chaînages d'angle (pas sur les entrepôts ni les tours), pignons là où le côté se voit
   [-1, 1].forEach(s => {
     const xm = s * (W / 2 - RMXI_LM * sx / 2), c = s > 0 ? '_d' : '_g';
-    if (!entrepot && !b.fond && ne <= R.coinsMax){
+    if (!entrepot && !b.fond && ne <= R.coinsMax && !RMXI.leg){
       rmxiPose(P, 'coin_rdc' + c, Bm, xm, y0, 0, 0, sx, 1, 1, mur, null, false);
       for (let k = 0; k < ne; k++) rmxiPose(P, 'coin_etage' + c, Bm, xm, y0 + RMXI_HR + k * he, 0, 0, sx, sy, 1, mur, null, false);
     }
@@ -208,7 +188,7 @@ function rmxiImmeuble(P, b, B, L, entrepot){
   const pr = b.prof - 1.25;
   RMXI.corps.push(new THREE.Matrix4().compose(new THREE.Vector3(0, haut / 2, -(1.25 + b.prof) / 2), new THREE.Quaternion(), new THREE.Vector3(W - .1, haut, pr)).premultiply(Bm));
   // Sur le toit : cheminées, cage d'escalier
-  if (!entrepot){
+  if (!entrepot && !RMXI.leg){
     const nc = rmxiR() < .3 ? 0 : 1 + Math.floor(rmxiR() * 2);
     for (let k = 0; k < nc; k++) rmxiPose(P, 'cheminee', Bm, rmxiE(-W / 2 + 1, W / 2 - 1), haut, -rmxiE(2.2, Math.max(2.3, b.prof - 1.5)), rmxiE(0, 3), 1, 1, 1, mur, null, false);
     if (ne >= 2 && b.prof > 7 && rmxiR() < .45) rmxiPose(P, 'edicule', Bm, rmxiE(-W / 2 + 2, W / 2 - 2), haut, -rmxiE(3.5, b.prof - 3), rmxiChoix([0, Math.PI / 2, Math.PI, -Math.PI / 2]), 1, 1, 1, mur, null, false);
@@ -224,44 +204,56 @@ function rmxiMaison(P, b){
   rmxiPose(P, nom, Bm, 0, .1, 0, 0, sx, sy, sz, mur, bard, rmxiR() < A.maison);
 }
 
-/* ---------- Instances ---------- */
-function rmxiAjout(o){ world.add(o); RMXI.objets.push(o); return o; }
-function rmxiInstances(P){
+/* ---------- Instances (lots du cœur commun, js/87-robot-max-decor.js) ---------- */
+function rmxiEteinte(m){ const e = rmxdCopie(m, 'vitre_eteinte'); e.emissive.setRGB(0, 0, 0); e.emissiveIntensity = 0; return e; }
+// Les lots voulus pour ces modules (n = nombre d'instances) ; vrai quand ils sont prêts
+function rmxiLots(F, P){
+  const ombre = nom => m => !RMXI.leg && !!RMXI_OMBRE[m.name] && !/^coin_/.test(nom); // chaînages : trop de triangles pour l'ombre
+  return rmxdLots(F, Object.keys(P).filter(n => P[n].length).map(nom => ({ cle:nom, nom:'immeubles', noeud:nom, n:P[nom].length,
+    opt:{ ombres:ombre(nom), teinte:m => m.name === 'mur' || m.name === 'bardage', double:'vitre_allumee', eteinte:rmxiEteinte,
+      prep:p => { if (p.nomMat === 'bardage') p.couleur2 = true; } } })));
+}
+function rmxiInstances(F, P){
   const st = RMXI.stats = { immeubles:0, maisons:0, modules:0, maillages:0, ombres:0, triangles:0 };
   Object.keys(P).forEach(nom => {
-    const tpl = RMXI.tpl[nom], liste = P[nom]; if (!tpl || !liste.length) return;
+    const L = F.lots.get(nom), liste = P[nom]; if (!L || !L.pret || !liste.length) return;
+    liste.forEach(p => rmxdLotPoser(L, p.m, p.tMur, p.lit, p.tBard));
     st.modules += liste.length;
-    tpl.forEach(({ g, mat }) => {
-      const lots = mat.name === 'vitre_allumee' ? [[mat, liste.filter(p => p.lit)], [RMXI.mats.vitre_eteinte || mat, liste.filter(p => !p.lit)]] : [[mat, liste]];
-      lots.forEach(([m, l]) => {
-        if (!l.length) return;
-        const im = new THREE.InstancedMesh(g, m, l.length);
-        const teinte = mat.name === 'mur' ? 'tMur' : mat.name === 'bardage' ? 'tBard' : null;
-        l.forEach((p, i) => { im.setMatrixAt(i, p.m); if (teinte) im.setColorAt(i, p[teinte] || p.tMur); });
-        im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-        im.frustumCulled = false; // les instances couvrent toute la rue (la sphère de la géométrie est celle d'un seul module)
-        im.castShadow = !!RMXI_OMBRE[mat.name] && !/^coin_/.test(nom); im.receiveShadow = true; im.name = 'rmxi:' + nom + ':' + m.name; // chaînages : trop de triangles pour l'ombre
-        rmxiAjout(im);
-        st.maillages++; if (im.castShadow) st.ombres++;
-        st.triangles += l.length * (g.index ? g.index.count : g.attributes.position.count) / 3;
-      });
-    });
+    L.parts.forEach(p => { const n = p.h.nVis; if (!n) return; st.maillages++; if (p.mesh.castShadow) st.ombres++;
+      const g = p.mesh.geometry; st.triangles += n * (g.index ? g.index.count : g.attributes.position.count) / 3; });
   });
-  if (RMXI.corps.length){
-    const im = new THREE.InstancedMesh(RMXI.geoCorps, RMXI.mats.corps, RMXI.corps.length);
-    RMXI.corps.forEach((m, i) => im.setMatrixAt(i, m)); im.instanceMatrix.needsUpdate = true;
-    im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.name = 'rmxi:corps';
-    rmxiAjout(im); st.maillages++; st.ombres++; st.triangles += RMXI.corps.length * 12;
+  // Corps plein en retrait (toit, ombre portée, fond des pièces) : une réserve à moi, agrandie au besoin
+  const n = RMXI.corps.length;
+  if (n && (!RMXI.corpsIm || RMXI.corpsIm.userData.cap < n)){
+    rmxiCorpsLiberer();
+    RMXI.corpsGeo = new THREE.BoxGeometry(1, 1, 1);
+    RMXI.corpsMat = new THREE.MeshStandardMaterial({ color:0x2e2c2a, roughness:.95, envMapIntensity:RMXI_REGL.env }); RMXI.corpsMat.userData.keep = true; RMXI.corpsMat.name = 'corps';
+    const im = RMXI.corpsIm = new THREE.InstancedMesh(RMXI.corpsGeo, RMXI.corpsMat, Math.ceil(n * 1.25) + 4);
+    im.userData.cap = im.count; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.name = 'rmxi:corps';
+    RMXD.racine.add(im);
+  }
+  if (RMXI.corpsIm){
+    RMXI.corps.forEach((m, i) => RMXI.corpsIm.setMatrixAt(i, m));
+    RMXI.corpsIm.count = n; RMXI.corpsIm.visible = n > 0; RMXI.corpsIm.instanceMatrix.needsUpdate = true;
+    if (n){ st.maillages++; st.ombres++; st.triangles += n * 12; }
   }
   st.triangles = Math.round(st.triangles);
 }
+function rmxiCorpsLiberer(){
+  if (RMXI.corpsIm){ if (RMXI.corpsIm.parent) RMXI.corpsIm.parent.remove(RMXI.corpsIm); RMXI.corpsIm.dispose(); }
+  if (RMXI.corpsGeo) RMXI.corpsGeo.dispose(); if (RMXI.corpsMat) RMXI.corpsMat.dispose();
+  RMXI.corpsIm = RMXI.corpsGeo = RMXI.corpsMat = null;
+}
 
-/* ---------- Poser, retirer ---------- */
-function rmxiPoser(){
-  const L = STY.L; RMXI.monde = world; RMXI.ville = L ? L.id : null; RMXI.bats = []; RMXI.corps = [];
-  if (!L || !world || L.style === 'centrale') { RMXI.stats = { immeubles:0, maisons:0, modules:0, maillages:0, ombres:0, triangles:0 }; return; }
+/* ---------- Poser, retirer (famille « immeubles » du cœur commun) ---------- */
+function rmxiPoser(F){
+  const L = STY.L, g = mdlDeja('immeubles'); if (!g) return false;
+  rmxiPreparer(g);
+  RMXI.leg = rmxiLeger(); if (RMXI.leg && RMXI_REGL.leger.tex) rmxiReduire();
+  RMXI.ville = L ? L.id : null; RMXI.bats = []; RMXI.corps = [];
+  if (!L || !world || L.style === 'centrale'){ RMXI.stats = { immeubles:0, maisons:0, modules:0, maillages:0, ombres:0, triangles:0 }; return; }
   const maisons = L.style === 'houses', entrepots = L.style === 'port';
-  const B = rmxiBoites(), P = {};
+  const B = rmxiBoites(), P = {}, bats = [];
   B.forEach((b, i) => {
     if (b.fond && (L.end === 'church' || L.end === 'reacteur')) return; // église : laissée telle quelle
     const m0 = b.o.material, mo = (typeof STY !== 'undefined' && STY.orig.find(e => e[0] === b.o)) || null;
@@ -269,27 +261,29 @@ function rmxiPoser(){
     const mm = mo ? mo[1] : m0; if (mm && mm.map && mm.map.image && mm.map.image.getContext) { try { const d = mm.map.image.getContext('2d').getImageData(2, 2, 1, 1).data; b.coul = 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')'; } catch (e) { errNote(e); } } // fond de la façade peinte
     rmxiGraine(L.id, i, b.fond ? 999 : b.z0);
     if (maisons && !b.fond) rmxiMaison(P, b); else rmxiImmeuble(P, b, B, L, entrepots);
-    b.o.visible = false; RMXI.caches.push(b.o); RMXI.bats.push(b);
+    bats.push(b);
   });
-  if (maisons){ RMXI.toits = rmxiToits(L); RMXI.toits.forEach(o => { o.visible = false; }); }
-  rmxiInstances(P);
-  RMXI.stats.immeubles = RMXI.bats.filter(b => b.sorte !== 'maison').length; RMXI.stats.maisons = RMXI.bats.filter(b => b.sorte === 'maison').length;
+  if (!rmxiLots(F, P)) return false;          // lots pas encore prêts : les boîtes restent, on réessaie à l'image suivante
+  RMXI.bats = bats;
+  bats.forEach(b => rmxdCacher(F, b.o));
+  if (maisons) rmxiToits(L).forEach(o => rmxdCacher(F, o));
+  rmxiInstances(F, P);
+  RMXI.stats.immeubles = bats.filter(b => b.sorte !== 'maison').length; RMXI.stats.maisons = bats.filter(b => b.sorte === 'maison').length;
+  RMXI.caches = F.caches;
   rmxiFenCacher();
+  rmxiVitrine(bats.some(b => b.sorte !== 'maison'));
+  rmxiLumiere();
 }
-function rmxiRetirer(tout){
-  RMXI.objets.forEach(o => { if (o.parent) o.parent.remove(o); if (o.dispose) o.dispose(); });
-  RMXI.caches.forEach(o => { o.visible = true; }); RMXI.toits.forEach(o => { o.visible = true; });
+// Rue suivante : boîtes remontrées par le cœur ; fenêtres de js/68 et climatiseurs remis
+function rmxiVider(){
   rmxiFenRemettre(); rmxiClimRemettre();
-  RMXI.objets = []; RMXI.caches = []; RMXI.toits = []; RMXI.bats = []; RMXI.corps = []; RMXI.monde = null; RMXI.ville = null;
-  if (tout){
-    rmxiVitrine(false);
-    if (RMXI.gpu && RMXI.tpl){ // on quitte le maximum : la mémoire de la carte graphique est rendue (les objets restent, renvoyés au besoin)
-      Object.values(RMXI.tpl).forEach(l => l.forEach(p => p.g.dispose()));
-      const tx = new Set(); Object.values(RMXI.mats).forEach(m => { ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap'].forEach(k => { if (m[k]) tx.add(m[k]); }); m.dispose(); });
-      tx.forEach(t => t.dispose()); if (RMXI.geoCorps) RMXI.geoCorps.dispose();
-      RMXI.gpu = false;
-    }
-  }
+  if (RMXI.corpsIm){ RMXI.corpsIm.count = 0; RMXI.corpsIm.visible = false; }
+  RMXI.bats = []; RMXI.corps = []; RMXI.ville = null; RMXI.caches = [];
+}
+// On quitte (style, robot, interrupteur) : tout est rendu
+function rmxiRetirerFam(){
+  rmxiVider(); rmxiVitrine(false); rmxiCorpsLiberer();
+  RMXI.g = null; RMXI.mats = null; RMXI.reduit = false;
 }
 
 /* ---------- Accord avec les autres décors ---------- */
@@ -359,24 +353,17 @@ function rmxiLumiere(){
 }
 
 /* ---------- Chaque image ---------- */
-const rmxiVeut = () => RMXI_REGL.on && typeof styleRobotMax === 'function' && styleRobotMax() && typeof HD !== 'undefined' && HD.pret && !HD.casse && STY.orig.length > 0;
-function rmxiMaj(){
-  if (!rmxiVeut()){ if (RMXI.monde || RMXI.vitrine !== null || RMXI.gpu) rmxiRetirer(true); return; }
-  if (RMXI.etat === 'rien') rmxiCharger();
-  if (RMXI.etat !== 'pret') return; // les boîtes restent tant que le modèle n'est pas là (ou s'il a échoué)
-  if (RMXI.monde && RMXI.monde !== world) rmxiRetirer(false);
-  if (!RMXI.monde){ RMXI.gpu = true; rmxiCalme(rmxiPoser); }
-  rmxiVitrine(RMXI.bats.some(b => b.sorte !== 'maison'));
+const rmxiVeut = () => RMXI_REGL.on && (!rmxiLeger() || RMXI_REGL.leger.on);
+function rmxiImage(){
   if (typeof TD !== 'undefined' && RMXI.fen !== TD.fen) rmxiFenCacher();
   rmxiClim();
-  rmxiLumiere();
 }
-Jeu.on('image', dt => {
-  try {
-    RMXI.t -= dt || 0;
-    if (RMXI.t <= 0){ RMXI.t = .25; rmxiMaj(); }
-  } catch (e) { errNote(e); try { rmxiRetirer(true); } catch (e2) { errNote(e2); } }
-});
+function rmxiEtat(F){ RMXI.etat = F.fait ? 'pose' : F.casse ? 'casse' : mdlDeja('immeubles') ? 'pret' : 'charge'; }
+// Famille du cœur commun (js/87-robot-max-decor.js est chargé avant ce fichier)
+rmxdFamille({ nom:'immeubles', glbs:['immeubles'], veut:rmxiVeut, poser:rmxiPoser, vider:rmxiVider, retirer:rmxiRetirerFam,
+  image:F => { rmxiImage(); RMXI.t = (RMXI.t || 0) + 1; if (RMXI.t % 15 === 0) rmxiLumiere(); },
+  lumiere:() => rmxiLumiere() });
+RMXI.F = RMXD.fams[RMXD.fams.length - 1];
 
 // Accès pour les tests automatiques
-window.__rmxi = { RMXI, RMXI_REGL, rmxiMaj, rmxiRetirer, rmxiCharger, rmxiBoites, rmxiVeut };
+window.__rmxi = { RMXI, RMXI_REGL, rmxiBoites, rmxiVeut, get etat(){ rmxiEtat(RMXI.F); return RMXI.etat; } };

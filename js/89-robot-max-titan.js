@@ -1,9 +1,11 @@
 'use strict';
-/* ================= Robot au maximum : le vrai Titan (dossier 140, suite) ================= */
+/* ================= Robot au maximum : le vrai Titan (dossiers 140 et 148, suite) ================= */
 // Seulement quand styleRobotMax() est vrai. Le Titan des boss de carrefour et le Titan roi de la rue 9 (js/40-robot-monstres.js,
 // js/40-robot-fin.js) sont dessinés avec le modèle animé modeles/titan.glb (docs/modeles-titan.md) au lieu de ses boîtes.
-// Même mécanique que les monstres à parade (js/89-robot-max-monstres.js : chargement, hasard à part, boîtes cachées par
-// une liste d'instances vide, tout remis en quittant) : ce fichier ne donne que ses animations et ses lueurs.
+// Même mécanique que les monstres à parade (js/89-robot-max-monstres.js : chargement par le module js/83 seulement pour la
+// rue d'un Titan, boîtes cachées par une liste d'instances vide, tout remis en quittant) : ce fichier ne donne que ses
+// animations et ses lueurs. Le fichier pèse 4,4 Mo : il n'est demandé que pour une rue dont la file a un Titan, et pour la
+// dernière rue (Titan roi) ; en léger (cell), ses textures de 2048 sont ramenées à 1024 et il ne porte pas d'ombre.
 //   marche selon z.speed ; « rugit » à l'arrivée (mbBossIntro) ; « frappe » calée pour que l'impact (1,0 s du clip) tombe sur
 //   la frappe au sol du jeu (z.stompT) et, devant le robot, sur chaque coup (z.atkT) ; « touche » mêlé faiblement quand il
 //   prend un coup (z.flashT) ; « mort » jusqu'au bout : le jeu retire le corps après 2,8 s (moins dans une foule), le

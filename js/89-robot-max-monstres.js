@@ -1,30 +1,39 @@
 'use strict';
-/* ================= Robot au maximum : les vrais monstres à parade (dossier 140) ================= */
-// Seulement quand styleRobotMax() est vrai (style Ultra, ordi, robot ; js/57). Le Bélier, le Grappin et le Mortier vivant
+/* ================= Robot au maximum : les vrais monstres à parade (dossiers 140 et 148) ================= */
+// Seulement quand styleRobotMax() est vrai (style Ultra, robot ; js/57). Le Bélier, le Grappin et le Mortier vivant
 // (js/73-robot-monstres2.js) sont dessinés avec les modèles animés modeles/belier.glb, grappin.glb et mortier.glb
-// (docs/modeles-monstres.md) au lieu de leurs boîtes. Visuel seulement : le monstre du jeu reste tel quel (position, vie,
-// boîtes de tir, points faibles, états z.mr, parades) ; le modèle suit sa position et son orientation.
-//   Chargement : lib/three-gltf.js et lib/three-squelette.js (SkeletonUtils de r128) à la demande, les GLB lus une fois par
-//     session dès que le maximum s'allume, puis un clone par monstre vivant, recyclé dans une petite réserve.
-//   Hasard : aucun tirage dans Math.random. Pendant l'analyse d'un GLB, seuls les appels venus de lib/three-gltf.js tirent
-//     dans un générateur à part (comme js/88-robot-mains-max.js) ; les clones sont faits avec Math.random prêté en entier.
+// (docs/modeles-monstres.md) au lieu de leurs boîtes ; js/89-robot-max-titan.js ajoute le Titan. Visuel seulement : le monstre
+// du jeu reste tel quel (position, vie, boîtes de tir, points faibles, états z.mr, parades) ; le modèle suit sa position,
+// son orientation et son état.
+//   Chargement (dossier 148) : tout passe par le module commun js/83-modeles.js (modele, mdlClone) : une analyse par fichier,
+//     le prêt commun du hasard (mdlAnalyserGlb), les couleurs accordées à la chaîne du maximum, la libération. Un fichier
+//     n'est demandé que pour une rue qui en a besoin (file de la rue, monstres présents, Titan roi de la dernière rue) ;
+//     tant qu'il n'est pas arrivé, ou s'il manque, le monstre garde ses boîtes (une seule note dans errNote, par le module).
+//   Hasard : aucun tirage dans Math.random (clones et actions créés sous mdlCalme, analyse sous le prêt du module).
 //   Boîtes cachées : z.inst (la liste des morceaux à copier dans les lots d'instances de js/07) devient une liste vide à
-//     moi ; zInstSync saute alors le monstre (rien n'est dessiné), mais z.meshes reste la cible des tirs (zProxyRaycast
-//     appelle raycast des boîtes, dessinées ou non). Les repères de lueurs (z.g.userData.lueurs, dessinés par js/78) sont
-//     mis de côté. On ne touche jamais à visible : le jeu s'en sert (bosse du Bélier, Grappin sur la vitre). Tout est remis
-//     exactement quand le maximum s'éteint ; à la mort, le modèle joue « mort » jusqu'au retrait par le jeu (js/07).
+//     moi ; zInstSync saute alors le monstre (rien n'est dessiné), mais z.meshes reste la cible des tirs (les rayons
+//     touchent les boîtes, dessinées ou non). Les repères de lueurs (z.g.userData.lueurs, dessinés par js/78) sont mis de
+//     côté. On ne touche jamais à visible : le jeu s'en sert (Grappin sur la vitre). Tout est remis exactement quand le
+//     maximum s'éteint, à la rue suivante et en quittant.
 //   Repères du joueur : la bosse du Bélier s'allume pendant l'élan et brille fort quand il est sonné, ses yeux luisent ;
-//     la gorge et le cratère du Mortier montent pendant les 0,6 s avant le tir et éclatent au tir. La bande rouge, le
-//     cercle de l'obus, l'alerte et les effets de js/78 (poussière, briques, traînées, vitre) ne changent pas.
+//     la gorge et le cratère du Mortier montent pendant les 0,6 s avant le tir et éclatent au tir ; le modèle rougit quand
+//     on le touche (comme les boîtes). La bande rouge, le cercle de l'obus, l'alerte et les effets de js/78 ne changent pas.
+//   Niveaux de puissance (rmxPuiss, js/87-robot-max-puissance.js) : voir RXM_REGL.niv.
 
 const RXM_REGL = {
   on:true,
   types:{ belier:true, grappin:true, mortier:true },   // false : ce monstre reste en boîtes
   fondu:.15,            // fondu entre deux animations (s)
   cadavre:1.5,          // genre « cadavre » (Titan) : le corps reste encore ... s à terre après « mort », puis s'enfonce
-  reserve:3,            // clones gardés par type pour le prochain monstre
-  env:.85,              // reflets de la lumière HDR
   jour:1.2,             // lueurs plus fortes de jour (× 1 + jour × part du jour) : l'éclat de jour a un seuil plus haut
+  flash:0x772211,       // coup reçu : la peau rougit (la même teinte que les boîtes, js/07)
+  // Par niveau : ombre portée du modèle, taille max des textures (0 : telles quelles), clones gardés par type pour le prochain
+  // monstre. Léger (cell) : pas d'ombre portée, textures du Titan ramenées de 2048 à 1024 (90 Mo de mémoire vidéo → 22 Mo).
+  niv:{
+    complet:   { ombre:true,  tex:0,    reserve:3 },
+    equilibre: { ombre:true,  tex:0,    reserve:2 },
+    leger:     { ombre:false, tex:1024, reserve:1 }
+  },
   lueur:{
     yeux:2.6, yeuxAlerte:4.5,                           // yeux (Bélier en élan ou en charge : plus fort)
     bosse:.35, bosseElan:2.2, bosseCharge:1.4, bosseSonne:4.5,
@@ -35,129 +44,124 @@ const RXM_REGL = {
   // vitesse de base 7 m/s)
   vit:{ approche:.32, attend:.1, repli:.55, charge:1.25, recul:-.8, rampe:1 }
 };
-const RXM = { on:false, rue:-1, etat:{}, glb:{}, prom:{}, actifs:[], parZ:new Map(), reserve:{}, emis:{}, crees:0, nuit:0, t:0, scripts:null };
+const RXM = { on:false, rue:-1, niv:'', gen:0, actifs:[], parZ:new Map(), reserve:{}, attente:{}, pret:{}, demande:{}, casse:{},
+  voulus:{}, voulusT:0, sale:false, demandes:0, crees:0, nuit:0, t:0 };
 const RXM_EMIS = ['belier_bosse', 'belier_yeux', 'grappin_yeux', 'mortier_gorge', 'mortier_cratere', 'mortier_yeux', 'titan_plaies', 'titan_coeur', 'titan_couronne_lueur'];
 
-/* ---------- Hasard à part ---------- */
-let rxmGr = 1403;
-const rxmRnd = () => { rxmGr = (rxmGr * 16807) % 2147483647; return (rxmGr - 1) / 2147483646; };
-function rxmCalme(fn){ const R = Math.random; Math.random = rxmRnd; try { return fn(); } finally { Math.random = R; } }
-const rxmActif = () => RXM_REGL.on && typeof styleRobotMax === 'function' && !!styleRobotMax() && typeof MECH === 'object' && MECH.on
-  && (state === 'mech' || state === 'mechover');
+const rxmModule = () => typeof modele === 'function' && typeof mdlClone === 'function' && typeof mdlDeja === 'function' && typeof mdlCalme === 'function';
+// Garde des clones (module) : tant que le maximum est là ; attache : seulement en jeu dans le robot
+const rxmGarde = () => RXM_REGL.on && typeof styleRobotMax === 'function' && !!styleRobotMax();
+const rxmActif = () => rxmGarde() && typeof MECH === 'object' && MECH.on && (state === 'mech' || state === 'mechover');
+function rxmNiveau(){
+  if (typeof rmxPuiss !== 'function' || typeof RMX_PUISS !== 'object') return 'complet';
+  const P = rmxPuiss();
+  return P === RMX_PUISS.leger ? 'leger' : P === RMX_PUISS.equilibre ? 'equilibre' : 'complet';
+}
+const rxmNivR = () => RXM_REGL.niv[RXM.niv] || RXM_REGL.niv.complet;
 
-/* ---------- Chargement (une fois par session) ---------- */
-function rxmVersion(){ const sc = document.querySelector('script[src*="89-robot-max-monstres"]'), m = sc && /\?v=[0-9]+/.exec(sc.getAttribute('src')); return m ? m[0] : ''; }
-function rxmScript(src, pret){
-  return new Promise((ok, non) => {
-    if (pret()) return ok();
-    const sc = document.createElement('script'); sc.src = src + rxmVersion();
-    sc.onload = () => ok(); sc.onerror = () => non(new Error(src + ' introuvable'));
-    document.head.appendChild(sc);
-  });
-}
-function rxmLibs(){
-  if (!RXM.scripts) RXM.scripts = rxmScript('lib/three-gltf.js', () => !!THREE.GLTFLoader)
-    .then(() => rxmScript('lib/three-squelette.js', () => !!THREE.SkeletonUtils));
-  return RXM.scripts;
-}
-// Les mains gantées (js/88) prêtent aussi Math.random pendant leur analyse : on attend qu'elles aient fini pour ne pas
-// emmêler les deux prêts (au plus 10 s).
-function rxmAttendre(){
-  const occupe = () => typeof HMG === 'object' && HMG.etat === 'pret' && typeof HM === 'object' && HM.glbFait && !HM.glbPret;
-  return new Promise(ok => { let n = 0; const f = () => { if (!occupe() || ++n > 100) return ok(); setTimeout(f, 100); }; f(); });
-}
-// Une analyse à la fois (file) ; Math.random prêté seulement aux appels venus du chargeur
-let rxmFile = Promise.resolve();
-function rxmParse(buf){
-  const p = rxmFile.then(rxmAttendre).then(() => new Promise((ok, non) => {
-    const R = Math.random; let fini = false;
-    const pret = function(){ if (fini) return R(); const st = new Error().stack || ''; return st.indexOf('three-gltf') >= 0 ? rxmRnd() : R(); };
-    const fin = () => { if (fini) return; fini = true; if (Math.random === pret) Math.random = R; };
-    Math.random = pret;
-    try { new THREE.GLTFLoader().parse(buf, '', g => { fin(); ok(g); }, e => { fin(); non(e); }); } catch (e) { fin(); non(e); }
-    setTimeout(fin, 15000);
-  }));
-  rxmFile = p.catch(() => {});
-  return p;
-}
-// Prépare l'original une fois : ombres, pas de découpe hors champ (la boîte d'un maillage avec peau ne suit pas
-// l'animation), reflets HDR, matériaux marqués pour que les styles ne les remplacent pas (styleAppliquer, js/57)
-function rxmPreparer(g){
-  g.scene.traverse(o => {
-    o.userData.keep = true;
-    if (!o.isMesh) return;
-    o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
-      m.userData.keep = true; m.userData.rxm = true;
-      if (m.isMeshStandardMaterial) m.envMapIntensity = RXM_REGL.env;
-    });
-  });
-  g.clips = {}; g.animations.forEach(c => { g.clips[c.name] = c; });
-  return g;
-}
-// Charge un modèle (nom de fichier sans .glb) : promesse de l'original préparé ; RXM.etat[nom] : rien, charge, pret, casse
-function rxmGlb(nom){
-  if (RXM.prom[nom]) return RXM.prom[nom];
-  RXM.etat[nom] = 'charge';
-  RXM.prom[nom] = rxmLibs()
-    .then(() => fetch('modeles/' + nom + '.glb' + rxmVersion()))
-    .then(r => { if (!r.ok) throw new Error('modeles/' + nom + '.glb : ' + r.status); return r.arrayBuffer(); })
-    .then(b => rxmParse(b))
-    .then(g => { RXM.glb[nom] = rxmPreparer(g); RXM.etat[nom] = 'pret'; return RXM.glb[nom]; })
-    .catch(e => { RXM.etat[nom] = 'casse'; errNote(e); return null; });
-  return RXM.prom[nom];
-}
 // Genres branchés : type du jeu -> { glb, anim(o, z, t, dt), on(), echelle, cadavre }. js/89-robot-max-titan.js ajoute le Titan.
 const RXM_GENRES = {};
 const rxmGenreOn = (G, type) => !!G && (G.on ? !!G.on() : !!RXM_REGL.types[type]);
-function rxmCharger(){
-  return Promise.all(Object.keys(RXM_GENRES).filter(t => rxmGenreOn(RXM_GENRES[t], t)).map(t => rxmGlb(RXM_GENRES[t].glb || t)));
+const rxmGlbDe = type => (RXM_GENRES[type] && RXM_GENRES[type].glb) || type;
+
+/* ---------- Chargement : seulement ce que la rue demande ---------- */
+// Textures ramenées à max (léger) : une fois par fichier analysé, avant le premier dessin
+function rxmTexReduire(g, max){
+  if (!max || !g || g.rxmTex === max) return;
+  g.rxmTex = max;
+  const vus = new Set();
+  g.scene.traverse(o => {
+    if (!o.isMesh) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+      ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap'].forEach(k => {
+        const t = m && m[k], im = t && t.image; if (!im || vus.has(t)) return; vus.add(t);
+        const w = im.width || 0, h = im.height || 0; if (w <= max && h <= max) return;
+        const k2 = max / Math.max(w, h), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * k2)); c.height = Math.max(1, Math.round(h * k2));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        if (typeof im.close === 'function') im.close();
+        t.image = c; t.needsUpdate = true;
+      });
+    });
+  });
+}
+function rxmCharger(nom){
+  if (RXM.demande[nom] || RXM.casse[nom] || !rxmModule()) return;
+  RXM.demande[nom] = true; RXM.demandes++;
+  const gen = RXM.gen;
+  modele(nom).then(g => {
+    if (gen !== RXM.gen) return;
+    if (!g){
+      const e = typeof MDL === 'object' && MDL.cache && MDL.cache.get(nom);
+      if (e && e.casse) RXM.casse[nom] = true; // l'erreur est déjà notée par le module : on ne réessaie pas
+      RXM.demande[nom] = false; return;
+    }
+    try { rxmTexReduire(g, rxmNivR().tex); } catch (e) { errNote(e); }
+    RXM.pret[nom] = true;
+  }).catch(e => { errNote(e); RXM.casse[nom] = true; });
+}
+// Types voulus pour la rue : la file de la rue (plan.queue), les monstres présents, le Titan roi de la dernière rue
+function rxmVoulus(){
+  const V = RXM.voulus; Object.keys(V).forEach(k => { V[k] = false; });
+  const q = typeof plan === 'object' && plan && Array.isArray(plan.queue) ? plan.queue : [];
+  for (let i = 0; i < q.length; i++) if (RXM_GENRES[q[i]]) V[q[i]] = true;
+  for (let i = 0; i < zombies.length; i++) if (RXM_GENRES[zombies[i].type]) V[zombies[i].type] = true;
+  if (typeof MECH_FIN === 'object' && MECH.street >= MECH_FIN.rues) V.titan = true;
+  Object.keys(V).forEach(t => { if (V[t] && rxmGenreOn(RXM_GENRES[t], t)) rxmCharger(rxmGlbDe(t)); });
 }
 
-/* ---------- Un clone par monstre ---------- */
-function rxmCloner(type){
-  const G = RXM.glb[(RXM_GENRES[type] && RXM_GENRES[type].glb) || type];
-  return rxmCalme(() => {
-    const r = THREE.SkeletonUtils.clone(G.scene), o = { type, r, mats:{}, act:{}, cur:null, z:null, vide:[], inst:null, lueurs:undefined, mort:false, crache:0, vu:false };
-    r.userData.keep = true; r.userData.rxm = type;
-    r.traverse(m => {
+/* ---------- Clones : demandés au module, gardés dans une petite réserve ---------- */
+function rxmDemander(type){
+  const nom = rxmGlbDe(type), gen = RXM.gen;
+  RXM.attente[type] = (RXM.attente[type] || 0) + 1;
+  mdlClone(nom, { materiaux:'propres', auto:false, garde:rxmGarde }).then(h => {
+    RXM.attente[type] = Math.max(0, (RXM.attente[type] || 0) - 1);
+    if (!h) return;
+    if (gen !== RXM.gen || !rxmGarde()){ h.liberer(); return; }
+    try { (RXM.reserve[type] || (RXM.reserve[type] = [])).push(rxmEmballer(type, h)); }
+    catch (e) { errNote(e); h.liberer(); RXM.casse[nom] = true; }
+  }, e => { RXM.attente[type] = Math.max(0, (RXM.attente[type] || 0) - 1); errNote(e); });
+}
+function rxmEmballer(type, h){
+  return mdlCalme(() => {
+    const o = { type, h, r:h.objet, mixer:h.melangeur, mats:{}, flash:[], meshes:[], act:{}, cur:null, z:null, vide:[], inst:null,
+      lueurs:undefined, aLueurs:false, mort:false, crache:0, vu:false, cadavre:false, finT:0, zInit:null };
+    o.r.userData.keep = true; o.r.userData.rxm = type; o.r.name = 'rxm:' + type;
+    o.r.traverse(m => {
       if (!m.isMesh) return;
-      // matériaux qui s'allument pour ce monstre seulement : clonés ; les autres restent partagés
-      const ms = Array.isArray(m.material) ? m.material : [m.material];
-      const neufs = ms.map(x => { if (RXM_EMIS.indexOf(x.name) < 0) return x; const c = o.mats[x.name] || (o.mats[x.name] = x.clone()); return c; });
-      m.material = Array.isArray(m.material) ? neufs : neufs[0];
-      if (m.skeleton) o.squelette = m.skeleton;
+      o.meshes.push(m);
+      (Array.isArray(m.material) ? m.material : [m.material]).forEach(x => {
+        if (!x) return;
+        x.userData.keep = true;
+        if (RXM_EMIS.indexOf(x.name) >= 0){ if (!o.mats[x.name]) o.mats[x.name] = x; }
+        else if (x.emissive && o.flash.indexOf(x) < 0){ o.flash.push(x); x.userData.rxmE = x.emissive.getHex(); }
+      });
     });
-    o.mixer = new THREE.AnimationMixer(r);
-    Object.keys(G.clips).forEach(n => { o.act[n] = o.mixer.clipAction(G.clips[n]); });
+    if (o.mixer) (h.gltf.animations || []).forEach(c => { o.act[c.name] = o.mixer.clipAction(c); });
+    rxmOmbres(o);
     RXM.crees++;
     return o;
   });
 }
+function rxmOmbres(o){ const om = rxmNivR().ombre; for (let i = 0; i < o.meshes.length; i++){ o.meshes[i].castShadow = om; o.meshes[i].receiveShadow = true; } }
+const rxmVivant = o => o && o.h && !o.h.libre;
 function rxmPrendre(type){
-  const R = RXM.reserve[type]; if (R && R.length) return R.pop();
-  return rxmCloner(type);
+  const R = RXM.reserve[type];
+  while (R && R.length){ const o = R.pop(); if (rxmVivant(o)) return o; }
+  return null;
 }
 function rxmRendre(o){
-  o.mixer.stopAllAction(); o.cur = null; o.mort = false; o.crache = 0; o.z = null; o.vu = false; o.zInit = null; o.cadavre = false;
+  if (o.mixer) o.mixer.stopAllAction();
+  o.cur = null; o.mort = false; o.crache = 0; o.z = null; o.vu = false; o.zInit = null; o.cadavre = false; o.finT = 0;
   if (o.r.parent) o.r.parent.remove(o.r);
   const R = RXM.reserve[o.type] || (RXM.reserve[o.type] = []);
-  if (R.length < RXM_REGL.reserve) R.push(o);
-  else rxmDetruire(o);
-}
-function rxmDetruire(o){
-  o.mixer.stopAllAction(); o.mixer.uncacheRoot(o.r);
-  Object.keys(o.mats).forEach(k => o.mats[k].dispose());
-  if (o.squelette && o.squelette.boneTexture) o.squelette.dispose();
-  if (o.r.parent) o.r.parent.remove(o.r);
+  if (rxmVivant(o) && R.length < rxmNivR().reserve) R.push(o);
+  else o.h.liberer();
 }
 
 /* ---------- Prendre la place des boîtes, puis les rendre ---------- */
-function rxmAttacher(z){
-  const o = rxmPrendre(z.type); if (!o) return null;
-  o.z = z; o.inst = z.inst;
-  if (Array.isArray(z.inst)) z.inst = o.vide;
-  else { o.vis = []; z.g.traverse(m => { if (m.isMesh){ o.vis.push(m, m.visible); m.visible = false; } }); } // dessiné hors des instances : maillages cachés
+function rxmAttacher(z, o){
+  o.z = z; o.inst = z.inst; z.inst = o.vide;
   const U = z.g.userData; o.aLueurs = Object.prototype.hasOwnProperty.call(U, 'lueurs'); o.lueurs = U.lueurs;
   if (o.aLueurs) U.lueurs = null;  // js/78 saute un monstre sans repères (yeux et gorge : ceux du modèle les remplacent)
   RXM.parZ.set(z, o); RXM.actifs.push(o);
@@ -170,12 +174,11 @@ function rxmDetacher(o, cadavre){
   const z = o.z;
   if (z){
     if (z.inst === o.vide){ z.inst = o.inst; z._rel = false; z._mwF = -1; } // (mort et retiré : js/07 a déjà mis z.inst à null)
-    if (o.vis){ for (let i = 0; i < o.vis.length; i += 2) o.vis[i].visible = o.vis[i + 1]; }
     if (o.aLueurs && z.g.userData.lueurs === null) z.g.userData.lueurs = o.lueurs;
     RXM.parZ.delete(z);
   }
-  o.inst = null; o.lueurs = undefined; o.aLueurs = false; o.vis = null;
-  if (cadavre){
+  o.inst = null; o.lueurs = undefined; o.aLueurs = false;
+  if (cadavre && rxmVivant(o)){
     const a = o.act.mort; o.cadavre = true; o.r.position.y = 0;
     o.finT = (a ? Math.max(0, (a.getClip().duration - a.time) / Math.max(.1, Math.abs(a.timeScale) || 1)) : 0) + RXM_REGL.cadavre;
     return;
@@ -185,10 +188,11 @@ function rxmDetacher(o, cadavre){
   rxmRendre(o);
 }
 function rxmTout(){ for (let i = RXM.actifs.length - 1; i >= 0; i--) rxmDetacher(RXM.actifs[i]); }
-// Tout libérer (clones, réserve) ; les originaux chargés restent pour la session
+// Tout libérer (clones, réserve) ; le module libère son cache quand plus personne ne s'en sert hors du maximum
 function rxmLiberer(){
   rxmTout();
-  Object.keys(RXM.reserve).forEach(t => { RXM.reserve[t].forEach(rxmDetruire); RXM.reserve[t].length = 0; });
+  Object.keys(RXM.reserve).forEach(t => { RXM.reserve[t].forEach(o => { o.h.liberer(); }); RXM.reserve[t].length = 0; });
+  RXM.gen++; RXM.attente = {}; RXM.demande = {}; RXM.pret = {}; RXM.sale = false;
 }
 
 /* ---------- Animations ---------- */
@@ -231,10 +235,10 @@ function rxmBelier(o, z, t){
   else if (z.mr === 'recul') rxmJouer(o, 'charge', 'boucle', V.recul);
   else if (z.mr === 'sonne'){ rxmJouer(o, 'sonne', 'boucle', 1); bosse = L.bosseSonne * (.7 + .3 * pulse); yeux = L.yeux * .5; }
   else if (z.mr === 'repli') rxmJouer(o, 'charge', 'boucle', V.repli);
-  else rxmJouer(o, 'charge', 'boucle', (MECH_CAM.z - z.g.position.z) > z.mrDist ? V.approche : V.attend);
+  else rxmJouer(o, 'charge', 'boucle', (MECH_CAM.z - z.g.position.z) > (z.mrDist || 40) ? V.approche : V.attend);
   rxmLueur(o, 'belier_bosse', bosse); rxmLueur(o, 'belier_yeux', yeux);
 }
-function rxmGrappin(o, z, t){
+function rxmGrappin(o, z){
   const L = RXM_REGL.lueur;
   if (z.dead) rxmMort(o);
   else if (z.mr === 'saut') rxmJouer(o, 'saute', 'fixe', z.mrT / MR2_GRA.saut);
@@ -263,43 +267,62 @@ Object.assign(RXM_GENRES, { belier:{ anim:rxmBelier }, grappin:{ anim:rxmGrappin
 
 /* ---------- Chaque image ---------- */
 function rxmSuivre(o, dt){
-  const z = o.z, g = z.g, T = ZTYPES[z.type], G = RXM_GENRES[z.type];
+  const z = o.z, G = RXM_GENRES[o.type];
   if (o.cadavre){
     o.finT -= dt;
     if (o.finT < RXM_REGL.cadavre * .6) o.r.position.y -= dt * 1.2 * (o.r.scale.y || 1); // il s'enfonce avant de disparaître
+    if (o.z) G.anim(o, o.z, RXM.t, dt);       // il finit « mort »
   } else {
+    const g = z.g, T = ZTYPES[z.type];
     o.r.position.copy(g.position); o.r.rotation.set(0, g.rotation.y, 0);
     o.r.scale.setScalar((G.echelle || 1) * (T && T.scale ? (g.scale.y || T.scale) / T.scale : 1));
     o.r.visible = g.visible;                    // Grappin sur la vitre : caché comme ses boîtes
     if (G.cadavre && z.dead) o.r.position.y = 0; // le jeu fait couler le corps : le modèle, lui, finit de tomber
+    // Coup reçu : la peau rougit comme les boîtes (js/07)
+    const fl = z.flashT > 0 && !z.dead;
+    for (let i = 0; i < o.flash.length; i++){ const m = o.flash[i]; m.emissive.setHex(fl ? RXM_REGL.flash : m.userData.rxmE); }
+    G.anim(o, z, RXM.t, dt);
   }
-  G.anim(o, z, RXM.t, dt);
-  o.mixer.update(o.vu ? dt : 0);
+  if (o.mixer) o.mixer.update(o.vu ? dt : 0);
   o.vu = true;
 }
 function rxmImage(dt){
   if (!rxmActif()){
-    if (RXM.on){ RXM.on = false; rxmLiberer(); RXM.rue = -1; }
+    if (RXM.on){ RXM.on = false; rxmTout(); RXM.rue = -1; }
+    if (RXM.sale && !rxmGarde()) rxmLiberer();
     return;
   }
-  if (!RXM.on){ RXM.on = true; rxmCharger(); }
-  if (MECH.street !== RXM.rue){ rxmTout(); RXM.rue = MECH.street; }
-  // monstres retirés par le jeu (mort, rue vidée)
+  if (!rxmModule()) return;
+  const niv = rxmNiveau();
+  if (niv !== RXM.niv){ if (RXM.niv) rxmLiberer(); RXM.niv = niv; }      // autre niveau : clones refaits (ombres, réserve)
+  if (!RXM.on){ RXM.on = true; RXM.voulusT = 0; }
+  RXM.sale = true;
+  if (MECH.street !== RXM.rue){ rxmTout(); RXM.rue = MECH.street; RXM.voulusT = 0; }
+  if ((RXM.voulusT -= dt || 0) <= 0){ RXM.voulusT = 1; rxmVoulus(); }
+  // monstres retirés par le jeu (mort, rue vidée), clones libérés par le module
   // Un genre « cadavre » (le Titan) garde son modèle à terre le temps de finir « mort » (js/07 retire le corps plus tôt)
   for (let i = RXM.actifs.length - 1; i >= 0; i--){
     const o = RXM.actifs[i], G = RXM_GENRES[o.type];
-    if (!rxmGenreOn(G, o.type)){ rxmDetacher(o); continue; }
+    if (!rxmVivant(o) || !rxmGenreOn(G, o.type)){ rxmDetacher(o); continue; }
     if (o.cadavre){ if (o.finT <= 0) rxmDetacher(o); continue; }
     if (zombies.indexOf(o.z) >= 0) continue;
     if (G.cadavre && o.mort){ rxmDetacher(o, true); continue; }
     rxmDetacher(o);
   }
+  // Monstres sans modèle : un clone de la réserve, sinon on en demande un au module (il arrive à une image suivante)
+  let manque = null;
   for (let i = 0; i < zombies.length; i++){
     const z = zombies[i], G = RXM_GENRES[z.type];
-    if (z.dead || !G || RXM.parZ.has(z) || !rxmGenreOn(G, z.type) || RXM.etat[G.glb || z.type] !== 'pret') continue;
-    if (Array.isArray(z.inst) ? !z.inst.length : z.g.parent !== scene) continue; // rien de connu à cacher : il reste en boîtes
-    try { rxmAttacher(z); } catch (e) { errNote(e); RXM.etat[G.glb || z.type] = 'casse'; }
+    if (z.dead || !G || RXM.parZ.has(z) || !rxmGenreOn(G, z.type)) continue;
+    const nom = rxmGlbDe(z.type);
+    if (!RXM.pret[nom]){ rxmCharger(nom); continue; }
+    if (!mdlDeja(nom)){ RXM.pret[nom] = false; RXM.demande[nom] = false; continue; } // cache vidé par le module : relu
+    if (!Array.isArray(z.inst) || !z.inst.length) continue; // rien de connu à cacher : il reste en boîtes
+    const o = rxmPrendre(z.type);
+    if (o){ try { rxmAttacher(z, o); } catch (e) { errNote(e); RXM.casse[nom] = true; } continue; }
+    (manque || (manque = {}))[z.type] = (manque[z.type] || 0) + 1;
   }
+  if (manque) Object.keys(manque).forEach(t => { for (let k = Math.min(3, manque[t]) - (RXM.attente[t] || 0); k > 0; k--) rxmDemander(t); });
   const jeu = (state === 'mech' || state === 'mechover') && !MECH.paused, d = jeu ? Math.min(.1, dt || 0) : 0; // victoire : le Titan roi finit de tomber
   RXM.t += d;
   const fc = scene.fog ? scene.fog.color : null;
@@ -314,4 +337,4 @@ try { Jeu.on('image', dt => { try { rxmImage(dt); } catch (e) { errNote(e); } })
 try { Jeu.on('monstre', (quoi, z) => { try { rxmMonstre(quoi, z); } catch (e) { errNote(e); } }); } catch (e) { errNote(e); }
 
 // Accès pour les tests automatiques et les captures (et js/89-robot-max-titan.js)
-window.__rxm = { RXM, RXM_REGL, RXM_GENRES, rxmLibs, rxmPreparer, rxmActif, rxmCharger, rxmGlb, rxmParse, rxmCalme, rxmImage, rxmAttacher, rxmDetacher, rxmTout, rxmLiberer, rxmJouer };
+window.__rxm = { RXM, RXM_REGL, RXM_GENRES, rxmActif, rxmGarde, rxmNiveau, rxmCharger, rxmVoulus, rxmImage, rxmAttacher, rxmDetacher, rxmTout, rxmLiberer, rxmJouer, rxmTexReduire };

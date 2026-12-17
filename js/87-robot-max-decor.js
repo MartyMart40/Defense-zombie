@@ -27,6 +27,8 @@ const RMXD_REGL = {
   teinte:2.2, phares:1.4,                                    // peinture des autos (en linéaire), phares la nuit
   nuitEnv:.22,                                               // la nuit, lumière d'ambiance HDR des modèles à 22 % (l'image HDR de la ville reste celle du jour)
   lod:6,                                                     // une mise à jour des niveaux éloignés toutes les 6 images
+  attente:4,                                                 // secondes (temps réel) au maximum avant de télécharger : un passage bref (menu, essai) ne charge pas 18 Mo
+  analyse:90000,                                             // délai d'analyse permis au module pendant nos chargements (ms) : 4 Mo sur une machine lente dépassent ses 20 s
   extras:{ benne:3, poubelle_renversee:5, banc:4, palette:5, panneau_tordu:4, sacs_sable:3, barricade:2, gravats:6 }
 };
 const RMXD = { racine:null, monde:null, fams:[], n:0, cam:new THREE.Vector3(), nuit:null, poses:0, mats:[], envs:[], charge:null };
@@ -182,8 +184,11 @@ function rmxdNuit(){
   if (typeof styleHDNuitVeut === 'function' && styleHDNuitVeut()) return true;
   const c = scene.fog && scene.fog.color; return !!c && c.r + c.g + c.b < .25;
 }
+// Temps réel passé au maximum sans interruption (s)
+const rmxdDepuis = () => RMXD.t0 ? (performance.now() - RMXD.t0) / 1000 : 0;
 function rmxdImage(dt){
-  if (!rmxdVeut()){ if (RMXD.racine || RMXD.monde) rmxdRetirer(); return; }
+  if (!rmxdVeut()){ RMXD.t0 = 0; if (RMXD.racine || RMXD.monde) rmxdRetirer(); return; }
+  if (!RMXD.t0) RMXD.t0 = performance.now();
   if (!RMXD.racine){ styleCalme(() => { RMXD.racine = new THREE.Group(); RMXD.racine.name = 'rmxd'; }); scene.add(RMXD.racine); }
   const R = RMXD.racine; R.position.copy(world.position); R.quaternion.copy(world.quaternion); R.scale.copy(world.scale);
   if (RMXD.monde !== world){ RMXD.fams.forEach(F => { rmxdFamVider(F); F.casse = false; }); RMXD.monde = world; RMXD.nuit = null; }
@@ -193,7 +198,7 @@ function rmxdImage(dt){
     if (F.fait && F.cle() !== F.k) rmxdFamVider(F);
     if (!F.fait && !F.casse){
       let tous = true;
-      F.glbs.forEach(n => { if (!mdlDeja(n)){ tous = false; if (rmxdCasse(n)) F.casse = true; else rmxdCharger(n); } });   // repli : l'ancien dessin
+      F.glbs.forEach(n => { if (!mdlDeja(n)){ tous = false; if (rmxdCasse(n)) F.casse = true; else if (rmxdDepuis() >= RMXD_REGL.attente) rmxdCharger(n); } });   // repli : l'ancien dessin
       if (tous){
         try { styleCalme(() => { if (F.poser(F) !== false){ F.fait = true; F.monde = world; F.k = F.cle(); } else rmxdFamVider(F); }); }
         catch (e) { errNote(e); rmxdFamRetirer(F); F.casse = true; }
@@ -216,7 +221,10 @@ function rmxdCharger(n){
   if (RMXD.charge && RMXD.charge !== n) return;
   if (RMXD.charge === n) return;
   RMXD.charge = n;
-  modele(n).then(() => { if (RMXD.charge === n) RMXD.charge = null; }, () => { if (RMXD.charge === n) RMXD.charge = null; });
+  const R = typeof MDL_REGL === 'object' ? MDL_REGL : null, avant = R ? R.analyse : 0;
+  if (R && R.analyse < RMXD_REGL.analyse) R.analyse = RMXD_REGL.analyse;     // remis dès que ce fichier est analysé
+  const fin = () => { if (R && R.analyse === RMXD_REGL.analyse && avant < RMXD_REGL.analyse) R.analyse = avant; if (RMXD.charge === n) RMXD.charge = null; };
+  modele(n).then(fin, fin);
 }
 // Lumière d'ambiance : l'image HDR est choisie par ville, pas par heure (js/58) ; les façades des modèles, claires,
 // sortaient éclairées comme en plein jour la nuit. Intensité d'origine gardée dans userData, remise en quittant.

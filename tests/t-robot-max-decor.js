@@ -13,20 +13,37 @@
     if (lire('typeof __mech === "object" && typeof __rmxp === "object"') !== true) ignorer('Robot ou niveaux de puissance absents');
     if (lire('typeof isTouch !== "undefined" && !isTouch') !== true) ignorer('Robot au maximum : ordi seulement');
   };
-  const charges = () => { exiger(); if (lire('window.__rmxdCharges === true') !== true) ignorer('Modèles de la rue pas encore chargés (machine chargée)'); };
+  const charges = () => {
+    exiger(); if (lire('window.__rmxdCharges === true') !== true) ignorer('Modèles de la rue pas encore chargés (machine chargée)');
+    // Les mains de js/88 se rechargent à chaque entrée au maximum ; sur la machine de test, leur analyse (Math.random prêté)
+    // bloquait la page de 10 à 20 s. Pendant nos tests elles restent en code (HMG.etat « casse »), remis par le dernier test.
+    J(function(){ if (typeof HMG === 'object' && HMG.etat === 'rien'){ HMG.etat = 'casse'; window.__rmxdHmg = true; } });
+  };
   const depart = 'function depart(rue){ __mech.mechStart(); if (rue > 1){ __mech.MECH.street = rue; S.wave = rue; __mech.MECH.route = null; __mech.mechStreet(false); } plan.queue = []; spawnT = 1e9; clearZombies(); if (typeof __mb === "object") __mb.MB.waveT = 1e9; S.bar = S.barMax = 1e9; }';
   const fin = () => J(function(){ if (__mech.MECH.on) __mech.mechQuit(); if (typeof __rmxp === 'object') __rmxp.rmxpChoisir('auto'); __style.styleSet('actuel'); visuals(1 / 30); });
   const pause = ms => new Promise(f => setTimeout(f, ms));
   // Images jusqu'à ce que toutes les parties voulues soient posées ou cassées (ou le délai)
+  let trace = [];
   const attendre = async (ms) => {
-    const t0 = Date.now();
+    const t0 = Date.now(); trace = [];
     while (Date.now() - t0 < ms){
-      if (J(function(){ visuals(1 / 30); return __rmxd.fini(); }) === true) return true;
+      // Seulement notre code et la rue chargée (js/87-robot-max-rue), pas une image entière du jeu : sur la machine de test,
+      // l'analyse des mains de js/88 (relancée à chaque entrée) prête Math.random, et chaque tirage du jeu lit alors sa pile
+      // (une image entière prend des secondes).
+      const q = J(function(){ var a = performance.now(); if (typeof __rmxr === 'object') __rmxr.rmxrMaj(); __rmxd.rmxdImage(1 / 30); return [__rmxd.fini(), Math.round(performance.now() - a), __modeles.MDL.prets, (typeof HMG === 'object' ? HMG.etat : '?'), __rmxd.etat().replace(/[a-z]+:/g, '').replace(/ /g, '')]; });
+      trace.push((Date.now() - t0) + '/' + q.slice(1).join('/'));
+      if (q[0] === true) return true;
       await pause(100);
     }
     return false;
   };
+  // Entre les tests du dossier, on reste en Ultra (hors du robot) : les mains de js/88 restent chargées. Sinon elles se
+  // rechargent à chaque entrée, et pendant leur analyse Math.random est prêté (chaque tirage lit sa pile) : une image prend
+  // alors des secondes sur la machine de test. Le dernier test remet le style Actuel.
+  const finUltra = () => J(function(){ if (__mech.MECH.on) __mech.mechQuit(); __rmxp.rmxpChoisir('auto'); visuals(1 / 30); });
+  const calme = async (ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms && lire('__modeles.MDL.prets > 0') === true) await pause(150); return lire('__modeles.MDL.prets') === 0; };
   const hd = async () => { J(function(){ __styleHD.styleHDCharger(); }); const t0 = Date.now(); while (Date.now() - t0 < 6000 && lire('__styleHD.HD.pret || __styleHD.HD.casse') !== true) await pause(100); if (lire('__styleHD.HD.pret') !== true) ignorer('Haute définition pas prête (lib/three-hd.js)'); };
+  const diag = () => trace.join(' ') + ' | ' + lire('__rmxd.etat() + " veut=" + __rmxd.rmxdVeut() + " fini=" + (function(){ try { return __rmxd.fini(); } catch (e) { return e.message; } })() + " fams=" + __rmxd.RMXD.fams.map(function(F){ return F.nom + (F.veut() ? 1 : 0) + (F.fait ? 1 : 0) + (F.casse ? 1 : 0); }).join(",") + " rmxr=" + (__rmxr.RMXR.monde === world) + " lots=" + JSON.stringify(Array.from(__rmxd.RMXD.fams.filter(function(F){ return F.nom === "mobilier"; })[0].lots.values()).map(function(L){ return L.cle + (L.pret ? "+" : L.casse ? "x" : "-") + L.cap; }))');
   const chargerSuite = async (ms) => {
     const t0 = Date.now();
     while (Date.now() - t0 < ms && lire('window.__rmxdCharges === true || window.__rmxdCharges === "casse"') !== true) await pause(150);
@@ -66,10 +83,13 @@
     const e = await chargerSuite(13500);
     if (e === 'charge') ignorer('Modèles encore en chargement après 26 s');
     egal(e, true, 'Les 6 fichiers de la rue lus et analysés');
+    // Géométries réunies par maillage préparées d'avance (gardées dans le cache du module) : les rues se posent vite ensuite
+    const n = J(function(noms){ var k = 0; noms.forEach(function(nom){ var g = __modeles.mdlDeja(nom); if (g) g.scene.traverse(function(o){ if (o.isMesh && __modeles.mdlPrep(nom, [o.name])) k++; }); }); return k; }, NOMS);
+    ok(n > 80, 'Maillages préparés : ' + n);
   });
 
   test('Rue du maximum, modèles : repli tant que le modèle manque et s\'il a échoué', async () => {
-    charges(); reset(); await hd();
+    charges(); await hd();   // sans reset() : il remet le style Actuel, et les mains de js/88 se rechargeraient en pleine course
     let r;
     try {
       r = J(new Function(depart + '; return (' + function(){
@@ -87,17 +107,17 @@
         } finally { M.cache.clear(); garde.forEach(function(v, k2){ M.cache.set(k2, v); }); __modeles.MDL_REGL.on = true; }
         return o;
       } + ')();'));
-    } finally { fin(); }
+    } finally { finUltra(); }
     ok(r.attente.cachees === 0 && r.attente.fait === 0, 'Modèle pas encore là : rien de caché, rien de posé ' + JSON.stringify(r.attente));
     ok(r.casse.casse && !r.casse.fait && r.casse.boites === 0, 'Fichier en échec : immeubles laissés en boîtes ' + JSON.stringify(r.casse));
   });
 
   test('Rue du maximum, modèles : rue posée, cibles et chocs inchangés, aucun tirage, budget de dessin', async () => {
-    charges(); reset(); await hd();
+    charges(); await hd();   // sans reset() : il remet le style Actuel, et les mains de js/88 se rechargeraient en pleine course
     let r, tir;
     try {
       J(new Function(depart + '; __rmxp.rmxpChoisir("complet"); __style.styleSet("ultra"); __mech.MECH.route = null; depart(2);'));
-      if (!(await attendre(9000))) ignorer('Rue pas posée en 9 s');
+      if (!(await attendre(11000))) ignorer('Rue pas posée en 11 s : ' + diag());
       r = J(function(){
         var o = {}, D = __rmxd.RMXD;
         o.etat = __rmxd.etat(); o.stats = JSON.parse(JSON.stringify(__rmxi.RMXI.stats)); o.compte = __rmxd.rmxdCompte();
@@ -128,7 +148,7 @@
         } finally { Math.random = mr; }
         return { n:n, fini:__rmxd.fini() };
       });
-    } finally { fin(); }
+    } finally { finUltra(); }
     ok(/immeubles:posé/.test(r.etat) && /autos:posé/.test(r.etat) && /mobilier:posé/.test(r.etat), 'Parties posées : ' + r.etat);
     ok(r.stats.immeubles > 10 && r.stats.vus > 0, 'Val-des-Cendres : immeubles assemblés ' + JSON.stringify(r.stats));
     ok(r.autos > 0 && r.autosCachees === r.autos && r.autosDessinees === r.autos, 'Autos : ' + r.autosDessinees + ' dessinées pour ' + r.autos + ' groupes du jeu cachés');
@@ -145,11 +165,11 @@
   });
 
   test('Rue du maximum, modèles : maisons à Saint-Clou (toits cachés), les autos suivent js/75', async () => {
-    charges(); reset(); await hd();
+    charges(); await hd();   // sans reset() : il remet le style Actuel, et les mains de js/88 se rechargeraient en pleine course
     let r;
     try {
       J(new Function(depart + '; __rmxp.rmxpChoisir("complet"); __style.styleSet("ultra"); __mech.MECH.route = null; depart(1);'));
-      if (!(await attendre(9000))) ignorer('Rue pas posée en 9 s');
+      if (!(await attendre(11000))) ignorer('Rue pas posée en 11 s : ' + diag());
       r = J(function(){
         var o = {}, R = __rmxi.RMXI, toits = R.caches.filter(function(x){ return x.userData.fusion; });
         o.ville = R.ville; o.maisons = R.stats.maisons; o.toits = toits.length; o.toitsCaches = toits.every(function(t){ return !t.visible && t.parent === world; });
@@ -166,7 +186,7 @@
         o.apres = br(); o.auto = true;
         return o;
       });
-    } finally { fin(); }
+    } finally { finUltra(); }
     egal(r.ville, 'village', 'Rue 1 : Saint-Clou');
     ok(r.maisons > 6 && r.toits > 0 && r.toitsCaches, 'Maisons du modèle, toits d\'origine cachés ' + JSON.stringify([r.maisons, r.toits]));
     if (!r.auto) return;
@@ -175,12 +195,12 @@
   });
 
   test('Rue du maximum, modèles : refait à chaque rue sans fuite, tout remis en quittant', async () => {
-    charges(); reset(); await hd();
+    charges(); await hd();   // sans reset() : il remet le style Actuel, et les mains de js/88 se rechargeraient en pleine course
     let r, m1, m2;
     try {
       J(new Function(depart + '; __rmxp.rmxpChoisir("complet"); __style.styleSet("ultra"); __mech.MECH.route = null; depart(3);'));
-      if (!(await attendre(4000))) ignorer('Rue pas posée en 4 s');
-      const rue = async (n) => { J(new Function('__mech.MECH.street = ' + n + '; S.wave = ' + n + '; __mech.MECH.route = null; __mech.mechStreet(false); for (var k = 0; k < 3; k++) visuals(1 / 30);')); return attendre(3000); };
+      if (!(await attendre(6500))) ignorer('Rue pas posée en 6,5 s');
+      const rue = async (n) => { J(new Function('__mech.MECH.street = ' + n + '; S.wave = ' + n + '; __mech.MECH.route = null; __mech.mechStreet(false);')); return attendre(3200); };
       J(function(){ styleCalme(function(){ __style.styleRendu(); }); });
       m1 = J(function(){ return { geo:renderer.info.memory.geometries, tex:renderer.info.memory.textures }; });
       if (!(await rue(2)) || !(await rue(3))) ignorer('Rues pas posées à temps');
@@ -195,7 +215,7 @@
         o.poignees = __modeles.MDL.poignees.size - (window.__rmxdGarde && !window.__rmxdGarde.libre ? 1 : 0);
         return o;
       });
-    } finally { fin(); }
+    } finally { finUltra(); }
     ok(m2.geo <= m1.geo + 2 && m2.tex <= m1.tex + 1, 'Même rue après deux changements : mémoire de la carte au même point ' + JSON.stringify([m1, m2]));
     ok(!r.racine && r.boites && r.fen === null && r.copies === 0 && r.lots === 0, 'En quittant : tout retiré, boîtes remontrées ' + JSON.stringify(r));
     ok(r.vitrine > 0, 'Vitrines de js/87-robot-max-rue.js remises');
@@ -203,12 +223,12 @@
   });
 
   test('Rue du maximum, modèles : en léger, seulement les immeubles, allégés ; gardienne libérée', async () => {
-    charges(); reset(); await hd();
+    charges(); await hd();   // sans reset() : il remet le style Actuel, et les mains de js/88 se rechargeraient en pleine course
     let r;
     J(function(){ window.__rmxdModele = window.modele; window.__rmxdDemandes = []; window.modele = function(n){ window.__rmxdDemandes.push(String(n)); return window.__rmxdModele.apply(this, arguments); }; });
     try {
       J(new Function(depart + '; __rmxp.rmxpChoisir("leger"); __style.styleSet("ultra"); __mech.MECH.route = null; depart(2);'));
-      if (!(await attendre(9000))) ignorer('Rue pas posée en 9 s');
+      if (!(await attendre(11000))) ignorer('Rue pas posée en 11 s : ' + diag());
       r = J(function(){
         var o = { demandes:window.__rmxdDemandes.filter(function(n, i, t){ return t.indexOf(n) === i; }).sort().join(','), etat:__rmxd.etat() }, F = __rmxi.RMXI.F;
         o.details = F.lots.has('coin_etage_d') || F.lots.has('coin_rdc_d') || F.lots.has('cheminee');
@@ -220,7 +240,7 @@
       J(function(){ window.modele = window.__rmxdModele; });
       fin();
       // Fin des tests du dossier : gardienne libérée, délai d'analyse remis, cache vidé
-      J(function(){ if (window.__rmxdGarde) window.__rmxdGarde.liberer(); window.__rmxdGarde = null; if (window.__rmxdAnalyse) __modeles.MDL_REGL.analyse = window.__rmxdAnalyse; __modeles.mdlLiberer(); });
+      J(function(){ if (window.__rmxdHmg && typeof HMG === 'object' && HMG.etat === 'casse') HMG.etat = 'rien'; window.__rmxdHmg = false; if (window.__rmxdGarde) window.__rmxdGarde.liberer(); window.__rmxdGarde = null; if (window.__rmxdAnalyse) __modeles.MDL_REGL.analyse = window.__rmxdAnalyse; __modeles.mdlLiberer(); });
     }
     ok(r.demandes === '' || r.demandes === 'immeubles', 'Léger : seul le fichier des immeubles est demandé (' + r.demandes + ')');
     ok(/immeubles:posé/.test(r.etat) && /autos:coupé/.test(r.etat) && /arbres:coupé/.test(r.etat) && /mobilier:coupé/.test(r.etat), 'Léger : ' + r.etat);

@@ -1,6 +1,6 @@
 # Titan : modèle 3D fait par script (essai)
 
-Essai à part du jeu, rien n'est branché dans `index.html`. But : remplacer le géant en boîtes du mode robot (le Titan des boss de carrefour et le Titan roi de la rue 9) par un vrai colosse mort-vivant, quand `styleRobotMax()` est vrai. Même méthode que la main gantée (`docs/modeles.md`).
+**Branché dans le jeu depuis le dossier 148** (voir la fin de la fiche). But de départ : remplacer le géant en boîtes du mode robot (le Titan des boss de carrefour et le Titan roi de la rue 9) par un vrai colosse mort-vivant, quand `styleRobotMax()` est vrai. Même méthode que la main gantée (`docs/modeles.md`).
 
 ## Fichiers
 | Fichier | Quoi |
@@ -59,7 +59,7 @@ Le modèle : pieds à y = 0, regarde vers +Z (comme les zombies du jeu), environ
 ## Jugement honnête
 - **Ce qui marche** : de loin et à mi-distance (là où le joueur le voit, 22 à 70 m), on lit un colosse de chair grise et violacée, bossu, avec ses dalles de béton, ses tôles rouillées, ses barres d'armature, sa massue de gravats et ses plaies qui luisent. Le cœur derrière les côtes se voit bien et désigne le point faible. La mort (à genoux puis à plat ventre) et la frappe au sol se lisent.
 - **Ce qui reste faible** : la silhouette est encore « en ballons » (formes fondues trop rondes, pas assez de tendons ni d'os sous la peau) ; un artiste aurait des muscles plus secs et un visage plus travaillé. Les dalles des épaules ressemblent à des pavés posés. Les animations sont écrites à la main sans physique : les pieds glissent un peu dans la marche, la mâchoire tire un peu la gorge, le corps couché s'enfonce légèrement dans le sol à la fin de « mort ». Les poids de peau sont calculés, pas peints : les épaules s'étirent quand le bras monte très haut (frappe).
-- **Pas vérifié** : branché dans le vrai jeu (rien n'est branché), le rendu avec la vraie lumière du robot au maximum, la tenue sur une carte graphique réelle.
+- **Pas vérifié** : la tenue sur une carte graphique réelle (le rendu dans le jeu est vu sur captures en rendu logiciel, dossier 148).
 
 ## Comment le brancher dans le jeu (quand `styleRobotMax()` est vrai)
 Voie réaliste sans toucher à la logique : **le Titan du jeu reste tel quel (boîte de tir, vie, position, points faibles, onde de choc) ; on cache seulement son dessin et on pose le modèle sur son groupe.** Un seul Titan à la fois à l'écran : un seul exemplaire du modèle suffit (pas besoin de cloner un squelette).
@@ -80,4 +80,13 @@ Pièges :
 - **Matériaux** : le modèle n'est pas dans les lots d'instances des zombies ; il ajoute 5 matériaux à part, à ne pas compter dans `__zperf.mats` (`js/27-perf.js`, test qui borne les matériaux des zombies). Mettre `frustumCulled = false` sur le maillage avec peau (sa boîte ne suit pas l'animation).
 - **Brouillard et lumière** : les matériaux du GLB reçoivent le brouillard ; donner l'`envMap` HDR du maximum comme pour la main gantée. Les ombres : un seul maillage de 22 000 triangles avec peau, raisonnable pour l'ombre 4096 du soleil.
 - **Le Titan des boss de carrefour** est le même type (`titan`) : il aurait aussi le modèle, sans couronne ; c'est voulu.
-- **Au cell** : `styleRobotMax()` est faux au cell, rien ne change.
+- **Au cell** : `styleRobotMax()` n'est vrai au cell que par `?ultra=1` (niveau léger, dossier 146) : voir plus bas.
+
+## Branché dans le jeu (dossiers 140 et 148)
+`js/89-robot-max-titan.js` (animations et lueurs, réglages `RXT_REGL`) sur la mécanique de `js/89-robot-max-monstres.js` (chargement par le module `js/83-modeles.js`, boîtes cachées, repli). Fiche du mode : `docs/robot.md`, section « Dossiers 140 et 148 ».
+- **Quand le fichier est lu** : seulement pour une rue dont la file a un Titan (boss de carrefour) et pour la dernière rue (Titan roi), à l'entrée de la rue ; tant qu'il n'est pas arrivé, le Titan garde ses boîtes.
+- **Clone** : `mdlClone('titan', { materiaux:'propres' })` (plaies et cœur réglés par Titan), échelle `z.g.scale.y / 4,2`, couronne montrée seulement sur le Titan roi, cadavre gardé jusqu'à la fin de `mort` puis enfoncé.
+- **Cœur** : `titan_coeur` à 4,5 (7 blessé, 11 au coup reçu) : à 2,2 (dossier 140), le point faible se perdait sur les captures. La boîte du cœur du jeu reste où elle était (pas déplacée sur le nœud `coeur`).
+- **Au cell, en léger** : sans ombre portée, textures 2048 ramenées à 1024 à la lecture (mémoire des textures d'environ 90 Mo à 25 Mo) ; le fichier de 4,4 Mo n'est téléchargé que pour une rue qui a un Titan.
+- **Vu** : captures de jour, de nuit et au coucher (Titan roi), à 22 et 40 m, ordi en complet et cell couché en léger. Le colosse se lit bien mieux que le géant en boîtes. Pas vu : la frappe et la mort en mouvement (seulement des images fixes), une vraie carte graphique.
+

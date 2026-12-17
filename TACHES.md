@@ -7,12 +7,14 @@ Les 10 dernières tâches faites sont ici ; les plus anciennes sont dans `docs/h
 
 | # | Tâche | Statut | Note |
 |---|-------|--------|------|
+| 148 | Robot au maximum : Bélier, Grappin, Mortier vivant et Titan en vrais modèles animés (js/89-robot-max-monstres.js, js/89-robot-max-titan.js), à partir de la branche 140 | En cours | Sous-agent, lancé le 2026-12-17. Trois dossiers sur le robot à la fois, fichiers séparés, demande de Martin |
+| 149 | Robot au maximum : immeubles, autos, arbres et mobilier en vrais modèles (js/87-robot-max-immeubles.js, js/87-robot-max-decor.js, js/87-robot-max-arbres.js), à partir des branches 139 et 141 | En cours | Sous-agent, lancé le 2026-12-17 |
+| 150 | Robot au maximum : les zombies ordinaires dessinés par le vrai modèle animé, en foule (`mdlFoule`), nouveau js/89-robot-max-foule.js, `ZF_REGL` | En cours | Sous-agent, lancé le 2026-12-17 |
 
 ## À faire
 
 | # | Tâche | Priorité |
 |---|-------|----------|
-| R3 | Branchements des modèles dans le robot au maximum, écrits mais presque pas vus à l’écran : `claude/robot-max-139-immeubles` (livré coupé, `RMXI_REGL.on:false`, une seule capture, tests jamais relancés, pas de section dans `docs/robot.md`) ; `claude/robot-max-140-monstres-titan` (Bélier, Grappin, Mortier, Titan ; allumés, tests du dossier verts, aucune capture) ; `claude/robot-max-141-decor` (autos, mobilier, arbres ; allumés, une seule capture, ni test ni fiche ; 57 appels de dessin de plus) | Maintenant |
 | R4 | À brancher, rien d’écrit : le zombie dans la foule du robot (par `mdlFoule`, voir `docs/modeles.md` et `docs/modeles-zombie.md`), les zombies costaud, coureur et gonflé, l’habitacle Blender (`docs/modeles-habitacle.md`), le minigun et le lance-roquettes Blender (`docs/modeles-armes-robot.md` ; choisir entre ce lance-roquettes et celui en code de la branche 134), les ciels HDR (`docs/modeles-ciels.md`) | Après R3 |
 | R5 | Modèles à refaire tourner : costaud et gonflé (trois corrections écrites, pas rendues), lance-roquettes en 2048, cinq autres armes jamais rendues, habitacle (`outils/blender/habitacle-tour-suivant.patch`), orage et nuages des ciels. Blender s’installe par `pip install bpy scikit-image` dans un venv (`docs/modeles.md`) | Quand utile |
 | 132 | Toit : alléger le nouveau ciel (js/81-ciel.js). Mesuré le 2026-11-18 à la Centrale, format cell, rendu logiciel : image entière 29 à 34 ms sans le ciel, 31 ou 57 ms avec selon le lancement ; cause exacte pas trouvée (météo ou heure du lancement ?). Arrêté à la demande de Martin avant tout changement | Si le toit saccade au cell |

@@ -78,7 +78,7 @@ function rmxdLotCreer(F, cle, nom, noeud, cap, opt){
     const deux = opt.double && mat.name === opt.double;
     [deux ? true : null, deux ? false : undefined].forEach(allume => {
       if (allume === undefined) return;
-      demandes.push(mdlInstances(nom, RMXD.racine, cap, { maillages:[m.name], ombres:ombre }).then(h => {
+      demandes.push(mdlInstances(nom, RMXD.racine, cap, { maillages:[m.name], ombres:ombre }).then(h => styleCalme(() => {   // copies de matériaux : hasard à part
         if (!h) return null;
         const part = { h, mesh:h.meshes[0], mat, nomMat:mat.name, teinte:!!(opt.teinte && opt.teinte(mat)), allume };
         rmxdCouleursSommets(m.geometry.attributes.color, part.mesh.geometry.attributes.color);
@@ -89,7 +89,7 @@ function rmxdLotCreer(F, cle, nom, noeud, cap, opt){
         if (!part.miroir || !part.ao) part.mesh.onBeforeRender = rmxdFiltre;
         if (opt.prep) opt.prep(part);
         return part;
-      }));
+      })));
     });
   });
   L.prom = Promise.all(demandes).then(parts => {
@@ -142,10 +142,11 @@ function rmxdCopie(mat, nom){
 function rmxdCopiesLiberer(){ RMXD.mats.forEach(m => m.dispose()); RMXD.mats = []; }
 
 /* ---------- Outils de pose ---------- */
-const rmxdO = new THREE.Object3D(), rmxdM4 = new THREE.Matrix4(), rmxdV = new THREE.Vector3(), rmxdQ = new THREE.Quaternion(), rmxdS = new THREE.Vector3();
+// Rien qui tire dans Math.random au chargement (un Object3D tire 4 nombres pour son identifiant : le simulateur le verrait)
+const rmxdM4 = new THREE.Matrix4(), rmxdV = new THREE.Vector3(), rmxdQ = new THREE.Quaternion(), rmxdS = new THREE.Vector3(), rmxdE3 = new THREE.Euler(), rmxdP3 = new THREE.Vector3(), rmxdS3 = new THREE.Vector3();
 function rmxdMat(x, y, z, ry, s, rx, rz, sortie){
-  rmxdO.position.set(x, y, z); rmxdO.rotation.set(rx || 0, ry || 0, rz || 0); rmxdO.scale.setScalar(s || 1); rmxdO.updateMatrix();
-  return (sortie || new THREE.Matrix4()).copy(rmxdO.matrix);
+  rmxdE3.set(rx || 0, ry || 0, rz || 0); rmxdQ.setFromEuler(rmxdE3); rmxdP3.set(x, y, z); rmxdS3.setScalar(s || 1);
+  return (sortie || new THREE.Matrix4()).compose(rmxdP3, rmxdQ, rmxdS3);
 }
 // Cacher un objet d'origine (remis en quittant)
 function rmxdCacher(F, o){ if (o && o.visible){ o.visible = false; F.caches.push(o); } }

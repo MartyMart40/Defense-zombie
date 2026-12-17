@@ -43,7 +43,10 @@
   // js/83) avant d'arriver ici ; ceux du chargeur, eux, vont au générateur à part et n'arrivent jamais ici.
   const compter = () => J(function(){
     var R = Math.random; window.__rxmR = R; window.__rxmTirs = 0;
-    window.__rxmCpt = function(){ var s = new Error().stack || ''; if (/89-robot-max|three-squelette|three-gltf/.test(s)) window.__rxmTirs++; return R(); };
+    // Si un prêt du module était déjà posé sous ce compteur (analyse d'un autre fichier encore en cours : décor, main gantée),
+    // les tirages du chargeur passent ici avant d'aller au générateur à part : ils ne comptent pas (ce ne sont pas des tirages du jeu)
+    window.__rxmCpt = function(){ var s = new Error().stack || ''; var pret = R.mdlRelais && R.actif && /three-gltf|three-squelette|83-modeles/.test(s);
+      if (!pret && /89-robot-max|three-squelette|three-gltf/.test(s)) window.__rxmTirs++; return R(); };
     Math.random = window.__rxmCpt;
   });
   const arreter = () => J(function(){ if (Math.random === window.__rxmCpt) Math.random = window.__rxmR; return window.__rxmTirs; });

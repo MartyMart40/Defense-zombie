@@ -373,7 +373,7 @@ function hbVue(v){
   return HB.vue;
 }
 const hbMax = () => typeof styleRobotMax === 'function' && styleRobotMax();   // trois niveaux seulement au maximum (js/88)
-const hbVueTexte = () => 'Habitacle : ' + (HB.vue === 'degage' ? 'dégagé' : HB.vue === 'milieu' && hbMax() ? 'intermédiaire' : 'complet');
+const hbVueTexte = () => 'Habitacle : ' + (HB.vue === 'degage' ? 'dégagé' : HB.vue === 'milieu' && hbMax() ? 'intermédiaire' : hbMax() ? 'cabine fermée' : 'complet');   // cabine fermée : dossier 151 (js/88)
 function hbBoutonPause(){
   if (!MECH.paused || mechPanel.classList.contains('hide') || $('mkVue')) return;
   const bs = mechPanel.querySelector('.mk-btns'); if (!bs) return;

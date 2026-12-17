@@ -118,7 +118,7 @@ function hmTexHalo(){
 function hmTexVitre(){
   return hmTex(hmCanvas(512, 256, (g, w, h) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
-    const bord = (x, y) => Math.min(1, Math.hypot((x / w - .5) / .5, (y / h - .45) / .55));
+    const bord = (x, y) => Math.min(1, Math.pow(Math.pow(Math.abs(x / w - .5) / .5, 6) + Math.pow(Math.abs(y / h - .45) / .55, 6), 1 / 6));   // rectangle arrondi : jamais de rond (dossier 151)
     for (let i = 0; i < 2500; i++){ const x = hmRnd() * w, y = hmRnd() * h, k = Math.pow(bord(x, y), 3); if (hmRnd() < k){ g.fillStyle = 'rgba(255,240,220,' + (.08 + hmRnd() * .18) + ')'; g.fillRect(x, y, 1 + hmRnd() * 2, 1 + hmRnd() * 2); } }
     for (let i = 0; i < 45; i++){
       const x = hmRnd() * w, y = hmRnd() * h, k = bord(x, y); if (k < .7) continue;
@@ -133,7 +133,7 @@ function hmTexVitre(){
 function hmTexGouttes(){
   return hmTex(hmCanvas(512, 256, (g, w, h) => {
     for (let i = 0; i < 420; i++){
-      const x = hmRnd() * w, y = hmRnd() * h, k = Math.hypot((x / w - .5) / .5, (y / h - .45) / .5);
+      const x = hmRnd() * w, y = hmRnd() * h, k = Math.pow(Math.pow(Math.abs(x / w - .5) / .5, 6) + Math.pow(Math.abs(y / h - .45) / .5, 6), 1 / 6);
       if (hmRnd() > k * k * 1.2) continue;
       const r = 1.5 + hmRnd() * 4.5, gr = g.createRadialGradient(x - r * .3, y - r * .3, 0, x, y, r);
       gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(.5, 'rgba(190,210,230,.16)'); gr.addColorStop(.85, 'rgba(40,50,60,.28)'); gr.addColorStop(1, 'rgba(40,50,60,0)');
@@ -488,7 +488,7 @@ function hmLanceImage(){
   const WR = MECH_W[id] || {}, ch = WR.ch || 0;
   const k = ch ? clamp((MECH.rch || 0) / ch, 0, 1) : 1 - clamp((MECH.rcd || 0) / Math.max(.05, MECH.rcdMax || .65), 0, 1);
   const n = k >= 1 ? 6 : Math.floor(k * 6);
-  HM.nez.forEach((m, i) => { m.visible = i < n; });
+  if (HM.nezF) HM.nezF.geometry.setDrawRange(0, n * HM.nezN); else HM.nez.forEach((m, i) => { m.visible = i < n; });
   const c = k >= 1 ? 0x2aff8a : k > .02 ? 0xffa020 : 0xff2a14;
   if (HM.etatC !== c){ HM.etatC = c; HM.etatMat.color.setHex(c); HM.etatSp.material.color.setHex(c); }
 }
@@ -509,6 +509,7 @@ function hmCreer(){
     hmBras(M);
     hmLanceRoquettes(M);
     if (typeof hmMainsCreer === 'function') hmMainsCreer(HM, M);
+    if (typeof cabFusionnerHabitacle === 'function') cabFusionnerHabitacle(HM);   // pièces fixes fusionnées (dossier 151)
   });
   // lumières de js/04 éteintes, pièces d'origine en matériaux physiques
   vmScene.children.forEach(o => { if (o.isLight && HM.lum.indexOf(o) < 0) hmCacher(o); });
@@ -520,6 +521,7 @@ function hmCreer(){
   hmSwap(hbRoot, HM.M.vieux, vieux); Object.keys(mechArmsG).forEach(id => hmSwap(mechArmsG[id], HM.M.bras, vieux)); hmSwap(mechCk, HM.M.vieux, vieux);
   hmSwap(hbJ, HM.M.jambes, m => m === hbMatJ);
   if (mechBarrels) mechBarrels.traverse(o => { if (o.isMesh && HM.swap.has(o)) o.material = HM.chaudMat; });
+  HM.niv = typeof cabNiveau === 'function' ? cabNiveau() : '';
   HM.pret = true; HM.on = true;
 }
 function hmLiberer(){
@@ -529,6 +531,7 @@ function hmLiberer(){
   HM.swap.forEach((m, o) => { o.material = m; }); HM.swap.clear();
   if (HM.neufs.length || HM.pret) hmBrasRemettre();
   if (typeof hmCadrageOubli === 'function') hmCadrageOubli();
+  if (typeof cabLiberer === 'function') cabLiberer();
   const vu = new Set();
   HM.neufs.forEach(o => {
     if (o.parent) o.parent.remove(o);
@@ -536,7 +539,7 @@ function hmLiberer(){
   });
   HM.mats.forEach(m => m.dispose()); HM.texs.forEach(t => t.dispose());
   if (HM.envRT) HM.envRT.dispose();
-  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null, gouttes:null, socX:null, lr:null, nez:null, etatMat:null, etatL:null, etatSp:null, etatC:null, envK:null });
+  Object.assign(HM, { pret:false, on:false, neufs:[], caches:[], mats:[], texs:[], lum:[], mains:null, squelettes:[], glbFait:false, glbPret:false, envTex:null, envRT:null, M:null, carter:null, coin:null, ecrCote:null, voyants:null, haut:null, vitre:null, gouttes:null, socX:null, lr:null, nez:null, etatMat:null, etatL:null, etatSp:null, etatC:null, envK:null, nezF:null, nezN:0, haloMat:null, voyMat:null, subst:null, niv:null });
 }
 // Reflet d'ambiance : celui de js/87 (vmScene.environment) s'il existe, sinon le mien
 function hmEnvSuivre(){
@@ -547,6 +550,7 @@ function hmEnvSuivre(){
 function hmImage(dt){
   const on = HMX.on && typeof styleRobotMax === 'function' && styleRobotMax() && MECH.on && (state === 'mech' || state === 'mechover');
   if (!on){ if (HM.pret) hmLiberer(); return; }
+  if (HM.pret && typeof cabNiveau === 'function' && HM.niv !== cabNiveau()) hmLiberer();   // niveau de puissance changé : refait (dossier 151)
   if (!HM.pret){ try { hmCreer(); } catch (e){ errNote(e); hmLiberer(); HMX.on = false; return; } }
   HM.t += dt;
   hmEnvSuivre();

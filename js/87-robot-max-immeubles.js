@@ -24,7 +24,7 @@
 const RMXI_REGL = {
   on:true,
   leger:{ on:true, tex:1024 }, // en léger : allumé, allégé, images ramenées à cette taille
-  allume:{ etage:.2, rdc:.3, maison:.35, nuit:2.6, crepuscule:1.5, jour:0 }, // part des modules aux vitres allumées, éclat selon le moment
+  allume:{ etage:.28, rdc:.35, maison:.4, nuit:3, crepuscule:1.5, jour:0 }, // part des modules aux vitres allumées, éclat selon le moment
   teinte:[.5, .95],  // force de la couleur de la ville sur la brique (tirée par immeuble entre ces bornes)
   variation:.08,     // écart de clarté d'un immeuble à l'autre
   loin:75,           // au-delà de 75 m devant, l'immeuble garde sa boîte peinte (la brume le couvre) ; modèle quand le robot approche
@@ -378,7 +378,7 @@ function rmxiClimRemettre(){
 function rmxiMoment(){ try { return typeof tdMoment === 'function' ? tdMoment() : 'jour'; } catch (e) { errNote(e); return 'jour'; } }
 function rmxiLumiere(){
   const m = RMXI.mats && RMXI.mats.vitre_allumee; if (!m) return;
-  const A = RMXI_REGL.allume, k = rmxiMoment();
+  const A = RMXI_REGL.allume, k = typeof RMXD === 'object' && RMXD.nuit ? 'nuit' : rmxiMoment();
   m.emissiveIntensity = k === 'nuit' ? A.nuit : k === 'crepuscule' ? A.crepuscule : A.jour;
 }
 

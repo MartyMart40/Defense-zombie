@@ -24,12 +24,13 @@ const RMXD_REGL = {
   autos:{ on:true, leger:false, loin:30, derriere:14 },     // niveau éloigné au-delà de loin (m) ; plus dessinées derrière la caméra
   mobilier:{ on:true, leger:false },
   arbres:{ on:true, leger:false },                          // utilisé par js/87-robot-max-arbres.js
-  teinte:2.2, phares:1.4,                                    // peinture des autos (en linéaire), phares la nuit
+  teinte:2.2, phares:1.4,
+  nuitEnv:.22,                                               // la nuit, lumière d'ambiance HDR des modèles ramenée à 22 % (l'image HDR de la ville reste celle du jour)                                    // peinture des autos (en linéaire), phares la nuit
   env:1.25,                                                  // reflets (× HD_REGL.env)
   lod:6,                                                     // une mise à jour des niveaux éloignés toutes les 6 images
   extras:{ benne:3, poubelle_renversee:5, banc:4, palette:5, panneau_tordu:4, sacs_sable:3, barricade:2, gravats:6 }
 };
-const RMXD = { racine:null, monde:null, fams:[], n:0, cam:new THREE.Vector3(), nuit:null, mats:[], charge:null };
+const RMXD = { racine:null, monde:null, fams:[], n:0, cam:new THREE.Vector3(), nuit:null, poses:0, mats:[], envs:[], charge:null };
 
 /* ---------- Hasard à part ---------- */
 let rmxdGr = 4141;
@@ -168,8 +169,8 @@ function rmxdFamRetirer(F){
 function rmxdRetirer(){
   RMXD.fams.forEach(F => { rmxdFamRetirer(F); F.casse = false; });
   if (RMXD.racine){ if (RMXD.racine.parent) RMXD.racine.parent.remove(RMXD.racine); RMXD.racine = null; }
-  rmxdCopiesLiberer();
-  RMXD.monde = null; RMXD.nuit = null;
+  rmxdEnvRemettre(); rmxdCopiesLiberer();
+  RMXD.monde = null; RMXD.nuit = null; RMXD.poses = 0;
 }
 const rmxdNiveau = () => typeof rmxPuissNiveau === 'function' && typeof rmxPuissOn === 'function' && rmxPuissOn() ? rmxPuissNiveau() : 'complet';
 // Une partie est voulue à ce niveau ? (en léger, seulement si son réglage leger est vrai)
@@ -201,8 +202,12 @@ function rmxdImage(dt){
     if (!F.fait) return;
     if (F.image) F.image(F, dt, lod);
   });
-  const nuit = rmxdNuit();
-  if (nuit !== RMXD.nuit){ RMXD.nuit = nuit; RMXD.fams.forEach(F => { if (F.fait && F.lumiere) F.lumiere(F, nuit); }); }
+  const nuit = rmxdNuit(), poses = RMXD.fams.reduce((n, F) => n + (F.fait ? 1 : 0), 0);
+  if (nuit !== RMXD.nuit || poses !== RMXD.poses){
+    RMXD.nuit = nuit; RMXD.poses = poses;
+    RMXD.fams.forEach(F => { if (F.fait && F.lumiere) F.lumiere(F, nuit); });
+    rmxdEnvNuit(nuit);
+  }
 }
 // Un fichier à la fois (six analyses en même temps dépassaient le délai du module sur une machine chargée) : les familles
 // sont servies dans leur ordre (immeubles, autos, mobilier, arbres selon le chargement des fichiers)
@@ -213,6 +218,18 @@ function rmxdCharger(n){
   RMXD.charge = n;
   modele(n).then(() => { if (RMXD.charge === n) RMXD.charge = null; }, () => { if (RMXD.charge === n) RMXD.charge = null; });
 }
+// Lumière d'ambiance : l'image HDR est choisie par ville, pas par heure (js/58) ; les façades des modèles, claires,
+// sortaient éclairées comme en plein jour la nuit. Intensité d'origine gardée dans userData, remise en quittant.
+function rmxdEnvNuit(nuit){
+  if (!RMXD.racine) return;
+  RMXD.racine.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material; if (!m || m.envMapIntensity === undefined) return;
+    if (m.userData.rmxdEnv0 === undefined){ m.userData.rmxdEnv0 = m.envMapIntensity; RMXD.envs.push(m); }
+    m.envMapIntensity = m.userData.rmxdEnv0 * (nuit ? RMXD_REGL.nuitEnv : 1);
+  });
+}
+function rmxdEnvRemettre(){ RMXD.envs.forEach(m => { if (m.userData.rmxdEnv0 !== undefined){ m.envMapIntensity = m.userData.rmxdEnv0; delete m.userData.rmxdEnv0; } }); RMXD.envs = []; }
 // Tout ce qu'une famille voulue attend encore (pour les captures et les tests)
 function rmxdPret(){
   if (!rmxdVeut()) return true;

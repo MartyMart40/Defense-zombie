@@ -19,17 +19,18 @@ const RMX_PUISS = {
   // fx : fois les bouffées de js/89 ; gros : fois les grosses bouffées vivantes ; lumFx : lumières de js/89 (sur 3) ;
   // rue : fois les gravats, blocs, cônes et fissures de js/87-robot-max-rue ; fils : fois les étincelles de js/89-robot-max-fils ;
   // lumFils : la lumière bleue de l'éclair ; lampes : rangées de lampadaires qui éclairent (sur 4), lampesOmbre : celles qui font
-  // des ombres, carteLampe : taille de leur carte (0 : celle de js/58) ; tex : taille du relief des façades (js/58).
+  // des ombres, carteLampe : taille de leur carte (0 : celle de js/58) ; tex : taille du relief des façades (js/58) ;
+  // cable : fois l'épaisseur des câbles de js/87-robot-max-rue (en basse résolution, un câble trop fin devient un pointillé).
   complet:   { pr:1.25, prMax:2,   pixelsMax:8.3e6, prMin:.6,  ombre:4096, ombreTous:1, ao:2, miroir:1,  rayons:true,  flou:true,  lentille:true,
-    fx:1,   gros:1,   lumFx:3, rue:1,   fils:1,  lumFils:true,  lampes:4, lampesOmbre:2, carteLampe:0, tex:1 },
+    fx:1,   gros:1,   lumFx:3, rue:1,   fils:1,  lumFils:true,  lampes:4, lampesOmbre:2, carteLampe:0, tex:1, cable:1 },
   equilibre: { pr:1,    prMax:1.5, pixelsMax:2.5e6, prMin:.5,  ombre:2048, ombreTous:1, ao:3, miroir:.5, rayons:true,  flou:false, lentille:true,
-    fx:.75, gros:.7,  lumFx:3, rue:.75, fils:.75, lumFils:true, lampes:4, lampesOmbre:1, carteLampe:512, tex:1 },
+    fx:.75, gros:.7,  lumFx:3, rue:.75, fils:.75, lumFils:true, lampes:4, lampesOmbre:1, carteLampe:512, tex:1, cable:1 },
   leger:     { pr:.6,   prMax:1,   pixelsMax:1.2e6, prMin:.35, ombre:1024, ombreTous:2, ao:0, miroir:0,  rayons:false, flou:false, lentille:false,
-    fx:.5,  gros:.5,  lumFx:1, rue:.5,  fils:.5, lumFils:false, lampes:2, lampesOmbre:0, carteLampe:512, tex:.5 }
+    fx:.5,  gros:.5,  lumFx:1, rue:.5,  fils:.5, lumFils:false, lampes:2, lampesOmbre:0, carteLampe:512, tex:.5, cable:1.8 }
 };
 const RMXP_NIVS = ['complet', 'equilibre', 'leger'];
 const RMXP_NOM = { auto:'auto', complet:'complet', equilibre:'équilibré', leger:'léger' };
-const RMXP_REGL = { on:true, tBas:3, calme:5, sol:{ couleur:0x0b0c0e, rugo:.1, env:1.7, force:.55, pluie:.35 } };
+const RMXP_REGL = { on:true, tBas:3, calme:5, sol:{ couleur:0x0b0c0e, rugo:.12, env:1.25, force:.45, pluie:.35, loin:[45, 100], nuit:.06 } };
 const RMXP = { pref:'auto', autoNiv:isTouch ? 'leger' : 'complet', niv:'', actif:false, tBas:0, tCalme:0, dtW:1 / 60, mur:0, n:0, descentes:0,
   sol:null, solTex:null, soleil:null };
 (function(){ const p = store.get('dt_ultra_puiss', 'auto'); RMXP.pref = p === 'auto' || RMXP_NIVS.indexOf(p) >= 0 ? p : 'auto'; })();
@@ -64,8 +65,12 @@ function rmxpSolPoser(){
   const S_ = RMXP_REGL.sol, t = ultraMasque().clone(); t.repeat.set(2, 14); t.needsUpdate = true; RMXP.solTex = t;
   const m = new THREE.MeshStandardMaterial({ color:S_.couleur, roughness:S_.rugo, metalness:0, envMapIntensity:S_.env, alphaMap:t, transparent:true, depthWrite:false,
     polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2 });
+  // Comme le miroir : l'eau s'efface au loin (sinon toute la rue brille jusqu'au fond)
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>',
+    '#include <alphamap_fragment>\n\tdiffuseColor.a *= 1.0 - smoothstep(' + S_.loin[0].toFixed(1) + ', ' + S_.loin[1].toFixed(1) + ', length(vViewPosition));'); };
+  m.customProgramCacheKey = () => 'rmxpSol';
   const s = new THREE.Mesh(new THREE.PlaneGeometry(19, 130), m);
-  s.rotation.x = -Math.PI / 2; s.position.set(0, .03, -75); s.renderOrder = 2; s.castShadow = false; s.receiveShadow = true;
+  s.rotation.x = -Math.PI / 2; s.position.set(0, .03, -75); // dessiné avant les lueurs au sol (plus loin, tri de l'arrière vers l'avant) : elles restent visibles s.castShadow = false; s.receiveShadow = true;
   RMXP.sol = s;
 }
 function rmxpSolRetirer(){
@@ -83,6 +88,10 @@ function rmxpSol(veut){
   s.position.z = camera.position.z - world.position.z - 60; // comme le miroir (js/87) : les 125 m devant le robot
   const S_ = RMXP_REGL.sol, pl = typeof ultraPluie === 'function' ? ultraPluie() : 0;
   s.material.opacity = Math.min(1, S_.force + S_.pluie * pl);
+  // La lumière HDR est celle de la ville, pas de la météo : de nuit, le ciel qu'elle reflète est trop clair. On la règle sur la
+  // clarté de la brume (comme la fumée de js/89), le miroir de js/61 reflétant le vrai ciel.
+  const fc = scene.fog ? scene.fog.color : null, cl = fc ? (fc.r * .3 + fc.g * .59 + fc.b * .11) : .5;
+  s.material.envMapIntensity = S_.env * clamp(cl * 2.2, S_.nuit, 1);
 }
 
 /* ---------- Descente automatique ---------- */

@@ -203,7 +203,7 @@ function rmxrCables(B){
     const za = a.z0 - rmxR() * a.d, zb = Math.max(b.z1, Math.min(b.z0, za + rmxE(-6, 6)));
     const ya = Math.min(a.h - .5, rmxE(6, 11)), yb = Math.min(b.h - .5, rmxE(6, 11));
     const p0 = new V(a.fx, ya, za), p1 = new V(b.fx, yb, zb), mid = p0.clone().lerp(p1, .5); mid.y -= rmxE(.8, 2.2);
-    const m = new THREE.Mesh(rmxrGeo(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, mid, p1), 20, .025, 4, false)), mat);
+    const m = new THREE.Mesh(rmxrGeo(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, mid, p1), 20, .025 * (typeof rmxPuiss === 'function' ? rmxPuiss().cable : 1), 4, false)), mat);
     rmxrAjout(m).receiveShadow = false;
   }
 }

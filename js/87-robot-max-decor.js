@@ -419,4 +419,5 @@ function rmxdCompte(){
   return { appels, triangles:Math.round(tri), instances:inst };
 }
 window.__rmxd = { RMXD, RMXD_REGL, rmxdImage, rmxdRetirer, rmxdVeut, rmxdNiveau, rmxdPartie, rmxdCompte, pret:rmxdPret,
+  fini(){ return rmxdVeut() && RMXD.fams.every(F => !F.veut() || F.fait || F.casse || F.glbs.some(rmxdCasse)); },
   etat(){ return RMXD.fams.map(F => F.nom + ':' + (F.fait ? 'posé' : F.casse ? 'cassé' : F.veut() ? 'attend' : 'coupé')).join(' '); } };

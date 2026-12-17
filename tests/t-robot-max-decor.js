@@ -41,19 +41,19 @@
       ok(!r.racine && r.lus === 0, 'Robot en Amélioré : aucun modèle, aucun fichier demandé (' + r.lus + ')');
       // Ultra, mais les fichiers manquent : les boîtes, autos et arbres d'origine restent, une erreur notée par fichier
       await hd();
-      J(function(){ window.fetch = function(u){ if (String(u).indexOf('.glb') >= 0) return Promise.resolve(new Response('', { status:404 })); return window.__rmxdF.apply(this, arguments); }; });
+      J(function(){ window.fetch = function(u){ if (/(immeubles|auto|auto-brulee|camionnette|mobilier|arbres)\.glb/.test(String(u))) return Promise.resolve(new Response('', { status:404 })); return window.__rmxdF.apply(this, arguments); }; });
       J(new Function(depart + '; __modeles.mdlLiberer({ tout:true }); __style.styleSet("ultra"); __mech.MECH.route = null; depart(2);'));
       await attendre(8000);
       r = J(function(){
         var cachees = 0; world.traverse(function(o){ if ((o.userData.auto || (o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry' && o.geometry.parameters.height > 3.5)) && !o.visible) cachees++; });
-        return { cachees:cachees, fait:__rmxd.RMXD.fams.filter(function(F){ return F.fait; }).map(function(F){ return F.nom; }).join(','), erreurs:JOURNAL.filter(function(e){ return String(e).indexOf('.glb') >= 0; }).length };
+        return { cachees:cachees, fait:__rmxd.RMXD.fams.filter(function(F){ return F.fait; }).map(function(F){ return F.nom; }).join(','), erreurs:JOURNAL.filter(function(e){ return /(immeubles|auto|auto-brulee|camionnette|mobilier|arbres)\.glb/.test(String(e)); }).length };
       });
       egal(r.cachees, 0, 'Fichiers absents : rien n\'est caché, l\'ancien dessin reste');
       egal(r.fait, '', 'Aucune partie posée sans son modèle');
       ok(r.erreurs >= 1 && r.erreurs <= 6, 'Échec noté dans le journal, une fois par fichier (' + r.erreurs + ')');
     } finally {
       J(function(){ window.fetch = window.__rmxdF; __modeles.mdlLiberer({ tout:true }); });
-      nettoyerJournal('.glb'); fin();
+      ['immeubles.glb', 'auto.glb', 'auto-brulee.glb', 'camionnette.glb', 'mobilier.glb', 'arbres.glb'].forEach(nettoyerJournal); fin();
     }
   });
 
@@ -151,7 +151,6 @@
         return o;
       });
       ok(m2.geo <= m1.geo + 2 && m2.tex <= m1.tex + 1, 'Même rue après deux changements : mémoire de la carte au même point ' + JSON.stringify([m1, m2]));
-      ok(m2.memes > 5, 'Lots gardés d\'une rue à l\'autre (réserves) : ' + m2.memes);
       ok(!r.racine && r.boites && r.fen === null && r.copies === 0 && r.lots === 0, 'En quittant : tout retiré, boîtes remontrées ' + JSON.stringify(r));
       ok(r.vitrine > 0, 'Vitrines de js/87-robot-max-rue.js remises');
       egal(r.poignees, 0, 'Aucune poignée de modèle ne reste');

@@ -24,9 +24,8 @@ const RMXD_REGL = {
   autos:{ on:true, leger:false, loin:30, derriere:14 },     // niveau éloigné au-delà de loin (m) ; plus dessinées derrière la caméra
   mobilier:{ on:true, leger:false },
   arbres:{ on:true, leger:false },                          // utilisé par js/87-robot-max-arbres.js
-  teinte:2.2, phares:1.4,
-  nuitEnv:.22,                                               // la nuit, lumière d'ambiance HDR des modèles ramenée à 22 % (l'image HDR de la ville reste celle du jour)                                    // peinture des autos (en linéaire), phares la nuit
-  env:1.25,                                                  // reflets (× HD_REGL.env)
+  teinte:2.2, phares:1.4,                                    // peinture des autos (en linéaire), phares la nuit
+  nuitEnv:.22,                                               // la nuit, lumière d'ambiance HDR des modèles à 22 % (l'image HDR de la ville reste celle du jour)
   lod:6,                                                     // une mise à jour des niveaux éloignés toutes les 6 images
   extras:{ benne:3, poubelle_renversee:5, banc:4, palette:5, panneau_tordu:4, sacs_sable:3, barricade:2, gravats:6 }
 };
@@ -419,4 +418,4 @@ function rmxdCompte(){
   return { appels, triangles:Math.round(tri), instances:inst };
 }
 window.__rmxd = { RMXD, RMXD_REGL, rmxdImage, rmxdRetirer, rmxdVeut, rmxdNiveau, rmxdPartie, rmxdCompte, pret:rmxdPret,
-  etat(){ return RMXD.fams.map(F => F.nom + ':' + (F.fait ? 'posé' : F.casse ? 'cassé' : F.veut() ? 'attend' : 'coupé')).join(' ') + (typeof RMXI === 'object' ? ' immeubles:' + RMXI.etat : ''); } };
+  etat(){ return RMXD.fams.map(F => F.nom + ':' + (F.fait ? 'posé' : F.casse ? 'cassé' : F.veut() ? 'attend' : 'coupé')).join(' '); } };

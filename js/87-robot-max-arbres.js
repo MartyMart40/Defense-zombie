@@ -168,12 +168,12 @@ function rmxaSsao(on){
   }
 }
 function rmxaNormales(r, rt, L){
-  const bg = scene.background, cm = camera.layers.mask, ac = r.autoClear, c = RMXA.couche;
-  scene.background = null; r.setRenderTarget(rt); r.autoClear = false;
+  const bg = scene.background, cm = camera.layers.mask, ac = r.autoClear, c = RMXA.couche, om = r.shadowMap.autoUpdate;
+  scene.background = null; r.setRenderTarget(rt); r.autoClear = false; r.shadowMap.autoUpdate = false; // les ombres sont déjà faites pour cette image
   L.forEach(im => { im.userData.rmxaMat = im.material; im.material = im.userData.rmxaNorm; im.layers.enable(c); });
   camera.layers.set(c);
   try { r.render(scene, camera); }
-  finally { camera.layers.mask = cm; L.forEach(im => { im.material = im.userData.rmxaMat; im.layers.disable(c); }); scene.background = bg; r.autoClear = ac; }
+  finally { camera.layers.mask = cm; L.forEach(im => { im.material = im.userData.rmxaMat; im.layers.disable(c); }); scene.background = bg; r.autoClear = ac; r.shadowMap.autoUpdate = om; }
 }
 
 /* ---------- Chaque image : brise, soleil dans les feuilles, éloignés plus sombres la nuit ---------- */

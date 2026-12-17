@@ -27,7 +27,7 @@ const RMXI_REGL = {
   allume:{ etage:.2, rdc:.3, maison:.35, nuit:2.6, crepuscule:1.5, jour:0 }, // part des modules aux vitres allumées, éclat selon le moment
   teinte:[.5, .95],  // force de la couleur de la ville sur la brique (tirée par immeuble entre ces bornes)
   variation:.08,     // écart de clarté d'un immeuble à l'autre
-  coinsMax:8,        // chaînages d'angle seulement jusqu'à ce nombre d'étages (au-delà, trop de triangles pour une tour)
+  coinsMax:4,        // chaînages d'angle seulement jusqu'à ce nombre d'étages (au-delà, trop de triangles pour une tour)
   env:.8, envVitre:1.6, // reflets de la lumière HDR
   colle:.3,          // écart (m) sous lequel deux immeubles se touchent : pas de pignon entre eux
   fondMin:60         // largeur (m) d'une boîte au fond de la rue pour l'habiller
@@ -36,7 +36,7 @@ const RMXI = { etat:'rien', g:null, mats:null, base:{}, corps:[], corpsIm:null, 
   fen:null, fenPos:null, vitrine:null, clim:null, climOrig:null, stats:{}, ville:null, reduit:false, F:null };
 const RMXI_MODULES = ['rdc_a', 'rdc_b', 'rdc_c', 'etage_a', 'etage_b', 'etage_c', 'couronnement', 'couronnement_simple', 'cheminee', 'edicule',
   'pignon', 'pignon_rdc', 'coin_etage_d', 'coin_etage_g', 'coin_rdc_d', 'coin_rdc_g', 'maison_a', 'maison_b'];
-const RMXI_OMBRE = { mur:1, beton:1, crepi:1, toiture:1, bardage:1 }; // matériaux qui projettent une ombre (le corps plein aussi)
+const RMXI_OMBRE = {}; // matériaux des modules qui projettent une ombre : aucun, le corps plein suffit (500 000 triangles de moins dans la carte d'ombre)
 const RMXI_LM = 4, RMXI_HR = 4.2, RMXI_HE = 3.2; // largeur d'un module, rez-de-chaussée, étage (docs/modeles-immeubles.md)
 
 /* ---------- Hasard à part ---------- */
@@ -169,13 +169,14 @@ function rmxiImmeuble(P, b, B, L, entrepot){
   // Chaînages d'angle (pas sur les entrepôts ni les tours), pignons là où le côté se voit
   [-1, 1].forEach(s => {
     const xm = s * (W / 2 - RMXI_LM * sx / 2), c = s > 0 ? '_d' : '_g';
+    const bout = (b.sg > 0 ? s : -s); // X local +1 : vers +z de la rue à droite, vers -z à gauche
+    const hv = b.fond ? -1 : rmxiVoisin(b, B, bout);
+    // Chaînage seulement là où l'angle se voit (pas contre un voisin collé plus haut : 1 324 triangles par étage)
     if (!entrepot && !b.fond && ne <= R.coinsMax && !RMXI.leg){
-      rmxiPose(P, 'coin_rdc' + c, Bm, xm, y0, 0, 0, sx, 1, 1, mur, null, false);
-      for (let k = 0; k < ne; k++) rmxiPose(P, 'coin_etage' + c, Bm, xm, y0 + RMXI_HR + k * he, 0, 0, sx, sy, 1, mur, null, false);
+      if (hv < 0) rmxiPose(P, 'coin_rdc' + c, Bm, xm, y0, 0, 0, sx, 1, 1, mur, null, false);
+      for (let k = 0; k < ne; k++){ const yb = y0 + RMXI_HR + k * he; if (yb + he > hv + .05) rmxiPose(P, 'coin_etage' + c, Bm, xm, yb, 0, 0, sx, sy, 1, mur, null, false); }
     }
     if (b.fond) return;
-    const bout = (b.sg > 0 ? s : -s); // X local +1 : vers +z de la rue à droite, vers -z à gauche
-    const hv = rmxiVoisin(b, B, bout);
     const np = Math.max(1, Math.round(b.prof / RMXI_LM)), sp = b.prof / (RMXI_LM * np), xe = s * W / 2;
     for (let j = 0; j < np; j++){
       const z = -(j + .5) * RMXI_LM * sp, ry = s * Math.PI / 2;
@@ -360,10 +361,10 @@ function rmxiImage(){
 }
 function rmxiEtat(F){ RMXI.etat = F.fait ? 'pose' : F.casse ? 'casse' : mdlDeja('immeubles') ? 'pret' : 'charge'; }
 // Famille du cœur commun (js/87-robot-max-decor.js est chargé avant ce fichier)
-rmxdFamille({ nom:'immeubles', glbs:['immeubles'], veut:rmxiVeut, poser:rmxiPoser, vider:rmxiVider, retirer:rmxiRetirerFam,
+rmxdFamille({ nom:'immeubles', premier:true, glbs:['immeubles'], veut:rmxiVeut, poser:rmxiPoser, vider:rmxiVider, retirer:rmxiRetirerFam,
   image:F => { rmxiImage(); RMXI.t = (RMXI.t || 0) + 1; if (RMXI.t % 15 === 0) rmxiLumiere(); },
   lumiere:() => rmxiLumiere() });
-RMXI.F = RMXD.fams[RMXD.fams.length - 1];
+RMXI.F = RMXD.fams[0];
 
 // Accès pour les tests automatiques
 window.__rmxi = { RMXI, RMXI_REGL, rmxiBoites, rmxiVeut, get etat(){ rmxiEtat(RMXI.F); return RMXI.etat; } };

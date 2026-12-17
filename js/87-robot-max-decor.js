@@ -29,7 +29,7 @@ const RMXD_REGL = {
   lod:6,                                                     // une mise à jour des niveaux éloignés toutes les 6 images
   extras:{ benne:3, poubelle_renversee:5, banc:4, palette:5, panneau_tordu:4, sacs_sable:3, barricade:2, gravats:6 }
 };
-const RMXD = { racine:null, monde:null, fams:[], n:0, cam:new THREE.Vector3(), nuit:null, mats:[], ok:true };
+const RMXD = { racine:null, monde:null, fams:[], n:0, cam:new THREE.Vector3(), nuit:null, mats:[], charge:null };
 
 /* ---------- Hasard à part ---------- */
 let rmxdGr = 4141;
@@ -45,6 +45,20 @@ function rmxdNoeud(nom, noeud){
   if (n) n.traverse(o => { if (o.isMesh) out.push(o); });
   return out;
 }
+// Couleurs de sommets normalisées du fichier (entiers 16 bits : arbres, mobilier) : la géométrie réunie par le module
+// (js/83, mdlFusion) les recopie brutes (getX ne les ramène pas entre 0 et 1 dans r128), d'où des objets blancs ou noirs.
+// On les ramène une fois, sur place (la géométrie est celle du cache du module, partagée).
+const RMXD_COUL_FAITES = new WeakSet();
+function rmxdCouleursSommets(src, dst){
+  if (!src || !dst || !src.normalized || RMXD_COUL_FAITES.has(dst.array)) return;
+  const k = src.array instanceof Uint8Array ? 255 : src.array instanceof Uint16Array ? 65535 : src.array instanceof Int16Array ? 32767 : src.array instanceof Int8Array ? 127 : 1;
+  RMXD_COUL_FAITES.add(dst.array);
+  if (k === 1) return;
+  let max = 0; for (let i = 0; i < dst.array.length; i++) if (dst.array[i] > max) max = dst.array[i];
+  if (max <= 1.001) return;                      // déjà entre 0 et 1 (module corrigé)
+  for (let i = 0; i < dst.array.length; i++) dst.array[i] /= k;
+  dst.needsUpdate = true;
+}
 function rmxdLotCreer(F, cle, nom, noeud, cap, opt){
   const L = { cle, nom, noeud, cap, parts:[], pret:false, casse:false, n:0 };
   F.lots.set(cle, L);
@@ -59,6 +73,7 @@ function rmxdLotCreer(F, cle, nom, noeud, cap, opt){
       demandes.push(mdlInstances(nom, RMXD.racine, cap, { maillages:[m.name], ombres:ombre }).then(h => {
         if (!h) return null;
         const part = { h, mesh:h.meshes[0], mat, nomMat:mat.name, teinte:!!(opt.teinte && opt.teinte(mat)), allume };
+        rmxdCouleursSommets(m.geometry.attributes.color, part.mesh.geometry.attributes.color);
         part.mesh.name = 'rmxd:' + noeud + ':' + mat.name;
         if (allume === false && opt.eteinte) part.mesh.material = opt.eteinte(mat);
         if (opt.prep) opt.prep(part);
@@ -126,7 +141,7 @@ function rmxdCacher(F, o){ if (o && o.visible){ o.visible = false; F.caches.push
 
 /* ---------- Familles ---------- */
 // { nom, glbs, veut(), poser(F) (rend false : réessayer à l'image suivante), cle(), image(F, dt), retirer(F) }
-function rmxdFamille(f){ RMXD.fams.push(Object.assign({ fait:false, casse:false, lots:new Map(), caches:[], monde:null, k:null, cle:() => null }, f)); }
+function rmxdFamille(f){ RMXD.fams[f.premier ? 'unshift' : 'push'](Object.assign({ fait:false, casse:false, lots:new Map(), caches:[], monde:null, k:null, cle:() => null }, f)); }
 // Rue suivante : instances vidées, objets d'origine remontrés ; les lots restent (réserves de taille fixe)
 function rmxdFamVider(F){
   F.lots.forEach(rmxdLotVider);
@@ -166,7 +181,7 @@ function rmxdImage(dt){
     if (F.fait && F.cle() !== F.k) rmxdFamVider(F);
     if (!F.fait && !F.casse){
       let tous = true;
-      F.glbs.forEach(n => { if (!mdlDeja(n)){ tous = false; modele(n); } });   // chargé à la demande (repli : l'ancien dessin)
+      F.glbs.forEach(n => { if (!mdlDeja(n)){ tous = false; if (rmxdCasse(n)) F.casse = true; else rmxdCharger(n); } });   // repli : l'ancien dessin
       if (tous){
         try { styleCalme(() => { if (F.poser(F) !== false){ F.fait = true; F.monde = world; F.k = F.cle(); } else rmxdFamVider(F); }); }
         catch (e) { errNote(e); rmxdFamRetirer(F); F.casse = true; }
@@ -178,10 +193,19 @@ function rmxdImage(dt){
   const nuit = rmxdNuit();
   if (nuit !== RMXD.nuit){ RMXD.nuit = nuit; RMXD.fams.forEach(F => { if (F.fait && F.lumiere) F.lumiere(F, nuit); }); }
 }
+// Un fichier à la fois (six analyses en même temps dépassaient le délai du module sur une machine chargée) : les familles
+// sont servies dans leur ordre (immeubles, autos, mobilier, arbres selon le chargement des fichiers)
+const rmxdCasse = n => { const e = typeof MDL === 'object' && MDL.cache.get(n); return !!(e && e.casse); };
+function rmxdCharger(n){
+  if (RMXD.charge && RMXD.charge !== n) return;
+  if (RMXD.charge === n) return;
+  RMXD.charge = n;
+  modele(n).then(() => { if (RMXD.charge === n) RMXD.charge = null; }, () => { if (RMXD.charge === n) RMXD.charge = null; });
+}
 // Tout ce qu'une famille voulue attend encore (pour les captures et les tests)
 function rmxdPret(){
   if (!rmxdVeut()) return true;
-  return RMXD.fams.every(F => !F.veut() || F.fait || F.casse || F.glbs.some(n => { const e = typeof MDL === 'object' && MDL.cache.get(n); return e && e.casse; }));
+  return RMXD.fams.every(F => !F.veut() || F.fait || F.casse || F.glbs.some(rmxdCasse));
 }
 
 /* ---------- Autos ---------- */

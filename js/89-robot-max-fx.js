@@ -266,9 +266,12 @@ function rxLumPas(dt){
     o.l.intensity = o.I * (i === RXL_BOUM ? .85 + .15 * Math.sin(RXX.t * 37) : 1);
   }
 }
+// Niveau de puissance du maximum (js/87-robot-max-puissance) : complet si le fichier manque
+const rxPuiss = () => typeof rmxPuiss === 'function' ? rmxPuiss() : { fx:1, gros:1, lumFx:3 };
 function rxLumScene(on){
-  if (RXX.dansScene === on) return; RXX.dansScene = on;
-  for (let i = 0; i < RXB.L.length; i++){ const o = RXB.L[i]; o.I = 0; o.l.intensity = 0; if (on) scene.add(o.l); else if (o.l.parent) o.l.parent.remove(o.l); }
+  const n = on ? Math.min(RXB.L.length, rxPuiss().lumFx) : 0; // léger : la lumière des bouches seulement (moins de lumières dans chaque nuanceur)
+  if (RXX.dansScene === on && RXX.nLum === n) return; RXX.dansScene = on; RXX.nLum = n;
+  for (let i = 0; i < RXB.L.length; i++){ const o = RXB.L[i]; o.I = 0; o.l.intensity = 0; if (i < n) scene.add(o.l); else if (o.l.parent) o.l.parent.remove(o.l); }
 }
 
 /* ---------- Recettes ---------- */
@@ -434,7 +437,7 @@ function rxTue(z){
 function rxPas1(dt, dz){
   const P = RXX_REGL.vent, Pp = RXP, G = RXX_REGL.grosTaille;
   // Trop de grosses bouffées vivantes, ou images trop lentes : elles vieillissent plus vite (fondu, pas de coupure)
-  const trop = Math.max(0, RXX.gros / RXX_REGL.gros - 1), vite = 1 + trop * 4 + (1 - RXX.q) * 3;
+  const trop = Math.max(0, RXX.gros / (RXX_REGL.gros * rxPuiss().gros) - 1), vite = 1 + trop * 4 + (1 - RXX.q) * 3;
   let gros = 0;
   for (let i = 0; i < Pp.N; i++){
     if (!Pp.on[i]) continue;
@@ -596,6 +599,7 @@ function rxImage(dt){
     if (typeof ARM === 'object'){
       ARM.rockets.forEach((o, i) => { RXX.rq[i] = { vis: o.m.visible, life: o.life, x: o.m.position.x, y: o.m.position.y, z: o.m.position.z }; });
       ARM.booms.forEach((b, i) => { RXX.bm[i] = { vis: b.m.visible, life: b.life }; }); } }
+  if (RXX.dansScene && RXX.nLum !== Math.min(RXB.L.length, rxPuiss().lumFx)) rxLumScene(true); // niveau changé
   if (RXX.rue !== MECH.street){ if (RXX.rue !== -1) rxVider(); RXX.rue = MECH.street; } // nouvelle rue : sol propre
   const pause = MECH.paused || state !== 'mech';
   const dz = MECH.dist - RXX.dist; RXX.dist = MECH.dist;
@@ -607,7 +611,7 @@ function rxImage(dt){
   if (pause || dt <= 0){ rxEcrire(rxExtra); return; }
   RXX.t += dt;
   RXX.ema += (dt - RXX.ema) * .05;
-  RXX.q = RXX.ema > 1 / 25 ? .6 : RXX.ema > 1 / 40 ? .85 : 1;
+  RXX.q = (RXX.ema > 1 / 25 ? .6 : RXX.ema > 1 / 40 ? .85 : 1) * rxPuiss().fx; // niveau de puissance (js/87-robot-max-puissance)
   rxLire(dt);
   rxPasLire();
   rxPas1(dt, Math.abs(dz) < 5 ? dz : 0);

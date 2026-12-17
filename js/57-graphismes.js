@@ -217,7 +217,7 @@ function styleOmbreSoleil(on){
   sun.castShadow = !!on; if (on) STY.soleilOmbre = sun;
   if (!on){ sun.position.copy(sun.userData.pos0); return; }
   const niv = typeof gfxLevel === 'function' ? gfxLevel() : 'haut';
-  const S2 = sun.shadow, cam = S2.camera, n = styleRobotMax() ? 4096 : niv === 'bas' ? 512 : (niv === 'haut' && !isTouch) ? (styleHD() ? 4096 : 2048) : 1024; // suit le réglage Graphismes (4096 en Haute définition)
+  const S2 = sun.shadow, cam = S2.camera, n = styleRobotMax() ? (typeof rmxPuiss === 'function' ? rmxPuiss().ombre : 4096) : niv === 'bas' ? 512 : (niv === 'haut' && !isTouch) ? (styleHD() ? 4096 : 2048) : 1024; // suit le réglage Graphismes (4096 en Haute définition)
   cam.left = -48; cam.right = 48; cam.top = 32; cam.bottom = -32; cam.near = 40; cam.far = 270; cam.updateProjectionMatrix();
   if (S2.mapSize.x !== n){ S2.mapSize.set(n, n); styleOmbreLibre(S2); }
   S2.bias = -.0006; S2.normalBias = .04; S2.radius = 2;

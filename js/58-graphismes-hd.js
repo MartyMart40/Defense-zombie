@@ -120,9 +120,12 @@ function styleHDFacade(lm){
     else { for (let y = 0; y < h; y += 12){ const gr = g.createLinearGradient(0, y, 0, y + 12); gr.addColorStop(0, '#5a5a5a'); gr.addColorStop(1, '#b0b0b0'); g.fillStyle = gr; g.fillRect(0, y, w, 12); } }
     f.fen.forEach(([x, y]) => { g.fillStyle = '#d8d8d8'; g.fillRect(x - 4, y - 4, 44, 48); g.fillStyle = '#202020'; g.fillRect(x, y, 36, 40); g.fillStyle = '#bbb'; g.fillRect(x + 17, y, 2, 40); g.fillRect(x, y + 19, 36, 2); g.fillStyle = '#e6e6e6'; g.fillRect(x - 6, y + 44, 48, 5); });
   });
-  const H = styleHDHauteur(haut.image, w, h); haut.dispose();
-  const n = styleHDNormale(H, w, h, 4);
-  const r = canvasTex(w, h, (g) => {
+  // Robot au maximum, léger (js/87-robot-max-puissance) : relief et rugosité à demi-taille, 4 fois moins de calcul à l'entrée
+  const k = styleRobotMax() && typeof rmxPuiss === 'function' ? rmxPuiss().tex : 1, hw = Math.round(w * k), hh = Math.round(h * k);
+  const H = styleHDHauteur(haut.image, hw, hh); haut.dispose();
+  const n = styleHDNormale(H, hw, hh, 4);
+  const r = canvasTex(hw, hh, (g) => {
+    if (k !== 1) g.scale(k, k);
     g.fillStyle = f.briques ? '#e0e0e0' : '#c8c8c8'; g.fillRect(0, 0, w, h);
     f.fen.forEach(([x, y]) => { g.fillStyle = '#1a1a1a'; g.fillRect(x, y, 36, 40); g.fillStyle = '#b0b0b0'; g.fillRect(x - 4, y - 4, 44, 4); });
   });
@@ -298,7 +301,7 @@ function styleHDRendu(){
       if (HD.fxaa) HD.fxaa.uniforms.resolution.value.set(1 / v.x, 1 / v.y);
     }
     const niv = typeof gfxLevel === 'function' ? gfxLevel() : 'haut';
-    const ao = niv !== 'bas';
+    const ao = niv !== 'bas' && !(typeof rmxPuiss === 'function' && styleRobotMax() && !rmxPuiss().ao); // robot au maximum, léger : coupées (js/87-robot-max-puissance)
     HD.ssao.enabled = ao; HD.rendu.enabled = !ao; HD.bloom.enabled = niv !== 'bas';
     if (ao){ // la vue change (zoom, visée) : la projection suit
       const u = HD.ssao.ssaoMaterial.uniforms;
@@ -339,12 +342,19 @@ function styleHDNuitRetirer(){
   N.eteintes.forEach(([l, i]) => { l.intensity = i; });
   N.lum = []; N.cones = []; N.eteintes = []; N.monde = null;
 }
+// Robot au maximum : rangées, ombres et taille de carte selon le niveau de puissance (js/87-robot-max-puissance) ; ailleurs comme avant
+function styleHDNuitPlan(){
+  const P = styleRobotMax() && typeof rmxPuiss === 'function' ? rmxPuiss() : null, niv = typeof gfxLevel === 'function' ? gfxLevel() : 'haut';
+  const zs = P ? HD_NUIT.zs.slice(0, P.lampes) : HD_NUIT.zs, carte = P && P.carteLampe ? P.carteLampe : niv === 'haut' && !isTouch ? 1024 : 512;
+  const ombre = (z, k) => (P ? k < P.lampesOmbre : z > HD_NUIT.ombreZ) && niv !== 'bas';
+  return { zs, carte, ombre, niv, cle:zs.length + ':' + (P ? P.lampesOmbre : '-') + ':' + carte };
+}
 function styleHDNuitPoser(){
-  const N = HD.nuit, niv = typeof gfxLevel === 'function' ? gfxLevel() : 'haut', carte = niv === 'haut' && !isTouch ? 1024 : 512;
-  HD_NUIT.zs.forEach(z => [-1, 1].forEach(sd => {
+  const N = HD.nuit, Q = styleHDNuitPlan(), niv = Q.niv, carte = Q.carte;
+  Q.zs.forEach((z, k) => [-1, 1].forEach(sd => {
     const l = new THREE.SpotLight(0xffc870, HD_NUIT.force, HD_NUIT.portee, HD_NUIT.angle, HD_NUIT.flou, 1.6);
     l.position.set(sd * 12.7, 6.7, z); l.target.position.set(sd * 7.5, 0, z - 1.5);
-    l.castShadow = z > HD_NUIT.ombreZ && niv !== 'bas';
+    l.castShadow = Q.ombre(z, k);
     if (l.castShadow){ l.shadow.mapSize.set(carte, carte); l.shadow.bias = -.0008; l.shadow.normalBias = .03; l.shadow.camera.near = .5; l.shadow.camera.far = HD_NUIT.portee; }
     world.add(l); world.add(l.target); N.lum.push(l);
     const m = styleHDConeMat();
@@ -353,7 +363,7 @@ function styleHDNuitPoser(){
     world.add(c); N.cones.push(c);
   }));
   if (typeof AMB !== 'undefined') AMB.lamps.forEach(l => { N.eteintes.push([l, l.intensity]); l.intensity = 0; });
-  N.monde = world;
+  N.monde = world; N.cle = Q.cle;
 }
 // Robot au maximum (js/87) : les projecteurs restent posés jour et nuit, éteints le jour, et déménagent d'une rue à
 // l'autre. Le nombre de lumières ne change jamais : pas de recompilation des nuanceurs quand la météo change à chaque rue.
@@ -362,6 +372,7 @@ function styleHDNuit(){
   const veut = toujours || (styleHD() && styleHDIci() && HD.pret && styleHDNuitVeut()); // le toit, ou le robot au maximum
   if (!veut){ if (N.lum.length || N.eteintes.length) styleHDNuitRetirer(); return; }
   if (toujours){
+    if (N.lum.length && N.cle !== styleHDNuitPlan().cle) styleHDNuitRetirer(); // niveau de puissance changé
     if (N.lum.length && N.monde !== world){ N.lum.forEach(l => { world.add(l); world.add(l.target); }); N.cones.forEach(c => world.add(c)); N.eteintes = []; N.monde = world; }
     if (!N.lum.length) styleHDNuitPoser();
     const on = styleHDNuitVeut(); N.allume = on;

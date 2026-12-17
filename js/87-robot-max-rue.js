@@ -18,6 +18,8 @@ const RMXR_NEONS = ['#ff3a2a', '#2ae8ff', '#ffb02a', '#5aff6a', '#ff4ab8', '#f4f
 let rmxGr = 1;
 const rmxR = () => { rmxGr = (rmxGr * 16807) % 2147483647; return (rmxGr - 1) / 2147483646; };
 const rmxE = (a, b) => a + rmxR() * (b - a);
+// Niveau de puissance du maximum (js/87-robot-max-puissance) : fois les gravats, blocs, cônes et fissures
+const rmxrK = () => typeof rmxPuiss === 'function' ? rmxPuiss().rue : 1;
 
 /* ---------- Matériaux et formes ---------- */
 function rmxrMat(o){ const m = new THREE.MeshStandardMaterial(Object.assign({ envMapIntensity:typeof HD_REGL !== 'undefined' ? HD_REGL.env * 1.3 : .7 }, o)); RMXR.mats.push(m); return m; }
@@ -151,7 +153,7 @@ function rmxrFacades(L, maisons, lots){
       else rmxrPose(lots.beton, b.x + rmxE(-2, 2), b.h + .6, cz + rmxE(-2, 2), 2.2, 1.2, 1.8); // cage d'escalier ou de machinerie
     }
     // Gravats au pied du mur
-    const n = 3 + Math.floor(rmxR() * 6);
+    const n = Math.round((3 + Math.floor(rmxR() * 6)) * rmxrK());
     for (let k = 0; k < n; k++){ const s = rmxE(.08, .35); rmxrPose(lots.gravats, ext(rmxE(.2, 2.2)), s * .25, b.z0 - rmxR() * b.d, s * 1.4, s * .6, s * 1.1, rmxR() * 6.3, rmxR() * 3, rmxR() * 3); }
   });
   return B;
@@ -165,20 +167,20 @@ function rmxrRue(L, lots){
     const cx = (rmxR() < .5 ? -1 : 1) * rmxE(6, 12), cz = rmxE(-170, -16), n = 14 + Math.floor(rmxR() * 16);
     for (let k = 0; k < n; k++){ const s = rmxE(.06, .38) * (k < 4 ? 1.5 : 1), a = rmxR() * 6.3, r = Math.sqrt(rmxR()) * 2.6; rmxrPose(lots.gravats, cx + Math.cos(a) * r, s * .25 + (2.6 - r) * .1, cz + Math.sin(a) * r * 1.4, s * 1.6, s * .6, s * 1.2, rmxR() * 6.3, rmxR() * 3, rmxR() * 3); }
   }
-  for (let k = 0; k < RMXR_REGL.gravats * .4; k++){ const s = rmxE(.05, .22); rmxrPose(lots.gravats, rmxE(-12.5, 12.5), s * .3, rmxE(-172, -10), s * 1.3, s, s, rmxR() * 6.3, rmxR() * 3, rmxR() * 3); }
+  for (let k = 0; k < RMXR_REGL.gravats * .4 * rmxrK(); k++){ const s = rmxE(.05, .22); rmxrPose(lots.gravats, rmxE(-12.5, 12.5), s * .3, rmxE(-172, -10), s * 1.3, s, s, rmxR() * 6.3, rmxR() * 3, rmxR() * 3); }
   // Blocs de béton (en travers, renversés)
-  for (let k = 0; k < RMXR_REGL.blocs; k++){
+  for (let k = 0; k < RMXR_REGL.blocs * rmxrK(); k++){
     const x = rmxE(-9, 9), z = rmxE(-165, -18), ry = rmxE(-.6, .6) + (rmxR() < .5 ? 0 : 1.57), tombe = rmxR() < .2;
     rmxrPose(lots.bloc, x, tombe ? .32 : 0, z, 1, 1, 1, ry, 0, tombe ? 1.45 : 0);
     if (rmxR() < .5) rmxrPose(lots.bloc, x + Math.cos(ry) * 3.1, 0, z - Math.sin(ry) * 3.1, 1, 1, 1, ry + rmxE(-.15, .15));
   }
   // Cônes
-  for (let k = 0; k < RMXR_REGL.cones; k++){ const tombe = rmxR() < .3; rmxrPose(lots.cone, rmxE(-11, 11), tombe ? .14 : .36, rmxE(-168, -14), 1, 1, 1, rmxR() * 6.3, tombe ? 1.57 : 0); }
+  for (let k = 0; k < RMXR_REGL.cones * rmxrK(); k++){ const tombe = rmxR() < .3; rmxrPose(lots.cone, rmxE(-11, 11), tombe ? .14 : .36, rmxE(-168, -14), 1, 1, 1, rmxR() * 6.3, tombe ? 1.57 : 0); }
   // Bornes-fontaines sur les trottoirs
   for (let k = 0; k < RMXR_REGL.bornes; k++) rmxrPose(lots.borne, (rmxR() < .5 ? -1 : 1) * 13.6, .55, -14 - k * 16 - rmxR() * 6, 1, 1, 1);
   // Plaques d'égout, fissures et rapiéçages (au sol, sans ombre)
   for (let k = 0; k < RMXR_REGL.egouts; k++) rmxrPose(lots.egout, rmxE(-6, 6), .012, -16 - k * 20 - rmxR() * 8, 1, 1, 1, 0, -Math.PI / 2);
-  for (let k = 0; k < RMXR_REGL.fissures; k++){ const s = rmxE(1.5, 4.5); rmxrPose(lots.fissure, rmxE(-10, 10), .02 + k * .0002, rmxE(-172, -8), s, s, 1, 0, -Math.PI / 2, rmxR() * 6.3); }
+  for (let k = 0; k < RMXR_REGL.fissures * rmxrK(); k++){ const s = rmxE(1.5, 4.5); rmxrPose(lots.fissure, rmxE(-10, 10), .02 + k * .0002, rmxE(-172, -8), s, s, 1, 0, -Math.PI / 2, rmxR() * 6.3); }
 }
 // Feux de circulation au-dessus de la rue : poteau, bras, boîtier, feu rouge qui brille
 function rmxrFeux(lots){

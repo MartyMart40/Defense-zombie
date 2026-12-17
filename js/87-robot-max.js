@@ -31,7 +31,7 @@ const RMX_REGL = {
 };
 // Démonstration au cell (dt_ultra_cell, js/57) : résolution très basse, sinon le téléphone ne suit pas
 if (isTouch){ RMX_REGL.pr = .6; RMX_REGL.prMax = 1; RMX_REGL.pixelsMax = 1.2e6; RMX_REGL.prMin = .35; }
-const RMX = { actif:false, pr:0, prof:false, autoK:1, dtL:1 / 60, tLent:0, tVite:0, faux:[], fauxSur:false, cielMat:null, sol:null, solMonde:null, passes:[], vmPass:null, brume:null, flou:null, lentille:null, vmFait:false, sauve:null,
+const RMX = { actif:false, pr:0, prof:false, profTex:false, autoK:1, dtL:1 / 60, tLent:0, tVite:0, faux:[], fauxSur:false, cielMat:null, sol:null, solMonde:null, passes:[], vmPass:null, brume:null, flou:null, lentille:null, vmFait:false, sauve:null,
   vmLum:[], vmSoleil:null, yaw:0, vit:0, rangs:-1, v:new THREE.Vector3(), v2:new THREE.Vector3() };
 const rmxActif = () => RMX_REGL.on && typeof styleRobotMax === 'function' && styleRobotMax() && typeof HD !== 'undefined' && HD.pret && !HD.casse;
 // Lumières d'origine de l'habitacle (js/04) : les seules qu'on baisse (celles de js/88, chargé après, sont à lui)
@@ -172,6 +172,9 @@ function rmxPasses(){
   const c = HD.comp;
   RMX.brume = new THREE.ShaderPass(RMX_BRUME); RMX.flou = new THREE.ShaderPass(RMX_FLOU); RMX.lentille = new THREE.ShaderPass(RMX_LENTILLE);
   RMX.vmPass = rmxVmPasse();
+  // Sans ombres de contact (niveau léger, js/87-robot-max-puissance) : la brume lit la profondeur de l'image elle-même
+  const br = RMX.brume.render;
+  RMX.brume.render = function(r, ecrire, lire, dt, masque){ if (RMX.profTex && lire && lire.depthTexture) this.uniforms.tDepth.value = lire.depthTexture; return br.call(this, r, ecrire, lire, dt, masque); };
   RMX.passes = [RMX.brume, RMX.flou, RMX.vmPass, RMX.lentille];
   RMX.passes.forEach(p => { p.enabled = false; c.addPass(p); });
   return true;
@@ -257,6 +260,20 @@ function rmxProfondeur(on){
   [HD.comp.renderTarget1, HD.comp.renderTarget2, HD.ssao.beautyRenderTarget].forEach(rt => { if (rt && rt.stencilBuffer !== on){ rt.stencilBuffer = on; rt.dispose(); } });
 }
 
+// Niveau léger (js/87-robot-max-puissance) : les ombres de contact sont coupées, et leur profondeur avec ; les deux cibles
+// de l'image reçoivent leur propre texture de profondeur (24 bits) pour la brume. Retirées en quittant ou en remontant de niveau.
+const rmxProfondeurOk = () => renderer.capabilities.isWebGL2 || !!renderer.extensions.get('WEBGL_depth_texture');
+function rmxProfTex(on){
+  if (!HD.comp || RMX.profTex === on) return;
+  RMX.profTex = on;
+  [HD.comp.renderTarget1, HD.comp.renderTarget2].forEach(rt => {
+    if (!rt) return;
+    if (rt.depthTexture){ rt.depthTexture.dispose(); rt.depthTexture = null; }
+    if (on){ const d = new THREE.DepthTexture(); d.format = THREE.DepthStencilFormat; d.type = THREE.UnsignedInt248Type; rt.depthTexture = d; }
+    rt.dispose();
+  });
+}
+
 /* ---------- Ce qui suit le robot qui avance ---------- */
 const rmxCamZ = () => camera.position.z - (world ? world.position.z : 0); // la caméra dans le repère de la rue
 function rmxSuivre(){
@@ -291,7 +308,7 @@ function rmxImage(dt){
   const on = rmxActif() && !!HD.comp && !!HD.ssao;
   if (on !== RMX.actif){
     RMX.actif = on;
-    if (!on){ rmxReglages(false); rmxVmLumiere(false); rmxLampesRemettre(); if (RMX.prof) rmxProfondeur(false); rmxCiel(false); rmxFaux(false); RMX.autoK = 1; }
+    if (!on){ rmxReglages(false); rmxVmLumiere(false); rmxLampesRemettre(); if (RMX.prof) rmxProfondeur(false); rmxProfTex(false); rmxCiel(false); rmxFaux(false); RMX.autoK = 1; }
   }
   if (!on) RMX.vmFait = false; // jamais de reste : au toit, la boucle dessine toujours l'arme en main
   if (on) rmxAuto(dt);
@@ -299,7 +316,8 @@ function rmxImage(dt){
   if (!HD.comp || !HD.ssao || (!on && !RMX.vmPass)) return; // le toit n'a jamais nos passes
   if (!styleCalme(rmxPasses)) return;
   const P = RMX.passes; for (let i = 0; i < P.length; i++) P[i].enabled = on;
-  if (RMX.brume) RMX.brume.enabled = on && HD.ssao.enabled; // sans ombres de contact (Graphismes bas), pas de profondeur à lire
+  if (on) styleCalme(() => rmxProfTex(typeof rmxPuiss === 'function' && !rmxPuiss().ao && rmxProfondeurOk()));
+  if (RMX.brume) RMX.brume.enabled = on && (HD.ssao.enabled || !!RMX.profTex); // sans ombres de contact (Graphismes bas), pas de profondeur à lire
   rmxOrdre(on);
   if (!on) return;
   styleCalme(rmxAllumer);

@@ -73,12 +73,12 @@ function zfCharger(){
     if (ZF.h[t] || ZF.prom[t] || ZF.casse[t]) return;
     const D = ZF_REGL.types[t]; if (!D) return;
     ZF.prom[t] = mdlFoule(D.nom, R.max, { parent:scene, anim:D.marche, maillages:[R.simple ? D.maillage + '_loin' : D.maillage], habits:true, ombres:R.ombres }).then(h => {
+      if (gen !== ZF.gen || !ZF.actif){ if (h) h.liberer(); return; }   // sorti ou changé de niveau entre-temps : rien à retenir
       ZF.prom[t] = null;
       if (!h){ ZF.casse[t] = true; return; }             // fichier absent ou illisible : boîtes (errNote fait une fois par le module)
-      if (gen !== ZF.gen || !ZF.actif){ h.liberer(); return; }
       h.objet.name = 'zf-foule:' + t;
       ZF.h[t] = h; ZF.k[t] = ZF_REGL.hautJeu / D.haut;
-    }).catch(e => { ZF.prom[t] = null; ZF.casse[t] = true; errNote(e); });
+    }).catch(e => { if (gen === ZF.gen){ ZF.prom[t] = null; ZF.casse[t] = true; } errNote(e); });
   });
 }
 function zfLacher(){

@@ -71,13 +71,22 @@ function mdlRendre(){
 }
 // Analyse d'un GLB sous le prêt. Le prêt dure jusqu'au vrai rappel du chargeur (ses textures arrivent tard) ; la
 // minuterie ne fait que rejeter la promesse, et une limite large rend le prêt si le chargeur ne rappelle jamais.
+// La minuterie ne compte que le temps où la page est libre (dossier 150) : par pas d'une seconde, un pas en retard (image très
+// longue, rendu logiciel, test qui enchaîne des images sans rendre la main) ne compte que pour 1,5 s. Avant, un fil bloqué
+// 20 s faisait déclarer le modèle cassé pour de bon alors que le chargeur n'avait pas encore pu avancer.
 function mdlAnalyserGlb(buf, chemin){
   return new Promise((ok, non) => {
-    let fini = false, rejete = false;
+    let fini = false, rejete = false, compte = 0, avant = Date.now(), minu = 0;
     const fin = () => { if (!fini){ fini = true; clearTimeout(limite); mdlRendre(); } };
     mdlPreter();
-    const minu = setTimeout(() => { if (!fini){ rejete = true; non(new Error('Analyse du modèle trop longue')); } }, MDL_REGL.analyse);
-    const limite = setTimeout(fin, MDL_REGL.analyseMax);
+    const pas = () => {
+      if (fini) return;
+      const t = Date.now(); compte += Math.min(t - avant, 1500); avant = t;
+      if (compte >= MDL_REGL.analyse){ rejete = true; non(new Error('Analyse du modèle trop longue')); return; }
+      minu = setTimeout(pas, 1000);
+    };
+    minu = setTimeout(pas, 1000);
+    const limite = setTimeout(() => { fin(); if (!rejete){ rejete = true; non(new Error('Analyse du modèle trop longue')); } }, MDL_REGL.analyseMax);
     try {
       new THREE.GLTFLoader().parse(buf, chemin, g => { fin(); clearTimeout(minu); if (rejete) mdlJeter(g); else ok(g); },
         err => { fin(); clearTimeout(minu); non(err || new Error('GLB illisible')); });

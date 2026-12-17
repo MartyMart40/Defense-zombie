@@ -205,11 +205,24 @@
       J(new Function(depart + '; __rmxp.rmxpChoisir("complet"); __style.styleSet("ultra"); __mech.MECH.route = null; depart(3);'));
       if (!(await attendre(6500))) ignorer('Rue pas posée en 6,5 s');
       const rue = async (n) => { J(new Function('__mech.MECH.street = ' + n + '; S.wave = ' + n + '; __mech.MECH.route = null; __mech.mechStreet(false);')); return attendre(3200); };
-      const compter = function(){ var n = 0, im = 0; __rmxd.RMXD.racine.traverse(function(o){ n++; if (o.isInstancedMesh) im++; }); var lots = 0; __rmxd.RMXD.fams.forEach(function(F){ lots += F.lots.size; }); return { objets:n, instances:im, lots:lots, poignees:__modeles.MDL.poignees.size, copies:__rmxd.RMXD.mats.length }; };
-      if (!(await rue(2)) || !(await rue(3))) ignorer('Rues pas posées à temps');   // réserves de lots faites pour les deux sortes de rue
-      m1 = J(compter);
-      if (!(await rue(2)) || !(await rue(3))) ignorer('Rues pas posées à temps');
-      m2 = J(compter);
+      // Chaque visite refait la rue avec le hasard du jeu (autre disposition) : une sorte de module ou d'arbre absente avant
+      // peut demander un lot de plus, une fois. Les réserves grandissent donc jusqu'à un plafond (une par nœud de modèle),
+      // pas d'une rue à l'autre sans fin. On vérifie ce qui ferait une vraie fuite : aucune poignée, aucun maillage ni aucune
+      // copie de matériau qui ne soit tenu par un lot, et le nombre de lots sous le plafond, après chaque changement de rue.
+      const compter = function(){
+        var D = __rmxd.RMXD, parts = new Set(), mats = new Set(), lots = 0, max = 0, orph = 0, im = 0;
+        D.fams.forEach(function(F){ lots += F.lots.size; F.lots.forEach(function(L){ L.parts.forEach(function(p){ parts.add(p.h); mats.add(p.mesh.material); }); }); max += F.glbs.reduce(function(n, g){ var x = __modeles.mdlDeja(g); return n + (x ? x.scene.children.length : 0); }, 0); });
+        __modeles.MDL.poignees.forEach(function(h){ if (h.objet && h.objet.parent === D.racine && !parts.has(h)) orph++; });
+        D.racine.traverse(function(o){ if (o.isInstancedMesh && o.name !== 'rmxi:corps'){ im++; if (!mats.has(o.material)) orph++; } });
+        D.mats.forEach(function(m){ if (!mats.has(m) && !(__rmxi.RMXI.mats && __rmxi.RMXI.mats.vitre_allumee === m)) orph++; });
+        return { lots:lots, plafond:max, maillages:im, parts:parts.size, copies:D.mats.length, orphelins:orph };
+      };
+      const cycles = [];
+      for (let c = 0; c < 3; c++){
+        if (!(await rue(2)) || !(await rue(3))) ignorer('Rues pas posées à temps');
+        cycles.push(J(compter));
+      }
+      m1 = cycles[0]; m2 = cycles;
       r = J(function(){
         var o = {}, boites = __rmxi.RMXI.caches.slice();
         __mech.mechQuit(); for (var k = 0; k < 3; k++) visuals(1 / 4);
@@ -220,7 +233,7 @@
         return o;
       });
     } finally { finUltra(); }
-    egal(JSON.stringify(m2), JSON.stringify(m1), 'Même rue, deux changements plus tard : mêmes objets, lots, poignées et copies (rien ne s\'accumule)');
+    ok(m2.every(function(m){ return m.orphelins === 0 && m.maillages === m.parts && m.lots <= m.plafond; }), 'Trois allers-retours entre deux rues : rien hors des lots, lots sous le plafond ' + JSON.stringify(m2));
     ok(!r.racine && r.boites && r.fen === null && r.copies === 0 && r.lots === 0, 'En quittant : tout retiré, boîtes remontrées ' + JSON.stringify(r));
     ok(r.vitrine > 0, 'Vitrines de js/87-robot-max-rue.js remises');
     egal(r.poignees, 0, 'Aucune poignée de modèle ne reste');

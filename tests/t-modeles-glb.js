@@ -17,6 +17,17 @@
     + ' function pixels(){ var b = banc(), p = new Uint8Array(48 * 48 * 4); renderer.readRenderTargetPixels(b.rt, 0, 0, 48, 48, p); return p; }';
   const dans = fn => new Function(BANC + '; return (' + fn + ')();');
   // Retire du journal les erreurs voulues (fichier absent) pour que t-journal reste propre
+  // Attend qu'aucune analyse de GLB ne tourne plus (dossier 147) : une analyse lancée par un test d'avant (mains gantées
+  // de js/88, chargées en tâche de fond dès que le style Ultra passe) finit parfois pendant ce fichier. Le prêt commun
+  // (mdlAnalyserGlb) la protège, mais un compteur posé PAR-DESSUS ce prêt verrait passer ses tirages avant lui.
+  const calme = async (max) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < (max || 30000)){
+      if (J(function(){ return __modeles.MDL.prets === 0 && !(Math.random && Math.random.mdlRelais); })) return true;
+      await new Promise(f => setTimeout(f, 50));
+    }
+    return false;
+  };
   const nettoyerJournal = mot => J(function(m){ for (var i = JOURNAL.length - 1; i >= 0; i--) if (JOURNAL[i].indexOf(m) >= 0) JOURNAL.splice(i, 1); }, mot);
 
   test('Modèles GLB : chemin juste depuis les tests, fichier lu et analysé une seule fois, échec rendu null', async () => {
@@ -45,10 +56,11 @@
 
   test('Modèles GLB : aucun tirage dans Math.random (chargement, 50 copies, instances, foule, premier dessin)', async () => {
     exiger(); propre();
+    ok(await calme(), 'Aucune analyse de GLB en cours avant de compter');
     J(function(){
       var R = Math.random, pile = /three-gltf|three-squelette|83-modeles/;
       window.__mdlR = R; window.__mdlTirs = { pile:0, tout:0, compter:false }; window.__mdlGr0 = mdlGr;
-      Math.random = function(){ var t = window.__mdlTirs; if (t.compter) t.tout++; if (pile.test(String(new Error().stack || '').split('\n').filter(function(l){ return l.indexOf('mdlPretFn') < 0; }).join('\n'))) t.pile++; return R(); };
+      Math.random = window.__mdlT = function(){ var t = window.__mdlTirs; if (t.fini) return R(); if (t.compter) t.tout++; if (pile.test(String(new Error().stack || '').split('\n').filter(function(l){ return l.indexOf('mdlPretFn') < 0; }).join('\n'))) t.pile++; return R(); };
     });
     let r;
     try {
@@ -74,13 +86,54 @@
           });
         });
       }));
-    } finally { J(function(){ Math.random = window.__mdlR; __modeles.mdlLiberer(); }); }
+    } finally {
+      // Compteur retiré seulement quand il est au sommet (sinon il reste un simple relais) : la chaîne n'est jamais cassée
+      J(function(){ window.__mdlTirs.fini = true; __modeles.mdlLiberer(); });
+      await calme();
+      J(function(){ if (Math.random === window.__mdlT) Math.random = window.__mdlR; });
+    }
     egal(r.copies, 50, '50 copies créées');
     ok(r.inst && r.foule, 'Instances et foule créées');
     egal(r.avecTex, 50, 'Texture d\'os de chaque copie créée hors du dessin');
     ok(r.detourne, 'Les tirages du chargeur passent bien par le générateur à part');
     egal(r.pile, 0, 'Tirages venus du chargeur ou du module dans le Math.random du jeu');
     egal(r.tout, 0, 'Tirages pendant le premier dessin');
+  });
+
+  test('Modèles GLB : analyses de js/88 et du module mêlées, aucun tirage ne fuit et Math.random revient tel quel', async () => {
+    exiger(); propre();
+    if (lire('typeof __mainsMax === "object" && typeof __mainsMax.hmGlbParse === "function"') !== true) ignorer('Mains gantées absentes (js/88)');
+    ok(await calme(), 'Aucune analyse de GLB en cours avant de compter');
+    let r;
+    try {
+      r = await J(function(){
+        var O = Math.random, pile = /three-gltf|three-squelette/, t = { pile:0, apres:0, fini:false };
+        window.__mdlR2 = O;
+        // Le vrai Math.random du jeu, vu d'en dessous de tout prêt : chaque appel du chargeur qui arrive ici est une fuite
+        var T = window.__mdlT2 = function(){ if (!t.fini && pile.test(String(new Error().stack || '').split('\n').filter(function(l){ return l.indexOf('mdlPretFn') < 0; }).join('\n'))) t.pile++; return O.apply(this, arguments); };
+        Math.random = T;
+        return __modeles.modele('main-gantee').then(function(){
+          return fetch(__modeles.mdlChemin('modeles/main-gantee.glb')).then(function(x){ return x.arrayBuffer(); });
+        }).then(function(buf){
+          __modeles.mdlLiberer({ tout:true });
+          // Ordre du dossier 147 : analyse de js/88 d'abord, puis le module par-dessus, puis encore js/88 ; elles finissent dans le désordre
+          var a = __mainsMax.hmGlbParse(buf.slice(0)), b = __modeles.modele('main-gantee');
+          var c = new Promise(function(f){ setTimeout(f, 5); }).then(function(){ return __mainsMax.hmGlbParse(buf.slice(0)); });
+          return Promise.all([a, b, c]).then(function(gs){
+            var o = { pile:t.pile, gltf:!!(gs[0] && gs[0].scene && gs[1] && gs[2] && gs[2].scene), prets:__modeles.MDL.prets };
+            // Un tirage du jeu juste après : le Math.random du jeu est de nouveau le vrai (plus aucun relais actif)
+            var n0 = t.pile; Math.random(); o.sommet = Math.random === T || (Math.random.mdlRelais && !Math.random.actif);
+            Math.random(); o.sommet2 = Math.random === T; o.pile2 = t.pile - n0;
+            [gs[0], gs[2]].forEach(function(g){ g.scene.traverse(function(x){ if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); });
+            return o;
+          });
+        });
+      });
+    } finally { J(function(){ if (Math.random === window.__mdlT2) Math.random = window.__mdlR2; __modeles.mdlLiberer(); }); }
+    egal(r.pile, 0, 'Tirages du chargeur arrivés au vrai Math.random');
+    ok(r.gltf, 'Les trois analyses ont abouti');
+    egal(r.prets, 0, 'Prêt rendu après la dernière analyse');
+    ok(r.sommet && r.sommet2, 'Math.random du jeu remis tel quel (aucun prêt resté en place)');
   });
 
   test('Modèles GLB : copie avec son propre squelette, animations par nom avec fondu', async () => {

@@ -22,11 +22,11 @@
 const ZF_REGL = {
   on:true,
   // Par niveau : max = zombies dessinés par le modèle au plus (tous types), loin = distance (m) au-delà de laquelle on garde les
-  // boîtes, ombres = ombres portées, types = types branchés
+  // boîtes, ombres = ombres portées, types = types branchés, simple = maillage loin du modèle (794 triangles au lieu de 4 197)
   niv:{
-    complet:   { max:150, loin:95, ombres:true,  types:['walker', 'runner', 'brute'] },
-    equilibre: { max:90,  loin:75, ombres:true,  types:['walker', 'runner', 'brute'] },
-    leger:     { max:40,  loin:45, ombres:false, types:['walker'] }
+    complet:   { max:150, loin:95, ombres:true,  simple:false, types:['walker', 'runner', 'brute'] },
+    equilibre: { max:90,  loin:75, ombres:true,  simple:false, types:['walker', 'runner', 'brute'] },
+    leger:     { max:40,  loin:45, ombres:false, simple:true,  types:['walker', 'runner', 'brute'] }
   },
   // Par type : modèle, maillage proche, hauteur du modèle (m), animations, vitesse du pas à la lecture 1 (m/s, échelle 1)
   types:{
@@ -72,7 +72,7 @@ function zfCharger(){
   R.types.forEach(t => {
     if (ZF.h[t] || ZF.prom[t] || ZF.casse[t]) return;
     const D = ZF_REGL.types[t]; if (!D) return;
-    ZF.prom[t] = mdlFoule(D.nom, R.max, { parent:scene, anim:D.marche, maillages:[D.maillage], habits:true, ombres:R.ombres }).then(h => {
+    ZF.prom[t] = mdlFoule(D.nom, R.max, { parent:scene, anim:D.marche, maillages:[R.simple ? D.maillage + '_loin' : D.maillage], habits:true, ombres:R.ombres }).then(h => {
       ZF.prom[t] = null;
       if (!h){ ZF.casse[t] = true; return; }             // fichier absent ou illisible : boîtes (errNote fait une fois par le module)
       if (gen !== ZF.gen || !ZF.actif){ h.liberer(); return; }

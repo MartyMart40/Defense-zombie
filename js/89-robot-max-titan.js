@@ -21,7 +21,8 @@ const RXT_REGL = {
   marche:.95,                       // vitesse du Titan à laquelle « marche » joue à sa vitesse
   touche:.4,                        // poids de « touche » par-dessus la marche
   impact:1.0,                       // instant de l'impact dans « frappe » (s)
-  lueur:{ plaies:1.2, plaiesBlesse:3, coeur:2.2, coeurBlesse:4.5, coeurTouche:8, couronne:3 }
+  // cœur (le point faible) : assez fort pour se lire au premier coup d'œil, comme le carré jaune des boîtes (dossier 148)
+  lueur:{ plaies:1.2, plaiesBlesse:3, coeur:4.5, coeurBlesse:7, coeurTouche:11, couronne:3 }
 };
 const RXT = { coups:0, frappes:0 };
 

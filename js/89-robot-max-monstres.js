@@ -27,6 +27,9 @@ const RXM_REGL = {
   cadavre:1.5,          // genre « cadavre » (Titan) : le corps reste encore ... s à terre après « mort », puis s'enfonce
   jour:1.2,             // lueurs plus fortes de jour (× 1 + jour × part du jour) : l'éclat de jour a un seuil plus haut
   flash:0x772211,       // coup reçu : la peau rougit (la même teinte que les boîtes, js/07)
+  // Lisibilité : la peau luit un peu de sa couleur du jeu (ZTYPES.skin), surtout la nuit, pour que la silhouette se
+  // détache comme les boîtes d'avant : [couleur, de jour, de nuit]. Le Grappin, fin et sombre, en a le plus besoin.
+  peau:{ grappin:[0xb4a23c, .08, .4], belier:[0x5a4636, 0, .25], mortier:[0x7a4a7a, 0, .25], titan:[0x5c7048, 0, .2] },
   // Par niveau : ombre portée du modèle, taille max des textures (0 : telles quelles), clones gardés par type pour le prochain
   // monstre. Léger (cell) : pas d'ombre portée, textures du Titan ramenées de 2048 à 1024 (90 Mo de mémoire vidéo → 22 Mo).
   niv:{
@@ -137,6 +140,7 @@ function rxmEmballer(type, h){
         else if (x.emissive && o.flash.indexOf(x) < 0){ o.flash.push(x); x.userData.rxmE = x.emissive.getHex(); }
       });
     });
+    const pe = RXM_REGL.peau[type]; o.peau = pe ? new THREE.Color(pe[0]) : null;
     if (o.mixer) (h.gltf.animations || []).forEach(c => { o.act[c.name] = o.mixer.clipAction(c); });
     rxmOmbres(o);
     RXM.crees++;
@@ -279,8 +283,13 @@ function rxmSuivre(o, dt){
     o.r.visible = g.visible;                    // Grappin sur la vitre : caché comme ses boîtes
     if (G.cadavre && z.dead) o.r.position.y = 0; // le jeu fait couler le corps : le modèle, lui, finit de tomber
     // Coup reçu : la peau rougit comme les boîtes (js/07)
-    const fl = z.flashT > 0 && !z.dead;
-    for (let i = 0; i < o.flash.length; i++){ const m = o.flash[i]; m.emissive.setHex(fl ? RXM_REGL.flash : m.userData.rxmE); }
+    const fl = z.flashT > 0 && !z.dead, pe = RXM_REGL.peau[o.type], kp = pe && o.peau ? (pe[1] + (pe[2] - pe[1]) * RXM.nuit) * (z.dead ? 0 : 1) : 0;
+    for (let i = 0; i < o.flash.length; i++){
+      const m = o.flash[i];
+      if (fl) m.emissive.setHex(RXM_REGL.flash);
+      else if (kp > 0) m.emissive.copy(o.peau).multiplyScalar(kp);
+      else m.emissive.setHex(m.userData.rxmE);
+    }
     G.anim(o, z, RXM.t, dt);
   }
   if (o.mixer) o.mixer.update(o.vu ? dt : 0);

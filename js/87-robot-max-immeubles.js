@@ -27,6 +27,9 @@ const RMXI_REGL = {
   allume:{ etage:.2, rdc:.3, maison:.35, nuit:2.6, crepuscule:1.5, jour:0 }, // part des modules aux vitres allumées, éclat selon le moment
   teinte:[.5, .95],  // force de la couleur de la ville sur la brique (tirée par immeuble entre ces bornes)
   variation:.08,     // écart de clarté d'un immeuble à l'autre
+  detail:55,         // chaînages, cheminées et cages d'escalier seulement pour les immeubles à moins de 55 m devant (reposés en avançant)
+  miroir:/^(rdc_|maison|couronnement_simple)/, // modules dessinés aussi dans le miroir de la rue mouillée (le reste : le corps plein)
+  ao:/^(rdc_|maison)/,                          // modules dans la passe des ombres de contact (le corps plein, juste derrière, donne la profondeur)
   coinsMax:4,        // chaînages d'angle seulement jusqu'à ce nombre d'étages (au-delà, trop de triangles pour une tour)
   env:.8, envVitre:1.6, // reflets de la lumière HDR
   colle:.3,          // écart (m) sous lequel deux immeubles se touchent : pas de pignon entre eux
@@ -122,10 +125,11 @@ function rmxiTeinte(hex, nom, k){
 
 /* ---------- Assembler ---------- */
 const _rxQ = new THREE.Quaternion(), _rxE = new THREE.Euler(), _rxP = new THREE.Vector3(), _rxS = new THREE.Vector3(), _rxY = new THREE.Vector3(0, 1, 0);
+const RMXI_DETAIL = /^(coin_|cheminee|edicule)/;
 function rmxiPose(P, nom, B, x, y, z, ry, sx, sy, sz, tMur, tBard, lit){
   _rxE.set(0, ry || 0, 0); _rxQ.setFromEuler(_rxE); _rxP.set(x, y, z); _rxS.set(sx, sy, sz);
   const m = new THREE.Matrix4().compose(_rxP, _rxQ, _rxS).premultiply(B);
-  (P[nom] = P[nom] || []).push({ m, tMur, tBard, lit:!!lit });
+  (P[nom] = P[nom] || []).push({ m, tMur, tBard, lit:!!lit, b:RMXI.bCour });
 }
 // Repère d'un immeuble : X le long de la façade, la façade regarde +Z (la rue), le bâtiment vers -Z
 function rmxiRepere(b){
@@ -212,16 +216,16 @@ function rmxiLots(F, P){
   const ombre = nom => m => !RMXI.leg && !!RMXI_OMBRE[m.name] && !/^coin_/.test(nom); // chaînages : trop de triangles pour l'ombre
   return rmxdLots(F, Object.keys(P).filter(n => P[n].length).map(nom => ({ cle:nom, nom:'immeubles', noeud:nom, n:P[nom].length,
     opt:{ ombres:ombre(nom), teinte:m => m.name === 'mur' || m.name === 'bardage', double:'vitre_allumee', eteinte:rmxiEteinte,
+      miroir:() => RMXI_REGL.miroir.test(nom), ao:() => RMXI_REGL.ao.test(nom),
       prep:p => { if (p.nomMat === 'bardage') p.couleur2 = true; } } })));
 }
 function rmxiInstances(F, P){
   const st = RMXI.stats = { immeubles:0, maisons:0, modules:0, maillages:0, ombres:0, triangles:0 };
+  RMXI.P = P; rmxiProches(true);
   Object.keys(P).forEach(nom => {
     const L = F.lots.get(nom), liste = P[nom]; if (!L || !L.pret || !liste.length) return;
-    liste.forEach(p => rmxdLotPoser(L, p.m, p.tMur, p.lit, p.tBard));
+    if (!RMXI_DETAIL.test(nom)) liste.forEach(p => rmxdLotPoser(L, p.m, p.tMur, p.lit, p.tBard));
     st.modules += liste.length;
-    L.parts.forEach(p => { const n = p.h.nVis; if (!n) return; st.maillages++; if (p.mesh.castShadow) st.ombres++;
-      const g = p.mesh.geometry; st.triangles += n * (g.index ? g.index.count : g.attributes.position.count) / 3; });
   });
   // Corps plein en retrait (toit, ombre portée, fond des pièces) : une réserve à moi, agrandie au besoin
   const n = RMXI.corps.length;
@@ -236,8 +240,35 @@ function rmxiInstances(F, P){
   if (RMXI.corpsIm){
     RMXI.corps.forEach((m, i) => RMXI.corpsIm.setMatrixAt(i, m));
     RMXI.corpsIm.count = n; RMXI.corpsIm.visible = n > 0; RMXI.corpsIm.instanceMatrix.needsUpdate = true;
-    if (n){ st.maillages++; st.ombres++; st.triangles += n * 12; }
+    if (n) st.ombres = 1;
   }
+  rmxiDetails(F);
+}
+// Les immeubles proches (devant, à moins de RMXI_REGL.detail) : vrai si la liste a changé
+const rmxiCam = new THREE.Vector3();
+function rmxiProches(force){
+  if (!RMXI.bats.length || !world) return false;
+  camera.getWorldPosition(rmxiCam);
+  const wz = world.position.z, D = RMXI_REGL.detail;
+  let change = !!force;
+  RMXI.bats.forEach(b => {
+    const zc = b.fond ? b.oz : (b.z0 + b.z1) / 2, dz = zc + wz - rmxiCam.z, pres = dz > -D - b.larg / 2 && dz < 12 + b.larg / 2;
+    if (pres !== b.proche){ b.proche = pres; change = true; }
+  });
+  return change;
+}
+// Détails (chaînages, cheminées, cages d'escalier) des seuls immeubles proches ; reposés quand la liste change
+function rmxiDetails(F){
+  const P = RMXI.P; if (!P) return;
+  Object.keys(P).forEach(nom => {
+    if (!RMXI_DETAIL.test(nom)) return;
+    const L = F.lots.get(nom); if (!L || !L.pret) return;
+    rmxdLotVider(L);
+    P[nom].forEach(p => { const b = RMXI.bats[p.b]; if (b && b.proche) rmxdLotPoser(L, p.m, p.tMur, p.lit, p.tBard); });
+  });
+  const st = RMXI.stats; st.maillages = 0; st.triangles = 0;
+  F.lots.forEach(L => L.parts.forEach(p => { const n = p.h.nVis; if (!n) return; st.maillages++; const g = p.mesh.geometry; st.triangles += n * (g.index ? g.index.count : g.attributes.position.count) / 3; }));
+  if (RMXI.corpsIm && RMXI.corpsIm.count){ st.maillages++; st.triangles += RMXI.corpsIm.count * 12; }
   st.triangles = Math.round(st.triangles);
 }
 function rmxiCorpsLiberer(){
@@ -261,6 +292,7 @@ function rmxiPoser(F){
     b.coul = (L.walls && L.walls.length ? L.walls[i % L.walls.length] : '#6a5040');
     const mm = mo ? mo[1] : m0; if (mm && mm.map && mm.map.image && mm.map.image.getContext) { try { const d = mm.map.image.getContext('2d').getImageData(2, 2, 1, 1).data; b.coul = 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')'; } catch (e) { errNote(e); } } // fond de la façade peinte
     rmxiGraine(L.id, i, b.fond ? 999 : b.z0);
+    RMXI.bCour = bats.length; b.proche = null;
     if (maisons && !b.fond) rmxiMaison(P, b); else rmxiImmeuble(P, b, B, L, entrepots);
     bats.push(b);
   });
@@ -279,7 +311,7 @@ function rmxiPoser(F){
 function rmxiVider(){
   rmxiFenRemettre(); rmxiClimRemettre();
   if (RMXI.corpsIm){ RMXI.corpsIm.count = 0; RMXI.corpsIm.visible = false; }
-  RMXI.bats = []; RMXI.corps = []; RMXI.ville = null; RMXI.caches = [];
+  RMXI.bats = []; RMXI.corps = []; RMXI.ville = null; RMXI.caches = []; RMXI.P = null;
 }
 // On quitte (style, robot, interrupteur) : tout est rendu
 function rmxiRetirerFam(){
@@ -362,7 +394,7 @@ function rmxiImage(){
 function rmxiEtat(F){ RMXI.etat = F.fait ? 'pose' : F.casse ? 'casse' : mdlDeja('immeubles') ? 'pret' : 'charge'; }
 // Famille du cœur commun (js/87-robot-max-decor.js est chargé avant ce fichier)
 rmxdFamille({ nom:'immeubles', premier:true, glbs:['immeubles'], veut:rmxiVeut, poser:rmxiPoser, vider:rmxiVider, retirer:rmxiRetirerFam,
-  image:F => { rmxiImage(); RMXI.t = (RMXI.t || 0) + 1; if (RMXI.t % 15 === 0) rmxiLumiere(); },
+  image:(F, dt, lod) => { rmxiImage(); if (lod && rmxiProches(false)) rmxiDetails(F); RMXI.t = (RMXI.t || 0) + 1; if (RMXI.t % 15 === 0) rmxiLumiere(); },
   lumiere:() => rmxiLumiere() });
 RMXI.F = RMXD.fams[0];
 

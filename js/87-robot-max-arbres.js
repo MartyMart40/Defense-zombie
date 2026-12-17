@@ -113,7 +113,7 @@ function rmxaPoser(F){
   });
   const teinte = m => m.name === 'feuilles' || m.name === 'loin_feuilles', besoins = [];
   RMXA_SORTES.forEach(n => { if (!S[n].length) return;
-    besoins.push({ cle:n, nom:'arbres', noeud:n, n:S[n].length, opt:{ teinte, prep:rmxaPrep } });
+    besoins.push({ cle:n, nom:'arbres', noeud:n, n:S[n].length, opt:{ teinte, prep:rmxaPrep, miroir:() => n !== 'herbes' && n !== 'buisson' } });
     if (n !== 'herbes') besoins.push({ cle:n + '_loin', nom:'arbres', noeud:n + '_loin', n:S[n].length, opt:{ teinte, prep:rmxaPrep } }); });
   if (!rmxdLots(F, besoins)) return false;
   world.children.forEach(o => { if (o.userData && o.userData.arbres) rmxdCacher(F, o); });

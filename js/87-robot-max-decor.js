@@ -45,6 +45,14 @@ function rmxdNoeud(nom, noeud){
   if (n) n.traverse(o => { if (o.isMesh) out.push(o); });
   return out;
 }
+// Passes : une part peut être sautée dans le miroir de la rue mouillée (js/61, autre caméra que celle du jeu) ou dans la
+// passe des normales et de la profondeur des ombres de contact (js/58, matériau imposé). Le nombre d'instances est remis
+// juste avant chaque dessin (onBeforeRender), donc la vue du joueur les a toujours toutes. Aucune allocation.
+function rmxdFiltre(r, s, cam){
+  const p = this.userData.rmxdPart; if (!p) return;
+  const ok = cam === camera ? (s.overrideMaterial ? p.ao : true) : p.miroir || cam.isOrthographicCamera;
+  this.count = ok ? p.h.nVis : 0;
+}
 // Couleurs de sommets normalisées du fichier (entiers 16 bits : arbres, mobilier) : la géométrie réunie par le module
 // (js/83, mdlFusion) les recopie brutes (getX ne les ramène pas entre 0 et 1 dans r128), d'où des objets blancs ou noirs.
 // On les ramène une fois, sur place (la géométrie est celle du cache du module, partagée).
@@ -76,6 +84,9 @@ function rmxdLotCreer(F, cle, nom, noeud, cap, opt){
         rmxdCouleursSommets(m.geometry.attributes.color, part.mesh.geometry.attributes.color);
         part.mesh.name = 'rmxd:' + noeud + ':' + mat.name;
         if (allume === false && opt.eteinte) part.mesh.material = opt.eteinte(mat);
+        part.miroir = opt.miroir ? opt.miroir(mat) : true; part.ao = opt.ao ? opt.ao(mat) : true;
+        part.mesh.userData.rmxdPart = part;
+        if (!part.miroir || !part.ao) part.mesh.onBeforeRender = rmxdFiltre;
         if (opt.prep) opt.prep(part);
         return part;
       }));
@@ -373,7 +384,8 @@ function rmxdMobilier(F){
   semer('sacs_sable', E.sacs_sable, 1.4, false, sd => sd * Math.PI / 2 + rmxdE(-.3, .3));
   semer('barricade', E.barricade, 1.8, false, sd => sd * Math.PI / 2 + rmxdE(-.2, .2));
   ['gravats_briques', 'gravats_beton', 'gravats_ferraille'].forEach((n, i) => semer(n, Math.ceil(E.gravats / 3) - (i === 2 ? 1 : 0), 1.4, false, () => rmxdR() * 6.28));
-  if (!rmxdLots(F, RMXD_MOB.filter(n => pose[n].length).map(n => ({ cle:n, nom:'mobilier', noeud:n, n:pose[n].length })))) return false;
+  // Petits objets : pas dans le miroir de la rue mouillée (on ne les y verrait pas), le reste comme d'habitude
+  if (!rmxdLots(F, RMXD_MOB.filter(n => pose[n].length).map(n => ({ cle:n, nom:'mobilier', noeud:n, n:pose[n].length, opt:{ miroir:() => false } })))) return false;
   F.compte = 0;
   RMXD_MOB.forEach(n => { const Lt = F.lots.get(n); pose[n].forEach(m => { if (rmxdLotPoser(Lt, m)) F.compte++; }); });
 }
@@ -385,7 +397,7 @@ Jeu.on('image', dt => { try { rmxdImage(dt || 0); } catch (e) { errNote(e); try 
 // Accès pour les tests automatiques et les captures
 function rmxdCompte(){
   let appels = 0, tri = 0, inst = 0;
-  const vu = o => { if (o.isInstancedMesh && o.visible && o.count > 0){ appels++; inst += o.count; const g = o.geometry; tri += (g.index ? g.index.count : g.attributes.position.count) / 3 * o.count; } };
+  const vu = o => { const n = o.userData.rmxdPart ? o.userData.rmxdPart.h.nVis : o.count; if (o.isInstancedMesh && o.visible && n > 0){ appels++; inst += n; const g = o.geometry; tri += (g.index ? g.index.count : g.attributes.position.count) / 3 * n; } };
   if (RMXD.racine) RMXD.racine.traverse(o => { if (o.visible === false) return; vu(o); });
   return { appels, triangles:Math.round(tri), instances:inst };
 }

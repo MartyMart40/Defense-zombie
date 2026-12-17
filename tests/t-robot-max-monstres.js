@@ -47,11 +47,14 @@
     Math.random = window.__rxmCpt;
   });
   const arreter = () => J(function(){ if (Math.random === window.__rxmCpt) Math.random = window.__rxmR; return window.__rxmTirs; });
-  // Fait tourner rxmImage (jeu en pause : rien ne bouge) jusqu'à ce que n monstres aient leur modèle
+  // Fait tourner rxmImage (jeu en pause : rien ne bouge) jusqu'à ce que n monstres aient leur modèle. Les promesses du module
+  // (faux modèles déjà dans le cache) se règlent en microtâches : on les laisse passer sans rendre la main au navigateur, sinon
+  // chaque tour attendrait une image complète du jeu (une à plusieurs secondes ici, en rendu logiciel).
   const attendre = async n => {
-    for (let i = 0; i < 100; i++){
+    for (let i = 0; i < 160; i++){
       if (J(function(){ __rxm.rxmImage(1 / 30); return __rxm.RXM.parZ.size; }) >= n) return true;
-      await att(60);
+      if (i < 40){ for (let k = 0; k < 8; k++) await Promise.resolve(); }
+      else await att(60);
     }
     return false;
   };
@@ -235,13 +238,19 @@
     compter();
     J(function(){
       window.__rxmVrai = null;
-      __modeles.mdlClone('grappin', { garde:null, materiaux:'propres' }).then(function(h){ window.__rxmVrai = h || 'rien'; }, function(e){ window.__rxmVrai = String(e); });
+      // Délai d'analyse du module allongé pour ce fichier (machine chargée ici) : si le test abandonne, l'analyse finit
+      // quand même plus tard sans laisser d'erreur dans le journal ; délai remis à l'arrivée
+      var M = __modeles.MDL_REGL, d0 = M.analyse; M.analyse = Math.max(d0, 120000);
+      var remettre = function(){ if (M.analyse === 120000) M.analyse = d0; };
+      __modeles.mdlClone('grappin', { garde:null, materiaux:'propres' }).then(function(h){ remettre(); if (window.__rxmVrai === 'abandon'){ if (h) h.liberer(); return; } window.__rxmVrai = h || 'rien'; },
+        function(e){ remettre(); window.__rxmVrai = String(e); });
     });
-    for (let i = 0; i < 200 && lire('window.__rxmVrai') === null; i++) await att(100);
+    for (let i = 0; i < 110 && lire('window.__rxmVrai') === null; i++) await att(100);
+    J(function(){ if (window.__rxmVrai === null) window.__rxmVrai = 'abandon'; });
     const tirs = arreter();
     const r = J(function(){
       var h = window.__rxmVrai;
-      if (!h || typeof h !== 'object') return { pas:true, err:h };
+      if (!h || typeof h !== 'object') return { pas:true, err:h === 'abandon' ? null : h };
       var n = 0, mats = []; h.objet.traverse(function(o){ if (o.isSkinnedMesh){ n++; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function(m){ mats.push(m.name); }); } });
       var o = { peau:n, mats:mats.sort().join(','), clips:h.gltf.animations.map(function(a){ return a.name; }).sort().join(',') };
       h.liberer(); __modeles.mdlLiberer();

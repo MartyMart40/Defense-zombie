@@ -31,7 +31,7 @@ const RXM_REGL = {
   // détache comme les boîtes d'avant : [couleur, de jour, de nuit]. Le Grappin, fin et sombre, en a le plus besoin.
   peau:{ grappin:[0xb4a23c, .1, .55], belier:[0x5a4636, 0, .25], mortier:[0x7a4a7a, 0, .25], titan:[0x5c7048, 0, .2] },
   // Par niveau : ombre portée du modèle, taille max des textures (0 : telles quelles), clones gardés par type pour le prochain
-  // monstre. Léger (cell) : pas d'ombre portée, textures du Titan ramenées de 2048 à 1024 (90 Mo de mémoire vidéo → 22 Mo).
+  // monstre. Léger (cell) : pas d'ombre portée, textures du Titan ramenées de 2048 à 1024 (environ 90 Mo de mémoire vidéo → 25 Mo).
   niv:{
     complet:   { ombre:true,  tex:0,    reserve:3 },
     equilibre: { ombre:true,  tex:0,    reserve:2 },

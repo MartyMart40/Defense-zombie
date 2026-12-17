@@ -63,8 +63,11 @@ function rmxaVent(mat, feuillage, sorte){
   mat.needsUpdate = true;
 }
 // Une fois par matériau du modèle : découpe, deux faces, brise ; matériau d'ombre et variante « normales »
+// État par matériau gardé à part (pas dans userData : Material.clone recopie userData par JSON, et un matériau qu'on y
+// mettrait serait sérialisé avec ses images à chaque copie)
+const RMXA_ETAT = new WeakMap(), RMXA_NORM = new WeakMap(), RMXA_MAT = new WeakMap();
 function rmxaPreparer(mat){
-  const u = mat.userData;
+  let u = RMXA_ETAT.get(mat); if (!u){ u = {}; RMXA_ETAT.set(mat, u); }
   if (!u.rmxa){
     u.rmxa = true;
     u.feuillage = mat.alphaTest > 0 || (!!mat.map && !/^(ecorce|ecorce_sapin|souche_coupe)$/.test(mat.name));
@@ -94,7 +97,7 @@ function rmxaPrep(part){
   const c = rmxdCopie(part.mat); part.mesh.material = c;
   const u = rmxaPreparer(c);
   part.mesh.customDepthMaterial = u.prof;
-  if (u.feuillage){ part.mesh.userData.rmxaNorm = u.norm; RMXA.feuilles.push(part.mesh); }
+  if (u.feuillage){ RMXA_NORM.set(part.mesh, u.norm); RMXA.feuilles.push(part.mesh); }
 }
 function rmxaPoser(F){
   const T = typeof TREES !== 'undefined' ? TREES : [];
@@ -145,7 +148,7 @@ function rmxaLod(F, force){
 }
 function rmxaRetirerFam(){
   RMXA.feuilles = []; rmxaSsao(false);
-  RMXA.profs.forEach(m => { const u = m.userData; if (u.prof) u.prof.dispose(); if (u.norm) u.norm.dispose(); u.prof = u.norm = null; });
+  RMXA.profs.forEach(m => { const u = RMXA_ETAT.get(m); if (!u) return; if (u.prof) u.prof.dispose(); if (u.norm) u.norm.dispose(); u.prof = u.norm = null; });
   RMXA.profs = []; RMXA.vars = [];
 }
 
@@ -170,10 +173,10 @@ function rmxaSsao(on){
 function rmxaNormales(r, rt, L){
   const bg = scene.background, cm = camera.layers.mask, ac = r.autoClear, c = RMXA.couche, om = r.shadowMap.autoUpdate;
   scene.background = null; r.setRenderTarget(rt); r.autoClear = false; r.shadowMap.autoUpdate = false; // les ombres sont déjà faites pour cette image
-  L.forEach(im => { im.userData.rmxaMat = im.material; im.material = im.userData.rmxaNorm; im.layers.enable(c); });
+  L.forEach(im => { RMXA_MAT.set(im, im.material); im.material = RMXA_NORM.get(im) || im.material; im.layers.enable(c); });
   camera.layers.set(c);
   try { r.render(scene, camera); }
-  finally { camera.layers.mask = cm; L.forEach(im => { im.material = im.userData.rmxaMat; im.layers.disable(c); }); scene.background = bg; r.autoClear = ac; r.shadowMap.autoUpdate = om; }
+  finally { camera.layers.mask = cm; L.forEach(im => { im.material = RMXA_MAT.get(im) || im.material; im.layers.disable(c); }); scene.background = bg; r.autoClear = ac; r.shadowMap.autoUpdate = om; }
 }
 
 /* ---------- Chaque image : brise, soleil dans les feuilles, éloignés plus sombres la nuit ---------- */
@@ -191,7 +194,7 @@ function rmxaImage(F, dt, lod){
   const nuit = !!RMXD.nuit;
   if (nuit !== RMXA.nuit){
     RMXA.nuit = nuit;
-    F.lots.forEach(L => L.parts.forEach(p => { const m = p.mesh.material; if (m.userData.base) m.color.copy(m.userData.base).multiplyScalar(nuit ? RMXA_REGL.nuitLoin : 1); }));
+    F.lots.forEach(L => L.parts.forEach(p => { const m = p.mesh.material, u = RMXA_ETAT.get(m); if (u && u.base) m.color.copy(u.base).multiplyScalar(nuit ? RMXA_REGL.nuitLoin : 1); }));
   }
 }
 

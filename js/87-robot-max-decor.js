@@ -50,8 +50,9 @@ function rmxdNoeud(nom, noeud){
 // Passes : une part peut être sautée dans le miroir de la rue mouillée (js/61, autre caméra que celle du jeu) ou dans la
 // passe des normales et de la profondeur des ombres de contact (js/58, matériau imposé). Le nombre d'instances est remis
 // juste avant chaque dessin (onBeforeRender), donc la vue du joueur les a toujours toutes. Aucune allocation.
+const RMXD_PART = new WeakMap();   // maillage -> part (pas dans userData : Object3D.clone le recopie par JSON)
 function rmxdFiltre(r, s, cam){
-  const p = this.userData.rmxdPart; if (!p) return;
+  const p = RMXD_PART.get(this); if (!p) return;
   const ok = cam === camera ? (s.overrideMaterial ? p.ao : true) : p.miroir || cam.isOrthographicCamera;
   this.count = ok ? p.h.nVis : 0;
 }
@@ -87,7 +88,7 @@ function rmxdLotCreer(F, cle, nom, noeud, cap, opt){
         part.mesh.name = 'rmxd:' + noeud + ':' + mat.name;
         if (allume === false && opt.eteinte) part.mesh.material = opt.eteinte(mat);
         part.miroir = opt.miroir ? opt.miroir(mat) : true; part.ao = opt.ao ? opt.ao(mat) : true;
-        part.mesh.userData.rmxdPart = part;
+        RMXD_PART.set(part.mesh, part);
         if (!part.miroir || !part.ao) part.mesh.onBeforeRender = rmxdFiltre;
         if (opt.prep) opt.prep(part);
         return part;
@@ -422,7 +423,7 @@ Jeu.on('image', dt => { try { rmxdImage(dt || 0); } catch (e) { errNote(e); try 
 // Accès pour les tests automatiques et les captures
 function rmxdCompte(){
   let appels = 0, tri = 0, inst = 0;
-  const vu = o => { const n = o.userData.rmxdPart ? o.userData.rmxdPart.h.nVis : o.count; if (o.isInstancedMesh && o.visible && n > 0){ appels++; inst += n; const g = o.geometry; tri += (g.index ? g.index.count : g.attributes.position.count) / 3 * n; } };
+  const vu = o => { const p = RMXD_PART.get(o), n = p ? p.h.nVis : o.count; if (o.isInstancedMesh && o.visible && n > 0){ appels++; inst += n; const g = o.geometry; tri += (g.index ? g.index.count : g.attributes.position.count) / 3 * n; } };
   if (RMXD.racine) RMXD.racine.traverse(o => { if (o.visible === false) return; vu(o); });
   return { appels, triangles:Math.round(tri), instances:inst };
 }

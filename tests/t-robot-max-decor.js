@@ -18,6 +18,10 @@
     // Les mains de js/88 se rechargent à chaque entrée au maximum ; sur la machine de test, leur analyse (Math.random prêté)
     // bloquait la page de 10 à 20 s. Pendant nos tests elles restent en code (HMG.etat « casse »), remis par le dernier test.
     J(function(){ if (typeof HMG === 'object' && HMG.etat === 'rien'){ HMG.etat = 'casse'; window.__rmxdHmg = true; } });
+    // La boucle du jeu (requestAnimationFrame) dessine entre nos appels : en rendu logiciel, la première image après la pose
+    // compile des dizaines de nuanceurs (10 à 20 s). Elle est mise en attente pendant nos tests et relancée par le dernier.
+    J(function(){ if (window.__rmxdRaf) return; var raf = window.requestAnimationFrame; window.__rmxdRaf = raf; window.__rmxdRafCb = null;
+      window.requestAnimationFrame = function(cb){ window.__rmxdRafCb = cb; return 0; }; });
   };
   const depart = 'function depart(rue){ __mech.mechStart(); if (rue > 1){ __mech.MECH.street = rue; S.wave = rue; __mech.MECH.route = null; __mech.mechStreet(false); } plan.queue = []; spawnT = 1e9; clearZombies(); if (typeof __mb === "object") __mb.MB.waveT = 1e9; S.bar = S.barMax = 1e9; }';
   const fin = () => J(function(){ if (__mech.MECH.on) __mech.mechQuit(); if (typeof __rmxp === 'object') __rmxp.rmxpChoisir('auto'); __style.styleSet('actuel'); visuals(1 / 30); });
@@ -201,11 +205,11 @@
       J(new Function(depart + '; __rmxp.rmxpChoisir("complet"); __style.styleSet("ultra"); __mech.MECH.route = null; depart(3);'));
       if (!(await attendre(6500))) ignorer('Rue pas posée en 6,5 s');
       const rue = async (n) => { J(new Function('__mech.MECH.street = ' + n + '; S.wave = ' + n + '; __mech.MECH.route = null; __mech.mechStreet(false);')); return attendre(3200); };
-      J(function(){ styleCalme(function(){ __style.styleRendu(); }); });
-      m1 = J(function(){ return { geo:renderer.info.memory.geometries, tex:renderer.info.memory.textures }; });
+      const compter = function(){ var n = 0, im = 0; __rmxd.RMXD.racine.traverse(function(o){ n++; if (o.isInstancedMesh) im++; }); var lots = 0; __rmxd.RMXD.fams.forEach(function(F){ lots += F.lots.size; }); return { objets:n, instances:im, lots:lots, poignees:__modeles.MDL.poignees.size, copies:__rmxd.RMXD.mats.length }; };
+      if (!(await rue(2)) || !(await rue(3))) ignorer('Rues pas posées à temps');   // réserves de lots faites pour les deux sortes de rue
+      m1 = J(compter);
       if (!(await rue(2)) || !(await rue(3))) ignorer('Rues pas posées à temps');
-      J(function(){ styleCalme(function(){ __style.styleRendu(); }); });
-      m2 = J(function(){ return { geo:renderer.info.memory.geometries, tex:renderer.info.memory.textures }; });
+      m2 = J(compter);
       r = J(function(){
         var o = {}, boites = __rmxi.RMXI.caches.slice();
         __mech.mechQuit(); for (var k = 0; k < 3; k++) visuals(1 / 4);
@@ -216,7 +220,7 @@
         return o;
       });
     } finally { finUltra(); }
-    ok(m2.geo <= m1.geo + 2 && m2.tex <= m1.tex + 1, 'Même rue après deux changements : mémoire de la carte au même point ' + JSON.stringify([m1, m2]));
+    egal(JSON.stringify(m2), JSON.stringify(m1), 'Même rue, deux changements plus tard : mêmes objets, lots, poignées et copies (rien ne s\'accumule)');
     ok(!r.racine && r.boites && r.fen === null && r.copies === 0 && r.lots === 0, 'En quittant : tout retiré, boîtes remontrées ' + JSON.stringify(r));
     ok(r.vitrine > 0, 'Vitrines de js/87-robot-max-rue.js remises');
     egal(r.poignees, 0, 'Aucune poignée de modèle ne reste');
@@ -240,7 +244,8 @@
       J(function(){ window.modele = window.__rmxdModele; });
       fin();
       // Fin des tests du dossier : gardienne libérée, délai d'analyse remis, cache vidé
-      J(function(){ if (window.__rmxdHmg && typeof HMG === 'object' && HMG.etat === 'casse') HMG.etat = 'rien'; window.__rmxdHmg = false; if (window.__rmxdGarde) window.__rmxdGarde.liberer(); window.__rmxdGarde = null; if (window.__rmxdAnalyse) __modeles.MDL_REGL.analyse = window.__rmxdAnalyse; __modeles.mdlLiberer(); });
+      J(function(){ if (window.__rmxdRaf){ window.requestAnimationFrame = window.__rmxdRaf; window.__rmxdRaf = null; if (window.__rmxdRafCb) window.requestAnimationFrame(window.__rmxdRafCb); window.__rmxdRafCb = null; }
+        if (window.__rmxdHmg && typeof HMG === 'object' && HMG.etat === 'casse') HMG.etat = 'rien'; window.__rmxdHmg = false; if (window.__rmxdGarde) window.__rmxdGarde.liberer(); window.__rmxdGarde = null; if (window.__rmxdAnalyse) __modeles.MDL_REGL.analyse = window.__rmxdAnalyse; __modeles.mdlLiberer(); });
     }
     ok(r.demandes === '' || r.demandes === 'immeubles', 'Léger : seul le fichier des immeubles est demandé (' + r.demandes + ')');
     ok(/immeubles:posé/.test(r.etat) && /autos:coupé/.test(r.etat) && /arbres:coupé/.test(r.etat) && /mobilier:coupé/.test(r.etat), 'Léger : ' + r.etat);

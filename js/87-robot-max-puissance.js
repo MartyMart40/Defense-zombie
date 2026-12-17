@@ -140,7 +140,7 @@ function rmxpImage(dt){
 }
 Jeu.on('image', dt => { try { rmxpImage(dt || 0); } catch (e) { errNote(e); } });
 
-/* ---------- Réglage dans la Pause du robot (à côté du bouton « Style »), au maximum seulement ---------- */
+/* ---------- Réglage dans la Pause du robot (juste avant le bouton « Style »), au maximum seulement ---------- */
 const rmxpTexte = () => 'Puissance : ' + RMXP_NOM[RMXP.pref] + (RMXP.pref === 'auto' ? ' (' + RMXP_NOM[RMXP.autoNiv] + ')' : '');
 function rmxpBtn(){ const b = $('mkPuiss'); if (b){ b.textContent = rmxpTexte(); b.style.display = rmxPuissOn() ? '' : 'none'; } }
 function rmxpChoisir(p){
@@ -158,7 +158,7 @@ function rmxpBouton(){
     const st = $('mkStyle'); if (!st || !st.parentNode) return;
     b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.id = 'mkPuiss';
     b.addEventListener('click', rmxpSuivant);
-    st.parentNode.insertBefore(b, st.nextSibling);
+    st.parentNode.insertBefore(b, st); // juste avant « Style » (qui reste juste avant « Quitter le robot »)
   }
   rmxpBtn();
 }

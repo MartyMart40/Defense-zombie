@@ -91,7 +91,7 @@
         // Bouton de la Pause, à côté de « Style »
         X.rmxpChoisir('leger'); image(2);
         mechPause(); visuals(1 / 30); var b = document.getElementById('mkPuiss'), st = document.getElementById('mkStyle');
-        o.btn = b ? b.textContent : ''; o.btnVu = !!b && b.style.display !== 'none'; o.btnPlace = !!(b && st && st.nextSibling === b); mechResume();
+        o.btn = b ? b.textContent : ''; o.btnVu = !!b && b.style.display !== 'none'; o.btnPlace = !!(b && st && b.nextSibling === st); mechResume();
         // On quitte : tout est remis
         __mech.mechQuit(); image(3);
         o.apres = { niv: X.niveau(), sol: !!P.sol, prof: R.profTex, soleil: !!P.soleil, rt: !!(__styleHD.HD.comp && __styleHD.HD.comp.renderTarget1.depthTexture) };

@@ -347,7 +347,7 @@ function styleHDNuitPlan(){
   const P = styleRobotMax() && typeof rmxPuiss === 'function' ? rmxPuiss() : null, niv = typeof gfxLevel === 'function' ? gfxLevel() : 'haut';
   const zs = P ? HD_NUIT.zs.slice(0, P.lampes) : HD_NUIT.zs, carte = P && P.carteLampe ? P.carteLampe : niv === 'haut' && !isTouch ? 1024 : 512;
   const ombre = (z, k) => (P ? k < P.lampesOmbre : z > HD_NUIT.ombreZ) && niv !== 'bas';
-  return { zs, carte, ombre, niv, cle:zs.length + ':' + (P ? P.lampesOmbre : '-') + ':' + carte };
+  return { zs, carte, ombre, niv, cle:zs.length + ':' + zs.filter((z, k) => ombre(z, k)).length + ':' + carte }; // le toit et le complet donnent la même clé
 }
 function styleHDNuitPoser(){
   const N = HD.nuit, Q = styleHDNuitPlan(), niv = Q.niv, carte = Q.carte;

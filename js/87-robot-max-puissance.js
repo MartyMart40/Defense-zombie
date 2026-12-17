@@ -48,7 +48,7 @@ function rmxpAppliquer(niv){
   if (RMXP.niv === niv) return;
   const avant = RMXP.niv; RMXP.niv = niv;
   rmxpPixels(RMX_PUISS[niv]);
-  if (!avant) return; // premier réglage (au chargement) : rien n'est encore posé
+  if (!avant || !rmxPuissOn()) { rmxpBtn(); return; } // au chargement ou hors du maximum : rien à refaire (tout est posé au niveau voulu en entrant)
   if (typeof RMX !== 'undefined') RMX.autoK = 1;
   if (typeof ULT !== 'undefined' && ULT.refl && typeof ultraRefletRetirer === 'function') ultraRefletRetirer(); // reposé à la bonne taille (js/61)
   if (typeof HD !== 'undefined' && typeof styleHDNuit === 'function') styleCalme(styleHDNuit);                 // lampadaires refaits (js/58)
@@ -156,4 +156,4 @@ function rmxpBouton(){
 Jeu.on('image', () => { try { rmxpBouton(); } catch (e) { errNote(e); } });
 
 // Accès pour les tests automatiques et les mesures
-window.__rmxp = { RMXP, RMX_PUISS, RMXP_REGL, rmxPuiss, rmxPuissNiveau, rmxpChoisir, rmxpSuivant, rmxpAuto, rmxpTexte, niveau:() => rmxPuissOn() ? rmxPuissNiveau() : '-' };
+window.__rmxp = { RMXP, RMX_PUISS, RMXP_REGL, rmxPuiss, rmxPuissNiveau, rmxpChoisir, rmxpSuivant, rmxpAuto, rmxpImage, rmxpTexte, niveau:() => rmxPuissOn() ? rmxPuissNiveau() : '-' };

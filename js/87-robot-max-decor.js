@@ -27,7 +27,7 @@ const RMXD_REGL = {
   teinte:2.2, phares:1.4,                                    // peinture des autos (en linéaire), phares la nuit
   nuitEnv:.22,                                               // la nuit, lumière d'ambiance HDR des modèles à 22 % (l'image HDR de la ville reste celle du jour)
   lod:6,                                                     // une mise à jour des niveaux éloignés toutes les 6 images
-  attente:4,                                                 // secondes (temps réel) au maximum avant de télécharger : un passage bref (menu, essai) ne charge pas 18 Mo
+  attente:6,                                                 // secondes (temps réel) au maximum avant de télécharger : un passage bref (menu, essai) ne charge pas 18 Mo
   analyse:90000,                                             // délai d'analyse permis au module pendant nos chargements (ms) : 4 Mo sur une machine lente dépassent ses 20 s
   extras:{ benne:3, poubelle_renversee:5, banc:4, palette:5, panneau_tordu:4, sacs_sable:3, barricade:2, gravats:6 }
 };
@@ -219,8 +219,8 @@ function rmxdImage(dt){
 // sont servies dans leur ordre (immeubles, autos, mobilier, arbres selon le chargement des fichiers)
 const rmxdCasse = n => { const e = typeof MDL === 'object' && MDL.cache.get(n); return !!(e && e.casse); };
 function rmxdCharger(n){
-  if (RMXD.charge && RMXD.charge !== n) return;
-  if (RMXD.charge === n) return;
+  if (RMXD.charge) return;
+  if (typeof MDL === 'object' && MDL.prets > 0) return;   // une autre analyse tourne (mains de js/88) : on ne la ralentit pas
   RMXD.charge = n;
   const R = typeof MDL_REGL === 'object' ? MDL_REGL : null, avant = R ? R.analyse : 0;
   if (R && R.analyse < RMXD_REGL.analyse) R.analyse = RMXD_REGL.analyse;     // remis dès que ce fichier est analysé

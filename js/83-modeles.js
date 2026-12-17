@@ -23,9 +23,11 @@ const MDL_REGL = {
   // changer de style) ; le cache est vidé quand il ne reste plus rien. Mettre garde:null à la création pour la garder.
   garde:() => typeof styleRobotMax === 'function' && styleRobotMax(),
   pause:() => (typeof MECH === 'object' && MECH.on && MECH.paused) || (typeof state === 'string' && state === 'paused'),
-  foule:{ fps:30, texMax:4096 }
+  foule:{ fps:30, texMax:4096 },
+  analyse:20000,          // analyse d'un GLB plus longue : promesse rejetée (ms)
+  analyseMax:120000       // le prêt de Math.random est rendu au plus tard ici si le chargeur ne rappelle jamais (ms)
 };
-const MDL = { cache:new Map(), poignees:new Set(), gen:0, scripts:{}, gardeVu:false, rendu:null, prets:0, R:null, pretFn:null, pile:0,
+const MDL = { cache:new Map(), poignees:new Set(), gen:0, scripts:{}, gardeVu:false, rendu:null, prets:0, pretFn:null,
   src:(typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '' };
 
 /* ---------- Hasard à part ---------- */
@@ -36,23 +38,51 @@ function mdlCalme(fn){
   const R = Math.random; Math.random = mdlRnd;
   try { return fn(); } finally { Math.random = R; }
 }
-// Analyse asynchrone : seulement les appels venus du chargeur ou de ce module (le jeu continue de tirer comme avant)
+// Analyse asynchrone : seulement les appels venus du chargeur ou de ce module (le jeu continue de tirer comme avant).
+// Un seul prêt pour toutes les analyses en cours (compteur), celles de ce module comme celles de js/88-robot-mains-max.js
+// (dossier 147) : deux prêts indépendants qui finissent dans le désordre se remettaient l'un l'autre en place et laissaient
+// Math.random détourné pour de bon, ou rendaient le vrai pendant qu'une analyse tournait encore.
+// À la fin, si un autre prêt s'est posé par-dessus, le nôtre n'est pas arraché (la chaîne se casserait) : il devient un
+// simple relais vers le Math.random d'en dessous, retiré dès qu'il revient au sommet.
 const MDL_PILE = /three-gltf|three-squelette|83-modeles/;
+function mdlRelaisRetirer(){
+  for (let k = 0; k < 8 && Math.random && Math.random.mdlRelais && !Math.random.actif; k++) Math.random = Math.random.dessous;
+}
 function mdlPreter(){
   if (MDL.prets++ > 0) return;
-  const R = Math.random; MDL.R = R; MDL.pile = Error.stackTraceLimit;
-  Error.stackTraceLimit = 40;
+  mdlRelaisRetirer();
+  const R = Math.random;
   // La pile sans ses deux premières lignes (« Error » et mdlPretFn elle-même, qui est dans ce fichier)
-  MDL.pretFn = function mdlPretFn(){
-    const st = new Error().stack || '', i = st.indexOf('\n', st.indexOf('\n') + 1);
+  const f = function mdlPretFn(){
+    if (!f.actif){ if (Math.random === f) Math.random = R; return R.apply(this, arguments); }   // relais revenu au sommet : retiré
+    const lim = Error.stackTraceLimit; Error.stackTraceLimit = 40;
+    const st = new Error().stack || ''; Error.stackTraceLimit = lim;
+    const i = st.indexOf('\n', st.indexOf('\n') + 1);
     return i > 0 && MDL_PILE.test(st.slice(i)) ? mdlRnd() : R.apply(this, arguments);
   };
-  Math.random = MDL.pretFn;
+  f.mdlRelais = true; f.actif = true; f.dessous = R;
+  MDL.pretFn = f; Math.random = f;
 }
 function mdlRendre(){
   if (MDL.prets <= 0 || --MDL.prets > 0) return;
-  if (Math.random === MDL.pretFn) Math.random = MDL.R;
-  Error.stackTraceLimit = MDL.pile; MDL.pretFn = null; MDL.R = null;
+  const f = MDL.pretFn; MDL.pretFn = null;
+  if (f) f.actif = false;
+  mdlRelaisRetirer();
+}
+// Analyse d'un GLB sous le prêt. Le prêt dure jusqu'au vrai rappel du chargeur (ses textures arrivent tard) ; la
+// minuterie ne fait que rejeter la promesse, et une limite large rend le prêt si le chargeur ne rappelle jamais.
+function mdlAnalyserGlb(buf, chemin){
+  return new Promise((ok, non) => {
+    let fini = false, rejete = false;
+    const fin = () => { if (!fini){ fini = true; clearTimeout(limite); mdlRendre(); } };
+    mdlPreter();
+    const minu = setTimeout(() => { if (!fini){ rejete = true; non(new Error('Analyse du modèle trop longue')); } }, MDL_REGL.analyse);
+    const limite = setTimeout(fin, MDL_REGL.analyseMax);
+    try {
+      new THREE.GLTFLoader().parse(buf, chemin, g => { fin(); clearTimeout(minu); if (rejete) mdlJeter(g); else ok(g); },
+        err => { fin(); clearTimeout(minu); non(err || new Error('GLB illisible')); });
+    } catch (err) { fin(); clearTimeout(minu); non(err); }
+  });
 }
 
 /* ---------- Chemins et scripts chargés à la demande ---------- */
@@ -99,17 +129,7 @@ function modele(nom){
 }
 // Rend le modèle déjà analysé (ou null), sans attendre
 function mdlDeja(nom){ const e = MDL.cache.get(mdlNom(nom)); return e && e.gltf || null; }
-function mdlAnalyser(buf){
-  return new Promise((ok, non) => {
-    let fini = false;
-    const fin = () => { if (!fini){ fini = true; mdlRendre(); } };
-    mdlPreter();
-    setTimeout(() => { if (!fini){ fin(); non(new Error('Analyse du modèle trop longue')); } }, 20000);
-    try {
-      new THREE.GLTFLoader().parse(buf.slice(0), mdlChemin(MDL_REGL.dossier), g => { fin(); ok(g); }, err => { fin(); non(err || new Error('GLB illisible')); });
-    } catch (err) { fin(); non(err); }
-  });
-}
+function mdlAnalyser(buf){ return mdlAnalyserGlb(buf.slice(0), mdlChemin(MDL_REGL.dossier)); }
 const MDL_CARTES = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'lightMap', 'displacementMap'];
 // Matériaux accordés à la chaîne du jeu (couleurs en sRGB, reflets, ombres)
 function mdlPreparer(g){

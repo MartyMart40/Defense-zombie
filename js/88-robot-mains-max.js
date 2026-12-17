@@ -224,6 +224,10 @@ const HMG = { etat:'rien', prom:null, gltfs:null, mats:[], texs:[], geos:[], ang
 function hmGlbVersion(){ const sc = document.querySelector('script[src*="88-robot-mains-max"]'), m = sc && /\?v=[0-9]+/.exec(sc.getAttribute('src')); return m ? m[0] : ''; }
 // Une analyse : Math.random prêté seulement aux appels du chargeur (pile allongée le temps de la regarder)
 function hmGlbParse(buf){
+  // Dossier 147 : avec le module des modèles (js/83), un seul prêt pour toutes les analyses de GLB (compteur, chaîne
+  // jamais cassée, prêt gardé jusqu'au vrai rappel du chargeur). Deux prêts à part, finis dans le désordre, laissaient
+  // Math.random détourné ; la minuterie de 8 s rendait le vrai pendant que les textures arrivaient encore.
+  if (typeof mdlAnalyserGlb === 'function') return mdlAnalyserGlb(buf, '');
   return new Promise((ok, non) => {
     // Hors combat (cas normal : préparé dès le choix du style), tout tirage de la courte fenêtre va à mon générateur ;
     // en pleine course (repli), seulement les appels venus du chargeur, reconnus à la pile (plus coûteux).

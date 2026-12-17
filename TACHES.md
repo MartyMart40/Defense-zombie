@@ -7,6 +7,7 @@ Les 10 dernières tâches faites sont ici ; les plus anciennes sont dans `docs/h
 
 | # | Tâche | Statut | Note |
 |---|-------|--------|------|
+| 151 | Robot au maximum : cabine fermée demandée par Martin sur photo (montants, vitre, écrans dans les coins, siège, armes de chaque côté, centre libre), habitacle fusionné par matériau pour le cell (js/88-robot-cabine-max.js) | En cours | Sous-agent, lancé le 2026-12-17 |
 
 ## À faire
 

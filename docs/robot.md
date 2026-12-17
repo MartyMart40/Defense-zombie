@@ -359,6 +359,67 @@ Demande de Martin : « Je vois des fils de téléphone, poteau électrique, ce s
 - Hasard propre (`rxfR`), objets créés dans `rxfCalme` : aucun tirage dans Math.random. Simulateur du robot (`SIM_ROBOT=neuf SIM_COURSES=2 node outils/simulateur.js robot moyen`) identique avant et après : profil neuf 4,63 et 3 rues ; garage 7 500 ⚙ : ✔ et 7,92 ; 20 000 ⚙ : ✔ ✔. Tests : `tests/t-robot-max-fils.js`.
 - Jamais vu en mouvement sur une vraie carte graphique (captures en rendu logiciel seulement).
 
+## Dossier 146 (2026-12-17) : niveaux de puissance du maximum, optimisé pour le cell
+Martin, sur son cell par `?ultra=1` : « lent à charger mais ensuite ça joue » ; sur un ordi de bureau faible : injouable. Demande : « optimise le pour le cellulaire ». Seulement au maximum (`styleRobotMax()`) ; hors du maximum, rien ne change, et à l'ordi en « complet » l'image est celle d'avant (même graine : identique à la nuit et au coucher, 0,02 % des pixels changent de jour, au bord des barils et des caisses passés en instances).
+
+**Trois niveaux**, réglés à un seul endroit : `RMX_PUISS` dans `js/87-robot-max-puissance.js`. Les autres fichiers lisent `rmxPuiss()` (complet si le fichier manque ou hors du maximum).
+
+| | Complet | Équilibré | Léger |
+|---|---|---|---|
+| Rapport de pixels (fois l'écran, plafond, pixels au plus, plancher) | 1,25 ; 2 ; 8,3 M ; 0,6 | 1 ; 1,5 ; 2,5 M ; 0,5 | 0,6 ; 1 ; 1,2 M ; 0,35 |
+| Ombre du soleil | 4096, chaque image | 2048, chaque image | 1024, une image sur deux |
+| Ombres de contact (SSAO) | demi-résolution | tiers de résolution | coupées : la brume lit la profondeur de l'image elle-même |
+| Rue mouillée (miroir de js/61) | demi-écran | quart d'écran | coupée : sol mouillé brillant (même tache d'eau, matériau physique lisse, s'efface au loin, reflet réglé sur la clarté du ciel) |
+| Rayons de soleil, flou en tournant, lentille | oui, oui, oui | oui, non, oui | non, non, non |
+| Lampadaires de nuit (js/58) | 4 rangées, 2 avec ombres (1024) | 4 rangées, 1 avec ombres (512) | 2 rangées, sans ombres |
+| Fumée et effets (js/89) : bouffées, grosses bouffées, lumières | 100 %, 300, 3 | 75 %, 210, 3 | 50 %, 150, 1 (les bouches) |
+| Rue chargée (js/87-robot-max-rue) : gravats, blocs, cônes, fissures | 100 % | 75 % | 50 % (câbles 1,8 fois plus épais : en basse résolution, un câble fin devient un pointillé) |
+| Fils arrachés (js/89-robot-max-fils) : étincelles, éclair bleu | 100 %, oui | 75 %, oui | 50 %, non |
+| Relief des façades (js/58) | 256 × 512 | 256 × 512 | 128 × 256 |
+
+Léger garde ce qui se voit : matériaux physiques, lumière HDR, courbe ACES, éclat, brume, néons, feu et fumée en volume, habitacle au complet.
+
+**Choix** : réglage `dt_ultra_puiss` (auto, complet, equilibre, leger), bouton « Puissance : … » dans la Pause du robot, juste avant « Style », visible seulement au maximum ; un clic passe au suivant. **Auto** : léger au cell (`isTouch`), complet à l'ordi. Quand la baisse des pixels de js/87 (`RMX_REGL.auto`) est au plancher et que l'image reste lente 3 s (`RMXP_REGL.tBas`), on descend d'un niveau, puis 5 s de calme ; jamais on ne remonte tout seul, même à la course suivante (pas de va-et-vient). Le temps compté est le plus petit du dt du jeu et du temps réel. Changer de niveau recompile les nuanceurs une fois (nombre de lumières changé).
+
+**Barils et caisses** (dossier 145, tous les styles) : dessinés en 5 lots d'instances (corps, cerclages, couvercles, caisses, rebords) au lieu de 27 morceaux ; les groupes du jeu restent la vérité (place, visible), recopiés à chaque image ; cibles, points de vie, placement et hasard inchangés.
+
+**Chargement** : les lampadaires du maximum sont posés dès l'entrée (avant : une image plus tard, et tous les nuanceurs étaient compilés deux fois) ; textures du gant et du caoutchouc de l'habitacle (js/88) écrites d'un bloc au lieu d'un pixel à la fois (mêmes pixels, même hasard) ; relief des façades à demi-taille en léger.
+
+**Mesures** (rendu logiciel, sans carte graphique : seules les comparaisons comptent ; en combat, rue 1 de jour et rue 2 de nuit ; « avant » = la version du dossier 145, qui au cell baissait déjà la résolution) :
+
+| Cell couché (Pixel 7, 863 × 360) | Avant | Léger | Équilibré | Complet |
+|---|---|---|---|---|
+| Image dessinée | 863 × 360 | 863 × 360 | 1294 × 540 | 1726 × 720 |
+| Appels de dessin, jour / nuit | 1555 / 2750 | 800 / 844 | 1497 / 2164 | 1500 / 2696 |
+| dont ombres / miroir / SSAO / habitacle (jour) | 557 / 252 / 210 / 256 | 287 (une image sur deux) / 0 / 0 / 256 | 557 / 232 / 190 / 256 | 559 / 232 / 191 / 256 |
+| Triangles, jour / nuit | 385 k / 935 k | 181 k / 194 k | 379 k / 647 k | 397 k / 942 k |
+| Passes plein écran | 22 | 16 | 22 | 22 |
+| Pixels dessinés par image (toutes cibles) | 3,8 M | 2,2 M | 8,1 M | 15,1 M |
+| Texels d'ombre redessinés par image | 50 M | 1,6 M | 12,6 M | 50 M |
+| Programmes compilés | 81 | 63 | 68 | 68 |
+| Mémoire des cibles de rendu | 288 Mo | 31 Mo | 104 Mo | 334 Mo |
+
+| Ordi 1280 × 720 | Avant | Léger | Équilibré | Complet |
+|---|---|---|---|---|
+| Image dessinée | 1600 × 900 | 1280 × 720 | 1280 × 720 | 1600 × 900 |
+| Appels de dessin, jour / nuit | 1547 / 2732 | 786 / 830 | 1481 / 2181 | 1450 / 2626 |
+| Pixels dessinés par image | 17,5 M | 6,6 M | 10,7 M | 17,5 M |
+| Texels d'ombre redessinés | 50 à 63 M | 1,6 M | 12,6 à 14,2 M | 50 à 63 M |
+| Mémoire des cibles | 392 Mo | 59 Mo | 113 Mo | 392 Mo |
+
+| Chargement à l'entrée (cell, ms, rendu logiciel) | Avant | Léger |
+|---|---|---|
+| `mechStart` (rue, Amélioré, matériaux physiques) | 470 à 560 | 455 à 470 |
+| dont relief des façades (js/58), rue 1 | 155 | 73 |
+| Habitacle (js/88, `hmCreer`) | 230 à 270 | 155 à 200 (textures : 155 à 180 → 50 à 80) |
+| 1re image (compilation) | 2 300 à 2 650 | 2 480 à 2 750 |
+| 2e image (compilation) | 4 040 à 4 550 | 1 210 à 1 340 |
+| Compilation en tout | 6,3 à 7,2 s | 3,7 à 4,1 s |
+
+À l'ordi, compilation : 7,9 s avant, 5,3 s en complet, 3,8 s en léger.
+
+**Pas fait, à savoir** : l'habitacle du maximum coûte 256 appels dans tous les niveaux (361 objets, 46 matériaux, js/88) : c'est le prochain levier au cell, à fusionner par matériau avec soin (pièces animées). Huit nuanceurs se compilent encore à la 2e image (objets vus plus tard) ; la compilation de toute la scène d'avance reste coupée (elle plantait le rendu logiciel). La façade d'Amélioré (js/57, 140 ms par rue) n'est pas touchée (tous les styles). Jamais vu sur un vrai cell ni sur une vraie carte graphique. Tests : `tests/t-robot-max-puissance.js`. Simulateur du robot (`SIM_ROBOT=neuf SIM_COURSES=2 node outils/simulateur.js robot moyen`) identique avant et après : profil neuf 3 et 4 rues ; garage 7 500 ⚙ : 7,96 et ✔ ; 20 000 ⚙ : ✔ ✔.
+
 ## Succès
 Briseur de rues (5, 15, 30 rues en une course) et Broyeur (500, 5 000, 25 000 zombies), cachés tant que le robot est verrouillé (`js/51-succes-modes.js`). Dossier 102 : Course réussie (1, 5, 20 courses) et Grimpeur de tours (tours 3, 6, 10), repris de `P.mechFin` au chargement.
 

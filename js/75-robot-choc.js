@@ -106,6 +106,37 @@ const rcHitOff = p => { if (!p) return; p.userData.vivant = false; const i = hit
 })();
 const rcZ = () => (world ? world.position.z : 0);      // les objets du robot suivent la rue qui défile
 
+/* ---------- Dessin en instances (dossier 146) : 5 appels au lieu de 27 ---------- */
+// Les groupes restent la vérité du jeu (position, rotation, visible) ; leurs morceaux ne sont plus dessinés un par un mais
+// par lots (corps, cerclages et couvercles des barils, caisses, rebords), recopiés à chaque image. Visuel seulement, dans tous
+// les styles : rien ne change pour les tirs (cibles à part, rcCible), le placement ni le hasard (objets créés avec un hasard à part).
+const RC_LOTS = (function(){
+  const lots = [], parLot = new Map();
+  let gr = 3571; const R = Math.random; Math.random = () => { gr = gr * 16807 % 2147483647; return (gr - 1) / 2147483646; };
+  try {
+    RCH.barils.concat(RCH.caisses).forEach(o => o.g.children.forEach(m => {
+      if (!m.isMesh) return;
+      const k = m.geometry.id + ':' + m.material.id; let L = parLot.get(k);
+      if (!L){ L = { geo: m.geometry, mat: m.material, parts: [], im: null }; parLot.set(k, L); lots.push(L); }
+      m.updateMatrix(); L.parts.push([o, m]); m.visible = false;
+    }));
+    lots.forEach(L => { const im = new THREE.InstancedMesh(L.geo, L.mat, L.parts.length); im.count = 0; im.visible = false; im.frustumCulled = false; L.im = im; rcRoot.add(im); });
+  } finally { Math.random = R; }
+  return lots;
+})();
+const rcLotM = new THREE.Matrix4();
+function rcLotsMaj(){
+  for (const L of RC_LOTS){
+    let n = 0;
+    for (const [o, m] of L.parts){
+      if (!o.g.visible) continue;
+      o.g.updateMatrix(); rcLotM.multiplyMatrices(o.g.matrix, m.matrix); L.im.setMatrixAt(n++, rcLotM);
+    }
+    L.im.count = n; L.im.visible = n > 0;
+    if (n) L.im.instanceMatrix.needsUpdate = true;
+  }
+}
+
 /* ---------- Une rue : autos du décor, barils et caisses ---------- */
 function rcVider(){
   RCH.autos.forEach(a => rcHitOff(a.px)); RCH.autos.length = 0;
@@ -454,7 +485,8 @@ Jeu.on('image', () => {
   if (!MECH.on){ if (RCH.monde) rcVider(); return; }
   if (RCH.monde && RCH.monde !== world) rcVider();       // rue suivante : refaite au premier pas
   rcRoot.position.z = rcZ();
+  if (rcRoot.visible) rcLotsMaj();
 });
 
 // Accès pour les tests automatiques
-window.__rc = { RCH, RC_REGL, RC_LOURDS, rcRue, rcVider, rcPas, rcExplosion, rcFacteur, rcFamille, rcTir, rcAbime, rcBoites, rcDistAuto, rcPV, rcEcrase, rcLourd, rcRoot };
+window.__rc = { RCH, RC_REGL, RC_LOURDS, rcRue, rcVider, rcPas, rcExplosion, rcFacteur, rcFamille, rcTir, rcAbime, rcBoites, rcDistAuto, rcPV, rcEcrase, rcLourd, rcRoot, RC_LOTS, rcLotsMaj };

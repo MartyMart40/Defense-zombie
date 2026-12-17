@@ -103,7 +103,7 @@ function rxfCreer(){
     // Seulement dans l'image de la caméra du jeu : ni le miroir de la rue mouillée (js/61), ni les passes à matériau imposé
     o.onBeforeRender = (r, sc, cam, g) => { g.setDrawRange(0, cam === camera && !sc.overrideMaterial ? (o === M.lig ? M.nE * 2 : M.nE) : 0); };
   });
-  M.lum = R.lumiere ? new THREE.PointLight(0xa8ccff, 0, 34, 2) : null;
+  M.lum = R.lumiere && rxfPuiss().lumFils ? new THREE.PointLight(0xa8ccff, 0, 34, 2) : null;
   if (M.lum){ M.lum.userData.keep = true; scene.add(M.lum); }
   return M;
 }
@@ -211,7 +211,10 @@ function rxfEtin(x, y, z, vx, vy, vz, vie, s, sorte, vitre){
   E.k = (i + 1) % N;
   E.on[i] = 1; E.x[i] = x; E.y[i] = y; E.z[i] = z; E.vx[i] = vx; E.vy[i] = vy; E.vz[i] = vz; E.age[i] = 0; E.vie[i] = vie; E.s[i] = s; E.sorte[i] = sorte; E.vitre[i] = vitre ? 1 : 0;
 }
+// Niveau de puissance du maximum (js/87-robot-max-puissance) : complet si le fichier manque
+const rxfPuiss = () => typeof rmxPuiss === 'function' ? rmxPuiss() : { fils:1, lumFils:true };
 function rxfGerbe(x, y, z, n, f, sorte){
+  n = Math.round(n * rxfPuiss().fils);
   for (let k = 0; k < n; k++){
     const a = rxfR() * 6.283, u = rxfH(-.4, 1), r = Math.sqrt(1 - u * u), v = rxfH(2, 9) * f;
     rxfEtin(x, y, z, Math.cos(a) * r * v, u * v + 1.5, Math.sin(a) * r * v, rxfH(.35, 1.1), rxfH(.022, .05), rxfR() < .35 ? 1 : sorte, false);

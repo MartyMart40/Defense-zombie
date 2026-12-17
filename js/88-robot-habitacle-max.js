@@ -45,11 +45,18 @@ function hmNormales(hc, force){
   });
 }
 const hmGris = v => { v = Math.round(clamp(v, 0, 255)); return 'rgb(' + v + ',' + v + ',' + v + ')'; };
+// Un gris par pixel, dans le même ordre que fillRect pixel par pixel (mêmes valeurs, même suite du hasard), mais d'un seul
+// putImageData : 50 à 100 fois plus rapide à l'entrée dans le robot (dossier 146)
+function hmPixels(g, w, h, f){
+  const im = g.createImageData(w, h), d = im.data;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4){ const v = Math.round(clamp(f(x, y), 0, 255)); d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  g.putImageData(im, 0, 0);
+}
 // Gant : tissu croisé (sergé), coutures sur les côtés des doigts (u = .25 et .75), taches d'usure
 function hmTexGant(){
   const N = 256;
   const haut = hmCanvas(N, N, (g) => {
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++){ g.fillStyle = hmGris(128 + 34 * Math.sin((x + y) * Math.PI / 3) + 18 * Math.sin(y * Math.PI / 1.5) + (hmRnd() - .5) * 30); g.fillRect(x, y, 1, 1); }
+    hmPixels(g, N, N, (x, y) => 128 + 34 * Math.sin((x + y) * Math.PI / 3) + 18 * Math.sin(y * Math.PI / 1.5) + (hmRnd() - .5) * 30);
     for (const cx of [64, 192]){ g.fillStyle = hmGris(40); g.fillRect(cx - 2, 0, 4, N); for (let y = 0; y < N; y += 8){ g.fillStyle = hmGris(225); g.fillRect(cx - 1, y, 3, 5); } }
   });
   const coul = hmCanvas(N, N, (g) => {
@@ -85,7 +92,7 @@ function hmTexMetal(){
 }
 // Caoutchouc et tissu de la manche : grain fin
 function hmTexGrain(N, pas, force){
-  const haut = hmCanvas(N, N, (g) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++){ g.fillStyle = hmGris(128 + (pas ? 40 * Math.sin(x * Math.PI / pas) * Math.sin(y * Math.PI / pas) : 0) + (hmRnd() - .5) * 60); g.fillRect(x, y, 1, 1); } });
+  const haut = hmCanvas(N, N, (g) => hmPixels(g, N, N, (x, y) => 128 + (pas ? 40 * Math.sin(x * Math.PI / pas) * Math.sin(y * Math.PI / pas) : 0) + (hmRnd() - .5) * 60));
   return hmTex(hmNormales(haut, force), 3, 3);
 }
 // Pochoir et bandes d'avertissement du carter du bras droit

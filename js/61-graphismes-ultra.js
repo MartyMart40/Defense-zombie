@@ -10,6 +10,8 @@
 // Feuille de route : docs/graphismes.md. Réglages : ULT.regl.
 
 const ULT = { refl:null, masque:null, monde:null, rayons:null, vsm:false, regl:{ refl:.5, pluie:.4, rayons:.5, ombreFlou:5, taille:.5 } };
+// Robot au maximum : taille du miroir selon le niveau de puissance (js/87-robot-max-puissance), 0 : pas de miroir
+const ultraMiroirK = () => typeof rmxPuiss === 'function' && typeof styleRobotMax === 'function' && styleRobotMax() ? rmxPuiss().miroir : 1;
 const ultraActif = () => typeof styleUltra === 'function' && styleUltra() && styleUltraPermis() && styleHDIci() && typeof HD !== 'undefined' && HD.pret && !HD.casse;
 
 /* ---------- Reflets de la rue mouillée ---------- */
@@ -42,7 +44,7 @@ const ULT_REFLET = {
 };
 function ultraRefletPoser(){
   if (!THREE.Reflector || !world) return;
-  const v = renderer.getDrawingBufferSize(new THREE.Vector2()), k = ULT.regl.taille;
+  const v = renderer.getDrawingBufferSize(new THREE.Vector2()), k = ULT.regl.taille * ultraMiroirK();
   const geo = new THREE.PlaneGeometry(19, 130);
   const r = new THREE.Reflector(geo, { textureWidth:Math.max(256, Math.round(v.x * k)), textureHeight:Math.max(256, Math.round(v.y * k)), clipBias:.003, shader:ULT_REFLET });
   const rt = r.getRenderTarget(); rt.texture.type = THREE.HalfFloatType; rt.texture.format = THREE.RGBAFormat; // couleurs étendues
@@ -114,7 +116,7 @@ function ultraOmbres(on){
   });
 }
 function ultraResolution(on){
-  const k = on ? (typeof RMX_REGL !== 'undefined' && RMX_REGL.aoDemi && styleRobotMax() ? 2 : 1) : 2; // robot au maximum : demi-résolution (js/87)
+  const k = on ? (typeof RMX_REGL !== 'undefined' && RMX_REGL.aoDemi && styleRobotMax() ? (RMX_REGL.aoDiv || 2) : 1) : 2; // robot au maximum : demi-résolution (js/87)
   if (typeof HD !== 'undefined' && HD.aoDiv !== k){ HD.aoDiv = k; HD.w = HD.h = 0; } // la taille est refaite au prochain dessin
 }
 
@@ -130,7 +132,9 @@ Jeu.on('image', () => {
       return;
     }
     if (ULT.monde !== world) ultraRefletRetirer();
-    if (!ULT.refl) styleCalme(ultraRefletPoser);
+    const mk = ultraMiroirK();
+    if (ULT.refl && !(mk > 0)) ultraRefletRetirer();
+    if (!ULT.refl && mk > 0) styleCalme(ultraRefletPoser);
     if (ULT.refl) ULT.refl.material.uniforms.force.value = ULT.regl.refl + ULT.regl.pluie * ultraPluie();
     styleCalme(ultraRayons);
     ultraOmbres(true);

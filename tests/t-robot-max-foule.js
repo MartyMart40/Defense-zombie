@@ -14,7 +14,7 @@
   const fin = () => J(function(){ if (__mech.MECH.on) __mech.mechQuit(); if (typeof __rmxp === 'object') __rmxp.rmxpChoisir('auto'); __style.styleSet('actuel'); visuals(1 / 30); });
   const sansScene = 'function compteFoule(){ var n = 0; scene.traverse(function(o){ if (/^zf-foule|^mdl-foule:zombie/.test(o.name || "")) n++; }); return n; }';
 
-  test('Foule du maximum : rien hors du maximum (Amélioré dans le robot)', async () => {
+  test('Foule du maximum (modèles GLB) : rien hors du maximum (Amélioré dans le robot)', async () => {
     exiger(); reset();
     let r;
     try {
@@ -33,7 +33,7 @@
   const pret = () => J(function(){ var Z = __zf.ZF; return ['walker', 'runner', 'brute'].every(function(t){ return Z.h[t] || Z.casse[t]; }); });
   const microAttendre = async () => { for (let i = 0; i < 200; i++){ if (pret()) return true; await Promise.resolve(); } return pret(); };
 
-  test('Foule du maximum : repli, vrais zombies, cibles inchangées, gonflé en boîtes, sursaut, chute, libération, aucun tirage', async () => {
+  test('Foule du maximum (modèles GLB) : repli, vrais zombies, cibles inchangées, gonflé en boîtes, sursaut, chute, libération, aucun tirage', async () => {
     exiger(); reset();
     if (lire('isTouch') === true) ignorer('Robot au maximum au cell : seulement par ?ultra=1');
     const lus = await J(function(){ __modeles.mdlLiberer(); return Promise.all(['zombie', 'zombie-coureur', 'zombie-costaud'].map(function(n){ return __modeles.modele(n); })).then(function(g){ return g.every(Boolean); }); });
@@ -41,6 +41,9 @@
     J(function(){ __style.styleSet('ultra'); __styleHD.styleHDCharger(); if (typeof __rmxp === 'object') __rmxp.rmxpChoisir('complet'); });
     for (let i = 0; i < 50 && lire('__styleHD.HD.pret || __styleHD.HD.casse') !== true; i++) await new Promise(f => setTimeout(f, 100));
     if (lire('__styleHD.HD.pret') !== true){ fin(); ignorer('Haute définition pas prête (lib/three-hd.js)'); }
+    // Encore là juste avant d'entrer (une poignée d'un test d'avant qui arrive en retard peut faire vider le cache) : sinon relus
+    const relus = await J(function(){ return Promise.all(['zombie', 'zombie-coureur', 'zombie-costaud'].map(function(n){ return __modeles.modele(n); })).then(function(g){ return g.every(Boolean); }); });
+    if (!relus){ fin(); ignorer('Modèles des zombies pas relus'); }
     let r0, r;
     try {
       // Première image : la foule n'est pas encore faite (promesse), les boîtes restent

@@ -24,7 +24,7 @@ const MDL_REGL = {
   garde:() => typeof styleRobotMax === 'function' && styleRobotMax(),
   pause:() => (typeof MECH === 'object' && MECH.on && MECH.paused) || (typeof state === 'string' && state === 'paused'),
   foule:{ fps:30, texMax:4096 },
-  analyse:20000,          // analyse d'un GLB plus longue : promesse rejetée (ms)
+  analyse:90000,          // analyse d'un GLB plus longue : promesse rejetée (ms) ; large : un cell lent ou une machine chargée met plus de 20 s
   analyseMax:120000       // le prêt de Math.random est rendu au plus tard ici si le chargeur ne rappelle jamais (ms)
 };
 const MDL = { cache:new Map(), poignees:new Set(), gen:0, scripts:{}, gardeVu:false, rendu:null, prets:0, pretFn:null,

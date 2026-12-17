@@ -7,6 +7,8 @@ Les 10 dernières tâches faites sont ici ; les plus anciennes sont dans `docs/h
 
 | # | Tâche | Statut | Note |
 |---|-------|--------|------|
+| 146 | Robot au maximum, optimisation pour le cell demandée par Martin : niveaux de puissance d’Ultra (complet, équilibré, léger) avec choix automatique, profil léger au cell (chargement plus court, moins de passes d’image, plafonds d’effets), décor du dossier 145 en instances au cell ; même image à l’ordi (js/87-robot-max.js, js/89, js/57, js/75) | En cours | Sous-agent, lancé le 2026-12-17 |
+| 147 | Module des modèles 3D (R2) : trouver la fuite intermittente du hasard (test « aucun tirage dans Math.random » qui échoue 3 passes sur 4), la corriger, rebrancher le module (js/83-modeles.js, js/83-modeles-foule.js) | En cours | Sous-agent, lancé le 2026-12-17 |
 
 ## À faire
 
